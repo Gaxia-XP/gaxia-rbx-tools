@@ -71,11 +71,14 @@ export function createBlenderBridge({
   bodyTimeoutMs = 30_000,
   headless = null, // createHeadless(): started for a command that finds no add-on
   addonReturnMs = ADDON_RETURN_MS,
+  windowOwesMs = 10 * 60_000, // how long a window may still be busy with a command that timed out
 } = {}) {
   const queue = createCommandQueue();
   // id -> { resolve, timeout, delivered: false | "window" | "background", startClock, waitForStart }
   const inFlight = new Map();
   const lastPoll = { window: 0, background: 0 }; // by x-blender-mode; a poll without it is a window's
+  // Commands that timed out here and may still run in a window: id -> when to give it up.
+  const owedByWindow = new Map();
   const parkedBackground = new Set(); // answers each parked background poll with "no command"
   let hosts = makeHostSet(host, port);
   let openedAt = 0;
@@ -92,8 +95,16 @@ export function createBlenderBridge({
     return false;
   }
 
-  // A window in a long command may not poll until it is done: it is still there.
-  const windowThere = () => polledRecently("window") || holdsCommand("window");
+  // When the window stops owing the result of a command that timed out; 0 when it owes none.
+  function windowOwesUntil() {
+    const now = Date.now();
+    for (const [id, until] of owedByWindow) if (until <= now) owedByWindow.delete(id);
+    return Math.max(0, ...owedByWindow.values());
+  }
+
+  // A window in a long command may not poll until it is done, also past the command's time
+  // limit: it is still there, and commands meant for its scene must not run in another.
+  const windowThere = () => polledRecently("window") || holdsCommand("window") || windowOwesUntil() > 0;
 
   function releaseBackground() {
     for (const release of parkedBackground) release();
@@ -136,13 +147,13 @@ export function createBlenderBridge({
   }
 
   // Start the windowless Blender for commands that wait while no add-on is there. A window
-  // counts as there until its last poll is stale, and while it holds a command.
+  // counts as there until its last poll is stale, and while it holds or owes a command.
   function checkPending() {
     clearTimeout(startTimer);
     startTimer = null;
     if (!headless || queue.pending.length === 0 || headless.state === "running" || holdsCommand("window")) return;
     const now = Date.now();
-    const windowMs = polledRecently("window") ? lastPoll.window + addonStaleMs - now : 0;
+    const windowMs = Math.max(polledRecently("window") ? lastPoll.window + addonStaleMs - now : 0, windowOwesUntil() - now);
     if (windowMs <= 0) for (const { id } of queue.pending) inFlight.get(id)?.waitForStart();
     const waitMs = Math.max(windowMs, openedAt + addonReturnMs - now);
     if (waitMs > 0) {
@@ -168,14 +179,18 @@ export function createBlenderBridge({
     const promise = new Promise((resolve) => {
       const expire = () => {
         inFlight.delete(id);
+        if (h.delivered === "window") owedByWindow.set(id, Date.now() + windowOwesMs);
+        const queued = queue.removePending(id);
+        if (queued && windowOwesUntil() > 0) {
+          resolve({ error: `Waited ${Number((timeoutMs / 1000).toFixed(1))} s: the Blender window is still busy with an earlier command, or stopped answering during it. Nothing ran. If it hangs, close Blender and open it again.`, code: "QUEUE_TIMEOUT" });
         // Still queued with the add-on there: it is busy with other commands.
-        if (queue.removePending(id) && (addonPolledRecently() || addonBusy())) {
+        } else if (queued && (addonPolledRecently() || addonBusy())) {
           resolve({ error: `Waited ${Number((timeoutMs / 1000).toFixed(1))} s behind other Blender commands; nothing ran.`, code: "QUEUE_TIMEOUT" });
         } else {
           resolve({ error: `timeout after ${timeoutMs}ms — is the ${brandPrefix} plugin/addon connected?` });
         }
         retireBackground();
-        checkPending(); // a window that died with this command no longer holds it
+        checkPending();
       };
       const lastMs = Date.now() + timeoutMs + HEADLESS_START_MS;
       const h = { resolve, delivered: false, timeout: setTimeout(expire, timeoutMs), startClock: null };
@@ -221,12 +236,12 @@ export function createBlenderBridge({
     const pluginConnected = lastPollAt !== 0 && sinceLastPoll < addonStaleMs;
     return {
       pluginConnected,
-      ready: pluginConnected && inFlight.size === 0 && queue.pending.length === 0,
+      ready: pluginConnected && inFlight.size === 0 && queue.pending.length === 0 && windowOwesUntil() === 0,
       msSinceLastPoll: sinceLastPoll,
       queued: queue.pending.length,
       inFlight: inFlight.size,
       headless: headless ? headless.state : "off",
-      addonMode: polledRecently("window") ? "window" : polledRecently("background") ? "background" : null,
+      addonMode: windowThere() ? "window" : polledRecently("background") ? "background" : null,
     };
   }
 
@@ -262,7 +277,7 @@ export function createBlenderBridge({
       }
       lastPoll[mode] = Date.now();
       if (mode === "background") headless?.polled();
-      else retireBackground();
+      else { owedByWindow.clear(); retireBackground(); }
       for (const h of inFlight.values()) h.startClock?.();
       if (queue.pending.length > 0) {
         const cmd = queue.pending.shift();
@@ -300,6 +315,7 @@ export function createBlenderBridge({
       const id = url.pathname.slice("/result/".length);
       readBody(req, res, (body) => {
         const handler = inFlight.get(id);
+        owedByWindow.delete(id);
         if (handler) {
           clearTimeout(handler.timeout);
           inFlight.delete(id);

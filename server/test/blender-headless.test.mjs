@@ -432,29 +432,95 @@ test("a command queued as the idle end fires still runs", async (t) => {
   assert.equal(b.started.length, 2);
 });
 
-test("a window that closed: a command sent just after starts Blender once the window is stale", async (t) => {
+test("a window that closed, owing nothing: a command sent just after starts Blender once its last poll is stale", async (t) => {
   const b = await start(t, { addonStaleMs: 600 });
-  assert.equal(await Promise.race([request(b.port, "GET", "/poll").catch(() => "cut"), delay(100).then(() => "parked")]), "parked");
-  await b.bridge.submit("blender_scene", {}, 50); // the parked poll takes it and never answers: the window died
-  const t0 = Date.now();
+  const parked = http.get({ host: "127.0.0.1", port: b.port, path: "/poll", agent: false });
+  parked.on("error", quiet);
+  await until(() => b.bridge.getStatus().addonMode === "window", "the window");
+  parked.destroy(); // it closed
+  await delay(100);
   const answer = b.bridge.submit("blender_scene", { action: "list" }, 1000);
   await delay(100);
   assert.equal(b.started.length, 0, "the window may still come back");
   assert.deepEqual(await answer, { ok: true, mode: "background" });
-  assert.ok(Date.now() - t0 >= 300);
   assert.equal(b.started.length, 1);
 });
 
-test("a window that died in a command: the ones behind it start Blender when its limit is over", async (t) => {
+/** A window that is `busyMs` in a "render" and polls no more until it is done. */
+function busyWindow(t, port, busyMs) {
+  return windowAddon(t, port, async (cmd) => {
+    if (cmd.payload.action === "render") await delay(busyMs);
+    return { ok: true, mode: "window" };
+  });
+}
+
+const BUSY = /^Waited [\d.]+ s: the Blender window is still busy with an earlier command, or stopped answering during it\. Nothing ran\./;
+
+test("a window busy past its command's limit keeps the commands queued and sent meanwhile", async (t) => {
   const b = await start(t, { addonStaleMs: 200 });
-  const poll = request(b.port, "GET", "/poll"); // the window is there before the command
+  const addon = busyWindow(t, b.port, 1500);
   await until(() => b.bridge.getStatus().addonMode === "window", "the window");
-  const lost = b.bridge.submit("blender_view", { action: "render" }, 600);
-  assert.ok((await poll).id);
-  await delay(250);
+  const long = b.bridge.submit("blender_view", { action: "render" }, 600);
+  await until(() => addon.seen.length === 1, "the window to take it");
+  const queued = b.bridge.submit("blender_scene", { action: "save", path: "a" }, 5000);
+  assert.match((await long).error, /^timeout after 600ms/);
+  const st = b.bridge.getStatus();
+  assert.equal(st.addonMode, "window", "busy, not gone");
+  assert.equal(st.pluginConnected, false);
+  assert.equal(st.ready, false);
+  const later = b.bridge.submit("blender_scene", { action: "list" }, 5000);
+  const short = await b.bridge.submit("blender_scene", { action: "list" }, 200);
+  assert.equal(short.code, "QUEUE_TIMEOUT");
+  assert.match(short.error, BUSY);
+  assert.deepEqual([await queued, await later], [{ ok: true, mode: "window" }, { ok: true, mode: "window" }]);
+  assert.equal(b.started.length, 0);
+  assert.deepEqual(addon.seen.map((c) => c.payload.action), ["render", "save", "list"]);
+});
+
+test("a window that never answers is given up after windowOwesMs; the waiting command starts Blender", async (t) => {
+  const b = await start(t, { addonStaleMs: 100, windowOwesMs: 700 });
+  const addon = busyWindow(t, b.port, 60_000);
+  await until(() => b.bridge.getStatus().addonMode === "window", "the window");
+  const lost = b.bridge.submit("blender_view", { action: "render" }, 300);
+  await until(() => addon.seen.length === 1, "the window to take it");
+  await lost;
+  assert.match((await b.bridge.submit("blender_scene", { action: "list" }, 200)).error, BUSY);
+  const waiting = b.bridge.submit("blender_scene", { action: "list" }, 5000);
+  await delay(200);
+  assert.equal(b.started.length, 0);
+  assert.deepEqual(await waiting, { ok: true, mode: "background" });
+  assert.equal(b.started.length, 1);
+  assert.equal(b.bridge.getStatus().addonMode === "window", false);
+});
+
+test("two commands owed: the late answer to one doesn't make a busy window gone", async (t) => {
+  const b = await start(t, { addonStaleMs: 100 });
+  const poll = () => request(b.port, "GET", "/poll"); // the real add-on asks again while one runs
+  const first = poll();
+  await until(() => b.bridge.getStatus().addonMode === "window", "the window");
+  const one = b.bridge.submit("blender_view", { action: "render" }, 300);
+  const cmd = await first;
+  const second = poll();
+  await delay(50);
+  const two = b.bridge.submit("blender_view", { action: "render" }, 300);
+  const cmd2 = await second;
+  await Promise.all([one, two]);
+  await request(b.port, "POST", `/result/${cmd.id}`, { ok: true });
   const next = b.bridge.submit("blender_scene", { action: "list" }, 3000);
-  assert.match((await lost).error, /^timeout after 600ms/);
-  assert.deepEqual(await next, { ok: true, mode: "background" });
+  await delay(400); // stale again, the second still runs
+  assert.equal(b.started.length, 0);
+  await request(b.port, "POST", `/result/${cmd2.id}`, { ok: true });
+  const got = await poll();
+  await request(b.port, "POST", `/result/${got.id}`, { ok: true, mode: "window" });
+  assert.deepEqual(await next, { ok: true, mode: "window" });
+  assert.equal(b.started.length, 0);
+});
+
+test("a windowless Blender busy past its command's limit gets no second one beside it", async (t) => {
+  const b = await start(t, { addonStaleMs: 100 });
+  const long = b.bridge.submit("blender_view", { action: "render", hold_ms: 1000 }, 300);
+  assert.match((await long).error, /^timeout after 300ms/);
+  assert.deepEqual(await b.bridge.submit("blender_scene", { action: "list" }, 5000), { ok: true, mode: "background" });
   assert.equal(b.started.length, 1);
 });
 
