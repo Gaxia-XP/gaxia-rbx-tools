@@ -1,0 +1,69 @@
+# Runs one shell command for companion/shell.mjs. The command comes on stdin, as UTF-8.
+# Before it runs, this process puts itself in a job object that ends every process in it
+# when its last handle closes. Only this process has a handle, so all the command started
+# ends with it, however it ends. A thread ends the job when the companion is gone.
+# The first line on stdout is for the companion: "ready", "elevated" or "failed: <why>".
+param([int]$CompanionPid)
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$utf8 = New-Object System.Text.UTF8Encoding $false
+try {
+    [Console]::OutputEncoding = $utf8
+    $OutputEncoding = $utf8
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    if ((New-Object Security.Principal.WindowsPrincipal $identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        [Console]::Out.WriteLine('elevated')
+        exit 1
+    }
+    Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Threading;
+public static class GaxiaShellJob {
+    [StructLayout(LayoutKind.Sequential)]
+    struct Basic { public long ProcessTime, JobTime; public uint Flags; public UIntPtr MinSet, MaxSet; public uint Processes; public UIntPtr Affinity; public uint Priority, Scheduling; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Extended { public Basic Basic; public ulong Io0, Io1, Io2, Io3, Io4, Io5; public UIntPtr ProcessMemory, JobMemory, PeakProcess, PeakJob; }
+    [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObject(IntPtr security, string name);
+    [DllImport("kernel32", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int kind, ref Extended info, int size);
+    [DllImport("kernel32", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    [DllImport("kernel32", SetLastError = true)] static extern bool TerminateJobObject(IntPtr job, uint code);
+    [DllImport("kernel32", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32", SetLastError = true)] static extern uint WaitForSingleObject(IntPtr handle, uint ms);
+    [DllImport("kernel32")] static extern IntPtr GetCurrentProcess();
+    public static void Enter(int companion) {
+        IntPtr owner = OpenProcess(0x00100000, false, companion); // SYNCHRONIZE
+        if (owner == IntPtr.Zero) throw new Win32Exception();
+        IntPtr job = CreateJobObject(IntPtr.Zero, null);
+        if (job == IntPtr.Zero) throw new Win32Exception();
+        Extended info = new Extended();
+        info.Basic.Flags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if (!SetInformationJobObject(job, 9, ref info, Marshal.SizeOf(typeof(Extended)))) throw new Win32Exception();
+        if (!AssignProcessToJobObject(job, GetCurrentProcess())) throw new Win32Exception();
+        Thread watch = new Thread(delegate() { WaitForSingleObject(owner, 0xFFFFFFFF); TerminateJobObject(job, 1); });
+        watch.IsBackground = true;
+        watch.Start();
+    }
+}
+'@
+    [GaxiaShellJob]::Enter($CompanionPid)
+    $reader = New-Object System.IO.StreamReader ([Console]::OpenStandardInput()), $utf8
+    $gaxiaCommand = $reader.ReadToEnd()
+    try { $Host.UI.RawUI.BufferSize = New-Object Management.Automation.Host.Size 200, 3000 } catch {}
+    [Console]::Out.WriteLine('ready')
+} catch {
+    [Console]::Out.WriteLine('failed: ' + ($_.Exception.Message -replace '\s+', ' '))
+    exit 1
+}
+Remove-Variable utf8, identity, reader
+$ErrorActionPreference = 'Continue'
+$global:LASTEXITCODE = 0
+$global:GaxiaShellOk = $null
+$gaxiaBlock = [scriptblock]::Create($gaxiaCommand + "`n`$global:GaxiaShellOk = `$?")
+if ($null -eq $gaxiaBlock) { exit 1 } # it doesn't parse, and the error says why
+& $gaxiaBlock
+if ($global:GaxiaShellOk) { exit 0 }
+if ($global:LASTEXITCODE) { exit $global:LASTEXITCODE }
+if ($null -eq $global:GaxiaShellOk) { exit 0 } # it returned early
+exit 1

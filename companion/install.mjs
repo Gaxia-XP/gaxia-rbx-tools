@@ -6,6 +6,7 @@
  *   node companion/install.mjs status     the running copy's status and the sign-in entry
  *   node companion/install.mjs stop       stop the running copy
  *   node companion/install.mjs uninstall  stop, unpair, remove the sign-in entry and the folders
+ *   node companion/install.mjs allow-shell, deny-shell  let cloud sessions run commands here, or stop that
  *
  * The copy goes to %USERPROFILE%\.gaxia-rbx-tools\<version>, and the sign-in entry is the
  * value GaxiaRbxCompanion under HKCU\Software\Microsoft\Windows\CurrentVersion\Run.
@@ -13,6 +14,7 @@
  * copy of the registry, so an entry written from there may never start anything.
  */
 import { execFileSync, spawnSync } from "node:child_process";
+import { createInterface } from "node:readline/promises";
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -20,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { askPipe, defaultPipeName, isEntry } from "./main.mjs";
 import { createPairing } from "./pairing.mjs";
 import { openSettings } from "./settings.mjs";
+import { SHELL_MARK } from "./shell.mjs";
 
 const RUN_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const RUN_NAME = "GaxiaRbxCompanion";
@@ -428,21 +431,80 @@ export async function uninstall(options = {}) {
   }
   entry.remove();
   rm(join(home, INSTALL_DIR));
-  log("uninstalled");
+  log("uninstalled; the logs stay in %LOCALAPPDATA%\\Roblox-MCP (shell.log has the commands of cloud sessions)");
+}
+
+const SHELL_WARNING = `
+Shell access lets cloud Claude sessions of the paired account run commands on this PC, without a question each time.
+While it is on:
+ - A command can do anything you can: read your files, keys and saved sign-ins and send them away; delete, publish, buy.
+ - Whoever gets into that account, or into the cloud server, controls this PC's files.
+ - A web page or file that Claude reads can trick it into running something harmful.
+ - Turning it off later doesn't undo what was done.
+Every command is written to %LOCALAPPDATA%\\Roblox-MCP\\shell.log. Turn it off with deny-shell.
+
+การเปิด shell ให้ Claude บน cloud ของบัญชีที่จับคู่ไว้รันคำสั่งบนเครื่องนี้ได้โดยไม่ถามทีละครั้ง ระหว่างที่เปิดอยู่
+ - คำสั่งทำได้ทุกอย่างที่คุณทำได้ เช่น อ่านไฟล์ key และข้อมูลล็อกอินแล้วส่งออกไป ลบไฟล์ เผยแพร่งาน หรือซื้อของ
+ - ใครเข้าบัญชีนั้นหรือเซิร์ฟเวอร์ cloud ได้ ก็คุมไฟล์ในเครื่องนี้ได้
+ - หน้าเว็บหรือไฟล์ที่ Claude อ่านอาจหลอกให้รันคำสั่งอันตราย
+ - การปิดทีหลังไม่ย้อนสิ่งที่เกิดขึ้นไปแล้ว
+`;
+
+/** The person's typed answer; null when there is no real console to type in. */
+async function askPerson(question) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return null;
+  const lines = createInterface({ input: process.stdin, output: process.stdout });
+  try { return await lines.question(question); } finally { lines.close(); }
+}
+
+const parsed = (line) => { try { return JSON.parse(line) ?? {}; } catch { return {}; } };
+
+/** Lets cloud sessions run commands, once the person at the PC typed yes. */
+export async function allowShell(options = {}) {
+  const { ask, log, person = askPerson } = { ...defaults(options), ...options };
+  const status = await readStatus(ask);
+  if (!status) throw new Error("The companion isn't running. Install or start it first. Shell access stays as it was.");
+  if (status.shell === undefined) throw new Error("The running companion is too old for shell access. Run install first.");
+  log(SHELL_WARNING);
+  const typed = await person("Type yes to turn it on / พิมพ์ yes เพื่อเปิด: ");
+  if (typed === null) throw new Error("allow-shell needs a person at a real console: open PowerShell and run it there. Nothing changed.");
+  if (typed.trim().toLowerCase() !== "yes") return log("Nothing changed.");
+  const { shell, error } = parsed(await ask("allow-shell"));
+  if (shell !== "on") throw new Error(error ?? "The companion didn't confirm. Check with status.");
+  log("shell access is on for this pairing");
+}
+
+/** Turns it off and ends what runs; with no companion running it changes the file itself. */
+export async function denyShell(options = {}) {
+  const { ask, log, settings = openSettings() } = { ...defaults(options), ...options };
+  const line = await ask("deny-shell");
+  if (line === null) settings.set({ shell: undefined });
+  else {
+    const { shell, error } = parsed(line);
+    if (error === "unknown command") settings.set({ shell: undefined }); // one from before shell access
+    else if (shell !== "off") throw new Error(error ?? "The companion didn't confirm. Check with status.");
+  }
+  log("shell access is off");
 }
 
 async function main(command) {
+  // They stop the companion, which ends its commands: this one halfway, with the PC left offline.
+  if (process.env[SHELL_MARK] && ["install", "stop", "uninstall", "allow-shell"].includes(command)) {
+    throw new Error(`${command} can't run from a cloud session's shell command: the person at the PC runs it in PowerShell. Nothing changed.`);
+  }
   if (process.platform !== "win32") throw new Error("The companion installs on Windows only.");
   const { ask, entry, now, sleep, log } = defaults({});
   if (command === "install") return install();
   if (command === "uninstall") return uninstall();
   if (command === "stop") return log((await stopRunning({ ask, now, sleep })) ? "stopped" : "not running");
+  if (command === "allow-shell") return allowShell();
+  if (command === "deny-shell") return denyShell();
   if (command === "status") {
     const status = await readStatus(ask);
     log(status ? JSON.stringify(status) : "not running");
     return log(`starts at sign-in: ${entry.get() ?? "no"}`);
   }
-  throw new Error("usage: node companion/install.mjs install|status|stop|uninstall");
+  throw new Error("usage: node companion/install.mjs install|status|stop|uninstall|allow-shell|deny-shell");
 }
 
 if (isEntry(process.argv[1], import.meta.url)) {

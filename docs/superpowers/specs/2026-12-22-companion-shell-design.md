@@ -1,6 +1,6 @@
 # Shell access through the companion
 
-Status: draft, checked twice by reviewers against the code, waiting for the owner's approval. No code before that.
+Status: approved by the owner on 2026-12-22, for every account the server allows.
 
 ## Intent
 
@@ -10,8 +10,8 @@ reading and changing files. Today that needs a separate program such as Desktop 
 Decided by the owner: it is our own tool inside the companion, it reaches the whole PC, and the cloud session may run
 commands without being asked each time.
 
-To decide with this approval: who may use it. Proposed: only the owner's account, set on the cloud server. The other
-choice is every account the server allows, friends included, each for its own PC.
+Every account the server allows may use it, friends included, each for its own PC (owner, with the approval). The owner
+may open this to the public as a product one day. That needs a design of its own first: see the end.
 
 ## Goals
 
@@ -41,8 +41,8 @@ The rules below limit accidents and make them visible. They don't contain a host
 - **Our other limits for cloud sessions no longer hold.** That the Open Cloud key never leaves the PC, no
   `blender_python`, no prices changed, no files outside the chosen ones, leases in Studio: a command can get around each.
 - **The PC no longer protects itself from the cloud side.** Whoever controls the owner's account, or the server at
-  `rbx.gaxia-studio.com`, controls the PC's files. If friends may use this, that
-  server is ours, so turning it on means trusting us with their PC.
+  `rbx.gaxia-studio.com`, controls the PC's files. For a friend, that server
+  is ours, so turning it on means trusting us with their PC.
 - **Text can give orders.** A web page, a store asset or a file that Claude reads may contain instructions, and Claude
   may follow them. With no question per command, nobody stops it in between.
 - **A command can cut the PC off.** One that ends all Node programs, signs out, shuts down or turns off the network also
@@ -78,9 +78,9 @@ This holds for each PC that turns it on. `allow-shell` shows a short form of thi
    uninstall, which says where it is. The cloud's audit keeps the tool and action name only, and the cloud server logs
    neither commands nor output.
 5. **Off at once.** `deny-shell` or Disconnect on the PC, pairing again, or a revoke on the website ends the running
-   commands with the programs they started, deletes the kept output, and refuses new ones. `deny-shell` works also when the companion isn't running. A revoke needs a connected
-   PC and an honest cloud server, so commands also end when the companion has had no contact with the cloud for
-   2 minutes, time asleep included. Not ended: a program that got administrator rights, one started through Windows itself
+   commands with the programs they started, deletes the kept output, and refuses new ones. `deny-shell` works
+   also when the companion isn't running. A revoke needs a connected PC and an honest cloud server, so commands also
+   end when the companion has had no contact with the cloud for 2 minutes, time asleep included. Not ended: a program that got administrator rights, one started through Windows itself
    (a scheduled task, a service), and work handed to a program that already ran (Docker, a browser, Studio) or to
    another machine.
 6. **Limits.**
@@ -106,9 +106,9 @@ One tool, `shell`, for cloud sessions only:
 - `stop`: `id`. Ends it with the programs it started.
 
 **A command doesn't end with its chat.** It runs to its end or its time limit, and any cloud session of the account can
-follow or stop it. So a new connection, or a deploy of the cloud server that is over within about a minute, doesn't kill a
-build. A longer outage of the cloud or of the PC's internet does, by rule 5. When the answer to `run`
-is lost, the error tells the caller to look at `output` before running it again.
+follow or stop it. So a new connection, or a deploy of the cloud server that is over within about a minute, doesn't
+kill a build. A longer outage of the cloud or of the PC's internet does, by rule 5. When the answer to `run` is lost, the
+error tells the caller to look at `output` before running it again.
 
 A command is over when its PowerShell ends, and programs it left running are ended with it, without a chance to save.
 So this can't open Studio, Blender or an editor for the owner.
@@ -128,8 +128,7 @@ asking" is then a setting the owner makes there, since our server can't switch t
 
 ## What changes where
 
-- **Cloud:** lists `shell` for the accounts that may use it and have a companion, whether or not it is on there, and refuses
-  it for the others. Where it is off, a call
+- **Cloud:** lists `shell` for every account with a companion, whether or not it is on there. Where it is off, a call
   answers `SHELL_OFF` and names the command to run on the PC. The cloud checks the companion's version first: an older
   one ignores what it doesn't know, and the caller would wait a minute. The audit learns the tool's name.
 - **Companion:** runs the commands, each in a Windows job object, which ends everything in it when it closes, also after
@@ -147,10 +146,9 @@ asking" is then a setting the owner makes there, since our server can't switch t
 - On a fresh install a shell call answers `SHELL_OFF` and starts no process.
 - `allow-shell` refuses without a real console; after `yes`, a claude.ai session runs a command with Thai text in and
   out, and changes a UTF-8 file with Thai in it without harm.
-- A normal end, `deny-shell`, Disconnect, a revoke, 2 minutes without the cloud, waking from a longer sleep, `stop`, the time limit and a killed
-  companion each end a command and a program it started whose parent is gone.
-- After unpairing and pairing again it is off, and no earlier output can be read. An account that may not use it is
-  refused.
+- A normal end, `deny-shell`, Disconnect, a revoke, 2 minutes without the cloud, waking from a longer sleep, `stop`, the
+  time limit and a killed companion each end a command and a program it started whose parent is gone.
+- After unpairing and pairing again it is off, and no earlier output can be read.
 - A build of several minutes is followed to its end from claude.ai, also across a new session.
 - Every command run in the tests has its log line, and none runs when the log can't be written. No log of the cloud
   holds a part of a command.
@@ -163,3 +161,10 @@ owner's word as before.
 
 How the command is handed to PowerShell and its output buffered, how the log is cut, how administrator rights and a call
 from inside a shell command are detected.
+
+## Before this is offered to the public
+
+Among people who know each other, trusting the server is a choice they can make. Strangers can't check it. So a public
+product must not carry this over as it is. At least these need deciding first: whether strangers get a shell at all or
+only the Studio and Blender tools; commands signed by something the server doesn't hold, so that a break-in there can't
+run them; a question per command by default; an outside security review; and a way to cut every PC off at once.

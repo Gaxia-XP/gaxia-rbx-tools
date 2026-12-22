@@ -1,7 +1,7 @@
 /**
  * server/cloud/companion-session.mjs
  * One cloud MCP session that runs through a companion. The first call of a server
- * (roblox, or blender for the blender_* tools) opens a channel to a local server of that
+ * (roblox, blender for the blender_* tools, or shell) opens a channel to a local server of that
  * kind on the PC (companion-relay.mjs) and connects an MCP client over it, as the real
  * client; that server's calls then go there, and the child's questions go to the real
  * client. A channel that closed is opened again by the next call of its server.
@@ -16,6 +16,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { CallToolResultSchema, ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { TOOLS } from "../tools.mjs";
 import { BLENDER_TOOLS, BLENDER_TOOL_NAMES } from "../../blender/tools.mjs";
+import { SHELL_TOOLS } from "../shell-tool.mjs";
 import { allowedTools, checkCall } from "../lib/companion-policy.mjs";
 import { ELICIT_TIMEOUT_MS } from "../lib/script-guard.mjs";
 import { compareRelease, versionHint } from "../lib/version.mjs";
@@ -27,12 +28,14 @@ export const GIF_MAX_BYTES = 8 * 1024 * 1024;
 const MAX_NAME_CHARS = 200; // the companion takes no longer name
 const MAX_TEXT_CHARS = 300;
 
-const LISTED = [...allowedTools(TOOLS, "roblox"), ...allowedTools(BLENDER_TOOLS, "blender")];
+const LISTED = [...allowedTools(TOOLS, "roblox"), ...allowedTools(BLENDER_TOOLS, "blender"), ...allowedTools(SHELL_TOOLS, "shell")];
+const SHELL_SINCE = "8.13.0"; // an older companion ignores a shell channel, and the caller would wait a minute
 
+const CHECK = { blender: "Blender (blender_scene list)", shell: "shell output without an id, which lists the commands," };
 const ERROR_TEXT = {
   COMPANION_OFFLINE: (device) => `The companion on ${device} isn't running or has no internet. Turn the PC on and sign in to Windows; it starts by itself.`,
   NOT_DELIVERED: () => "The command didn't reach the PC. Nothing ran; try again.",
-  OUTCOME_UNKNOWN: (_device, server) => `The PC went away while this ran. It may have finished: check ${server === "blender" ? "Blender (blender_scene list)" : "the place"} before trying again.`,
+  OUTCOME_UNKNOWN: (_device, server) => `The PC went away while this ran. It may have finished: check ${CHECK[server] ?? "the place"} before trying again.`,
   COMPANION_OUTDATED: (device) => `The companion on ${device} is older than the cloud and can't do this yet. Run its install command again on the PC (/gaxia-rbx-tools:setup).`,
 };
 const OWN_WORDS = new Set(["SERVER_OFF", "ANSWER_TOO_LARGE", "TOO_MANY_SESSIONS"]);
@@ -137,7 +140,11 @@ export function createCompanionSession({ relay, deviceId, deviceName, server, se
     /** One tools/call. When `signal` aborts, the call is cancelled on the PC too. */
     async callTool({ params }, { signal } = {}) {
       let sent = false;
-      const serverName = BLENDER_TOOL_NAMES.has(params.name) ? "blender" : "roblox";
+      const serverName = params.name === "shell" ? "shell" : BLENDER_TOOL_NAMES.has(params.name) ? "blender" : "roblox";
+      if (serverName === "shell") {
+        const version = relay.online(deviceId)?.version;
+        if (version && compareRelease(version, SHELL_SINCE) < 0) return errorResult(ERROR_TEXT.COMPANION_OUTDATED(deviceName), "COMPANION_OUTDATED");
+      }
       try {
         signal?.throwIfAborted();
         const client = await connected(serverName);

@@ -45,6 +45,7 @@ export const POLICY = Object.freeze({
     blender_export: ok("check", "export"),
     blender_python: as("off", "*"), // no actions: "*" stands for the whole tool
   },
+  shell: { shell: ok("run", "output", "stop") }, // the companion itself refuses it until allow-shell on the PC
 });
 
 const MESSAGES = {

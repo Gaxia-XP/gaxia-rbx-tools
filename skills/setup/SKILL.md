@@ -100,6 +100,10 @@ again; the error says what runs now. The log is `%LOCALAPPDATA%\Roblox-MCP\compa
 Then tell the user to pair it once: in Studio, open the island's panel and press
 **Connect** on the **Cloud** row, open the link and type the code on the site.
 
+Cloud sessions can't run commands on the PC until the person there runs the installed copy's
+`companion\install.mjs allow-shell` in their own PowerShell and types yes. Never run it for them, and never suggest it
+unasked: it gives cloud sessions everything that person can do on the PC. `deny-shell` turns it off.
+
 The same script takes `status`, `stop` and `uninstall` (stops it, unpairs this PC, and
 removes the entry and the folder). After the plugin updates, the user runs `install`
 again; `studio status` has a `hint` while the companion is older than the server.

@@ -31,6 +31,14 @@ them; one that would wait too long gets `STUDIO_BUSY` and is not run. Undo steps
 only over the caller's own steps. On that path the servers don't know of each other: a
 local session's `studio lease` does not hold back a cloud client.
 
+## Shell access
+
+`shell` runs PowerShell commands on the PC for cloud sessions. It is off (`SHELL_OFF`) until the person at that PC runs
+`allow-shell` of the installed companion and types yes; `deny-shell` or a revoke turns it off and ends what runs. While
+it is on, whoever controls the account or this server controls that PC's files, and the limits below can be got around.
+Commands are logged on the PC only (`%LOCALAPPDATA%\Roblox-MCP\shell.log`); the audit here has `shell run` and no more.
+Rules and limits: `docs/superpowers/specs/2026-12-22-companion-shell-design.md`.
+
 ## What works through the companion
 
 From `server/lib/companion-policy.mjs`. Everything else runs as on the local server,
