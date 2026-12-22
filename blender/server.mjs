@@ -15,8 +15,10 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { loadOrMintMachineToken } from "../server/lib/broker-client.mjs";
 import { versionHint } from "../server/lib/version.mjs";
-import { modelName, modelFile, modelProblem, hideFolder } from "../server/lib/cloud-models.mjs";
-import { rmSync } from "node:fs";
+import { modelName, modelFile, modelFolder, readModel } from "../server/lib/cloud-models.mjs";
+import { randomUUID } from "node:crypto";
+import { renameSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { BLENDER_TOOLS, validateBlenderCall, blenderTimeoutMs } from "./tools.mjs";
 import { toContent, addonIgnored } from "./lib/result.mjs";
 import { shareBlenderBridge, bridgeMessage } from "./lib/bridge.mjs";
@@ -70,22 +72,28 @@ async function status() {
   return out;
 }
 
+const EXPORT_FAILED = "Blender failed while writing the model file; no new model was exported. The PC's disk may be full or the file in use; the details stay on the PC.";
+// A PC path, or the traceback of Blender's exporter, which is full of them.
+const PC_DETAILS = /\\|[A-Za-z]:\/|~\/|Traceback/;
+
 // A cloud session names the model; the file is this PC's choice, and stays out of the answer.
+// Blender writes beside it first, so a failed export leaves the model of that name as it was.
 async function exportForCloud(args, timeoutMs) {
   const name = modelName(args.path);
   if (name === null) return { ok: false, error: "`path` must be a plain model name, not a path." };
-  const file = modelFile(name);
-  let result;
+  const written = join(modelFolder(), `.${randomUUID()}.glb`); // no name a session can give
   try {
-    rmSync(file, { force: true }); // an old one must not pass for this one
-    result = await submit("blender_export", { ...args, path: file, format: "glb" }, timeoutMs);
+    const result = await submit("blender_export", { ...args, path: written, format: "glb" }, timeoutMs);
+    if (!result?.ok) return PC_DETAILS.test(result?.error) && !result.code ? { ok: false, error: EXPORT_FAILED } : result;
+    const { problem } = readModel(written);
+    if (problem) return { ok: false, error: `Blender answered that it exported, but on this side the file ${problem}.${problem === "doesn't exist" ? " If a Claude session on the PC started this Blender, close it and export again." : ""}` };
+    renameSync(written, modelFile(name));
+    return { ...result, path: name };
   } catch (e) {
-    result = { ok: false, error: e.message };
+    return { ok: false, error: PC_DETAILS.test(e.message) ? EXPORT_FAILED : e.message };
+  } finally {
+    try { rmSync(written, { force: true }); } catch {}
   }
-  const problem = result?.ok ? modelProblem(file) : null;
-  if (problem) return { ok: false, error: `Blender answered that it exported, but on this side the file ${problem}. If a Claude session on the PC started this Blender, close it and export again.` };
-  const shown = JSON.parse(hideFolder(JSON.stringify(result ?? null)));
-  return shown?.ok ? { ...shown, path: name } : shown;
 }
 
 server.setRequestHandler(CallToolRequestSchema, async (request) => {

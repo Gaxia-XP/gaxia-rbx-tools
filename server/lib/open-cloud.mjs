@@ -57,11 +57,13 @@ function logErr(scope, headers, msg) {
   console.error(`[open-cloud] ${scope}: ${msg} (headers: ${JSON.stringify(redactHeaders(headers))})`);
 }
 
-export async function uploadAsset({ apiKey, creatorId, creatorType = "User", filePath, displayName, description = "", assetType, baseUrl = "https://apis.roblox.com" }) {
+export async function uploadAsset({ apiKey, creatorId, creatorType = "User", filePath, displayName, description = "", assetType, bytes, baseUrl = "https://apis.roblox.com" }) {
   if (!apiKey) throw new Error("missing apiKey");
+  // fetch would quote such a key in its error.
+  if (!/^[\x21-\x7e]+$/.test(apiKey)) throw new Error("ROBLOX_OPEN_CLOUD_API_KEY has spaces, line breaks, or non-ASCII characters inside it: copy the key again from the Creator Dashboard.");
   if (!creatorId) throw new Error("missing creatorId");
   const { assetType: type, contentType } = inferAssetType(filePath, assetType);
-  const bytes = await readFile(filePath);
+  bytes ??= await readFile(filePath);
   if (bytes.length > 20 * 1024 * 1024) throw new Error(`file ${bytes.length}B exceeds 20MB Open Cloud cap`);
 
   const creator = creatorType === "Group" ? { groupId: String(creatorId) } : { userId: String(creatorId) };

@@ -5,7 +5,7 @@
  * name; the PC's own servers turn it into a file in this one folder, and no answer
  * carries the folder's path.
  */
-import { closeSync, fstatSync, lstatSync, openSync, readSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -24,25 +24,21 @@ export const modelFolder = (env = process.env) => join(env.LOCALAPPDATA || tmpdi
 /** The file of the model called `name`, which modelName gave. */
 export const modelFile = (name, env) => join(modelFolder(env), `${name}.glb`);
 
-/** What is wrong with the exported `file`, else null. A cut-off export isn't a whole .glb. */
-export function modelProblem(file) {
-  let fd;
-  try {
-    if (!lstatSync(file).isFile()) return "is not a file";
-    fd = openSync(file, "r");
-    const header = Buffer.alloc(12);
-    const read = readSync(fd, header, 0, 12, 0);
-    const whole = read === 12 && header.toString("latin1", 0, 4) === "glTF" && header.readUInt32LE(8) === fstatSync(fd).size;
-    return whole ? null : "is not a whole .glb file";
-  } catch (e) {
-    return e.code === "ENOENT" ? "doesn't exist" : `can't be read (${e.code})`;
-  } finally {
-    if (fd !== undefined) closeSync(fd);
-  }
-}
+const MAX_BYTES = 20 * 1024 * 1024; // Open Cloud takes no larger file
 
-/** `text` without the folder's path, however its separators are written or escaped. */
-export function hideFolder(text, env) {
-  const parts = modelFolder(env).split(/[\\/]+/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  return text.replace(new RegExp(`${parts.join("[\\\\/]+")}[\\\\/]*`, "gi"), "");
+/**
+ * The exported `file`: { bytes }, or { problem } without its path. Read once, so what was
+ * checked is what gets used. A cut-off export isn't a whole .glb.
+ */
+export function readModel(file) {
+  try {
+    const stat = lstatSync(file);
+    if (!stat.isFile()) return { problem: "is not a file" };
+    if (stat.size > MAX_BYTES) return { problem: "is larger than 20 MB" };
+    const bytes = readFileSync(file);
+    const whole = bytes.length >= 12 && bytes.toString("latin1", 0, 4) === "glTF" && bytes.readUInt32LE(8) === bytes.length;
+    return whole ? { bytes } : { problem: "is not a whole .glb file" };
+  } catch (e) {
+    return { problem: e.code === "ENOENT" ? "doesn't exist" : `can't be read (${e.code})` };
+  }
 }

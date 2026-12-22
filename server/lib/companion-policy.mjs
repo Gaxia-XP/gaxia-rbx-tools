@@ -153,7 +153,7 @@ const CLOUD_MODIFIER_NOTE = `\nCloud sessions: modifier \`type\` is one of ${[..
 const CLOUD_TEXT = {
   blender_model: { note: CLOUD_MODIFIER_NOTE },
   blender_export: {
-    note: "\nCloud sessions: `path` is a plain model name, e.g. \"chest\" (the PC picks the folder; the same name again replaces the model), and `format` is glb. Then run the asset tool's import with `file` set to the same name.",
+    note: "\nCloud sessions: `path` is a plain model name, e.g. \"chest\" (the PC picks the folder; all sessions share the names, and the same name again replaces the model), and `format` is glb. Then run the asset tool's import with `file` set to the same name.",
     params: { path: { description: "export: the model's name, e.g. \"chest\"; not a path." }, format: { enum: ["glb"], description: "export: file format." } },
   },
   asset: {

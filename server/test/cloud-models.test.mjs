@@ -7,10 +7,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { hideFolder, modelFile, modelName, modelProblem } from "../lib/cloud-models.mjs";
+import { modelFile, modelName, readModel } from "../lib/cloud-models.mjs";
 import { createBrokerCore } from "../lib/broker-core.mjs";
 import { createRegistry } from "../lib/registry.mjs";
-import { importCredsEnv, takeImportCreds } from "../lib/open-cloud.mjs";
+import { importCredsEnv, takeImportCreds, uploadAsset } from "../lib/open-cloud.mjs";
 import { freePort } from "./free-port.mjs";
 import { makeTriangleGlb } from "./make-glb.mjs";
 
@@ -28,25 +28,24 @@ test("modelName keeps plain names only", () => {
   for (const bad of ["../chest", "C:chest", "chest.", "aux", "ด่าน", undefined]) assert.equal(modelName(bad), null, String(bad));
 });
 
-test("modelProblem: only a whole .glb that is a file of its own", (t) => {
+test("readModel: only a whole .glb that is a file of its own", (t) => {
   const dir = tempDir(t);
   const file = (name, bytes) => { writeFileSync(join(dir, name), bytes); return join(dir, name); };
   const good = file("good.glb", makeTriangleGlb());
-  assert.equal(modelProblem(good), null);
-  assert.equal(modelProblem(file("text.glb", "a secret of the PC's owner")), "is not a whole .glb file");
-  assert.equal(modelProblem(file("cut.glb", makeTriangleGlb().subarray(0, 100))), "is not a whole .glb file");
-  assert.equal(modelProblem(file("empty.glb", "")), "is not a whole .glb file");
-  assert.equal(modelProblem(join(dir, "none.glb")), "doesn't exist");
-  assert.equal(modelProblem(dir), "is not a file");
-  try { symlinkSync(good, join(dir, "link.glb")); } catch { return; } // Windows lets few users make one
-  assert.equal(modelProblem(join(dir, "link.glb")), "is not a file");
+  assert.deepEqual(readModel(good), { bytes: makeTriangleGlb() });
+  assert.equal(readModel(file("text.glb", "a secret of the PC's owner")).problem, "is not a whole .glb file");
+  assert.equal(readModel(file("cut.glb", makeTriangleGlb().subarray(0, 100))).problem, "is not a whole .glb file");
+  assert.equal(readModel(file("empty.glb", "")).problem, "is not a whole .glb file");
+  assert.equal(readModel(join(dir, "none.glb")).problem, "doesn't exist");
+  assert.equal(readModel(dir).problem, "is not a file");
+  try { symlinkSync(good, join(dir, "link.glb")); } catch { return t.diagnostic("no link made: Windows lets few users make one"); }
+  assert.equal(readModel(join(dir, "link.glb")).problem, "is not a file");
 });
 
-test("hideFolder takes the path out in every spelling, a Thai user name included", () => {
-  const env = { LOCALAPPDATA: "C:\\Users\\ชาว (ไทย)\\AppData\\Local" };
-  const path = "C:\\Users\\ชาว (ไทย)\\AppData\\Local\\Roblox-MCP\\blender\\cloud-exports\\chest.glb";
-  for (const spelled of [path, path.replaceAll("\\", "/"), path.toLowerCase(), JSON.stringify(path).slice(1, -1), JSON.stringify(JSON.stringify(path)).slice(3, -3)]) {
-    assert.equal(hideFolder(`at '${spelled}'!`, env), "at 'chest.glb'!");
+test("a key that isn't one line is refused before any request, and never quoted", async () => {
+  for (const apiKey of ["SECRET1\r\nSECRET2", "SECRET1 SECRET2", "SECRETé"]) {
+    await assert.rejects(uploadAsset({ apiKey, creatorId: "7", filePath: "x.glb", bytes: makeTriangleGlb(), baseUrl: "http://127.0.0.1:1" }),
+      (e) => /ROBLOX_OPEN_CLOUD_API_KEY has spaces/.test(e.message) && !e.message.includes("SECRET"));
   }
 });
 
@@ -97,6 +96,7 @@ test("a cloud session's server uploads with the key for asset import, and has no
   assert.match(await call("asset", { action: "import", file: join(dir, "..", "x.glb") }), /not a plain model name/);
   assert.match(await call("asset", { action: "upload", file }), /Open Cloud isn't configured/);
   assert.match(await call("monetize", { action: "list", universe: 1 }), /needs an Open Cloud API key/);
+  assert.doesNotMatch(await call("animation", { action: "publish", animation: "game.Workspace.A" }), /asset_id/);
   assert.deepEqual(requests(), []);
 
   const imported = await call("asset", { action: "import", file: "chest" }); // no Studio here: it stops after the upload

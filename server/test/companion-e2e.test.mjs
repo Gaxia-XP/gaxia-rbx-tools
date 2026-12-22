@@ -12,9 +12,9 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -130,7 +130,7 @@ async function connect({ base, store }, name) {
 }
 
 /** A Studio plugin as the broker sees it: long-polls /studio/poll and answers each command. */
-function fakePlugin(port, token) {
+function fakePlugin(port, token, answer = () => undefined) {
   const received = [];
   const open = new Set();
   let stopped = false;
@@ -160,7 +160,7 @@ function fakePlugin(port, token) {
       const cmd = r.json;
       if (!cmd?.id) continue;
       received.push(cmd);
-      try { await request("POST", `/studio/result/${cmd.id}`, {}, { ok: true, handled: cmd.type, from: "fake plugin" }); } catch {}
+      try { await request("POST", `/studio/result/${cmd.id}`, {}, answer(cmd) ?? { ok: true, handled: cmd.type, from: "fake plugin" }); } catch {}
     }
   })();
   return {
@@ -515,14 +515,16 @@ test("a cloud session sends a model from Blender into Studio by name", { timeout
   const companion = await runCompanion({ settings, brokerPort, bridgePort, pipeName: newPipe(), log: (line) => logs.push(line) });
   stops.push(() => companion.stop());
   await until(() => logs.includes("state: connected") && logs.includes("broker: reporting"), "the companion");
-  const plugin = fakePlugin(brokerPort, readFileSync(BROKER_TOKEN_PATH, "utf8").trim());
+  let building = { ok: true, note: "fake plugin's own note." };
+  const plugin = fakePlugin(brokerPort, readFileSync(BROKER_TOKEN_PATH, "utf8").trim(), (cmd) => (cmd.type === "editable_mesh_build" ? building : undefined));
   stops.push(async () => plugin.stop());
 
   // An add-on that writes the file as Blender does, or fails, or is cut off, or writes elsewhere.
   let glb = makeTriangleGlb();
   const addon = fakeAddon(bridgePort, ({ payload }) => {
     if (payload.action !== "export") return undefined;
-    if (payload.names[0] === "Broken") return { ok: false, error: `PermissionError: [Errno 13] Permission denied: '${payload.path.replaceAll("\\", "\\\\")}'` };
+    if (payload.names[0] === "Broken") return { error: `Error: Python: Traceback (most recent call last):\n  File "C:\\Program Files\\Blender Foundation\\x.py", line 1\nPermissionError: [Errno 13] Permission denied: '~\\\\AppData\\\\Local\\\\${basename(payload.path)}'` }; // as the add-on says it
+    if (payload.names[0] === "Missing") return { error: "object not found: Missing" };
     if (glb) {
       mkdirSync(dirname(payload.path), { recursive: true });
       writeFileSync(payload.path, glb);
@@ -533,7 +535,7 @@ test("a cloud session sends a model from Blender into Studio by name", { timeout
 
   const session = await connect(cloud, "Claude Model");
   stops.push(() => session.client.close());
-  const hidden = (result) => assert.ok(!/cloud-exports|companion-e2e-/.test(JSON.stringify(result)), `a PC path is in ${JSON.stringify(result)}`);
+  const hidden = (result) => assert.ok(!/cloud-exports|companion-e2e-|AppData|Program Files/.test(JSON.stringify(result)), `a PC path is in ${JSON.stringify(result)}`);
 
   const early = await session.call("asset", { action: "import", file: "chest" });
   assert.match(json(early).error, /"chest" doesn't exist/);
@@ -541,26 +543,38 @@ test("a cloud session sends a model from Blender into Studio by name", { timeout
 
   const exported = await session.call("blender_export", { action: "export", names: ["Chest"], path: "chest.glb" });
   assert.deepEqual(json(exported), { ok: true, path: "chest", format: "glb", total_triangles: 1 });
-  assert.equal(addon.received.at(-1).payload.path, join(SANDBOX, "Roblox-MCP", "blender", "cloud-exports", "chest.glb"));
+  const folder = join(SANDBOX, "Roblox-MCP", "blender", "cloud-exports");
+  assert.equal(dirname(addon.received.at(-1).payload.path), folder);
+  assert.deepEqual(readdirSync(folder), ["chest.glb"]);
 
   const imported = await session.call("asset", { action: "import", file: "chest", parent: "Workspace" });
   assert.notEqual(imported.isError, true, JSON.stringify(imported));
   assert.equal(json(imported).via, "editable_mesh"); // no key here
   assert.match(json(imported).note, /no Open Cloud key/);
   hidden(imported);
+  assert.match(json(imported).note, /^fake plugin's own note\. The PC has/);
   const built = plugin.received.find((cmd) => cmd.type === "editable_mesh_build");
   assert.equal(built.payload.name, "chest");
   assert.equal(built.payload.triangles.length, 1);
 
-  // A failed export leaves no older model behind to be taken for the new one, and shows no path.
-  const broken = await session.call("blender_export", { action: "export", names: ["Broken"], path: "chest" });
-  assert.match(json(broken).error, /Permission denied: 'chest\.glb'/);
-  hidden(broken);
-  assert.match(json(await session.call("asset", { action: "import", file: "chest" })).error, /doesn't exist/);
-
+  // A failed export shows no path and leaves the model of that name as it was.
+  const fails = async (names, words) => {
+    const failed = await session.call("blender_export", { action: "export", names, path: "chest" });
+    assert.match(json(failed).error, words);
+    hidden(failed);
+    assert.deepEqual(readdirSync(folder), ["chest.glb"]);
+    assert.deepEqual(readFileSync(join(folder, "chest.glb")), makeTriangleGlb());
+  };
+  await fails(["Broken"], /^Blender failed while writing/);
+  await fails(["Missing"], /^object not found: Missing$/);
   glb = makeTriangleGlb().subarray(0, 40);
-  assert.match(json(await session.call("blender_export", { action: "export", names: ["Chest"], path: "chest" })).error, /not a whole \.glb/);
-  assert.match(json(await session.call("asset", { action: "import", file: "chest" })).error, /not a whole \.glb/);
+  await fails(["Chest"], /not a whole \.glb/);
   glb = null;
-  assert.match(json(await session.call("blender_export", { action: "export", names: ["Chest"], path: "chest" })).error, /doesn't exist/);
+  await fails(["Chest"], /doesn't exist/);
+
+  // A failed import doesn't say that anything came in.
+  building = { error: "no mesh API" };
+  const refused = json(await session.call("asset", { action: "import", file: "chest" }));
+  assert.equal(refused.ok, false);
+  assert.equal(refused.note, undefined);
 });

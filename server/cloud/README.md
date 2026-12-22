@@ -38,8 +38,8 @@ including `studio` join, name, lease, release and who, `script typecheck`,
 `playtest input` and `view screenshot`/`diff`. The Blender tools run in the PC's
 Blender, `blender_view` screenshot and render included; `blender_model modifier` takes
 only the types its description lists for cloud sessions, with no setting that names a
-file. A companion older than this gets `COMPANION_OUTDATED` on a Blender call: run its
-install again.
+file. A companion older than this gets `COMPANION_OUTDATED` on a Blender call or an
+`asset import`: run its install again.
 
 With Blender installed and no window open, the companion starts one without a window on
 the first Blender call (up to 60 s; `BLENDER_HEADLESS=off` in the Windows user environment
@@ -58,7 +58,8 @@ a copy yet. A local session in the Claude desktop app may see a private copy of
 **Blender to Studio:** `blender_export export` takes a plain model name as `path` (`chest`, glb only)
 and `asset import` takes the same name as `file`. The PC picks the folder
 (`%LOCALAPPDATA%\Roblox-MCP\blender\cloud-exports`), so a cloud session never names a path, reads
-another file or learns where the folder is; its files may be deleted at any time. The import uploads
+another file or learns where the folder is; its files may be deleted at any time. All
+sessions on the PC share the names, so an export replaces another session's model of the same name. The import uploads
 the model to the Roblox account of `ROBLOX_OPEN_CLOUD_API_KEY` and `ROBLOX_OPEN_CLOUD_CREATOR_ID` in the
 PC's Windows user environment, read when the companion starts. The key stays on the PC and only this
 import gets it: `animation publish`, `monetize` and store search in a cloud session find no key. Without a
