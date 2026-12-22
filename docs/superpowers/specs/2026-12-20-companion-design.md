@@ -150,7 +150,7 @@ Added 2026-12-21 with the owner's approval.
   the next start, also after a crash. Cloud sessions can't save a copy or export until step 3. Amended (owner,
   2026-12-22): Blender -> Studio comes before the rest of step 3. A cloud session gives `blender_export export` and
   `asset import` a model name, never a path; the PC keeps those files in one folder of its own. The import may upload to
-  the owner's Roblox account; the Open Cloud key stays on the PC and only this import gets it.
+  the owner's Roblox account, or to the group that owns the open place (owner, 2026-12-22); the Open Cloud key stays on the PC and only this import gets it.
 
 ### Installing
 

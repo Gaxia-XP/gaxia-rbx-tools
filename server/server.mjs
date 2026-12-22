@@ -22,7 +22,7 @@ import {
 import { createBridge } from "./lib/http-bridge.mjs";
 import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId, appendNotices, createNoticeCollector, mergeBrokerNotice } from "./lib/broker-client.mjs";
 import { routeCall, normTarget } from "./lib/dispatch-routing.mjs";
-import { uploadAsset, pollOperation, openCloudCreds, takeImportCreds } from "./lib/open-cloud.mjs";
+import { credsForPlace, uploadAsset, pollOperation, openCloudCreds, takeImportCreds } from "./lib/open-cloud.mjs";
 import { modelName, modelFile, readModel } from "./lib/cloud-models.mjs";
 import { tmpdir } from "node:os";
 import { writeFileSync, unlinkSync, mkdirSync } from "node:fs";
@@ -52,7 +52,7 @@ import { runGaxiaInstall } from "./lib/gaxia.mjs";
 import { runSync, runSyncPull, runSyncRelease, runSyncStatus } from "./lib/studio-sync.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
-const SERVER_VERSION = "8.12.0";
+const SERVER_VERSION = "8.12.1";
 
 // ---------------------------------------------------------------------------
 // HTTP bridge (Roblox plugin talks to this)
@@ -463,14 +463,25 @@ async function opAssetImport(a, studioTarget) {
     if (problem) return jsonResult({ ok: false, error: `The model ${JSON.stringify(String(a.local_path).slice(0, 80))} ${problem}. Export it with blender_export export first, and give the same name here.` });
     a = { ...a, local_path: modelFile(model), bytes, name: a.name || model };
   }
-  const creds = cloudSession ? cloudImportCreds : openCloudCreds();
-  if (creds) {
-    const { operationId } = await uploadAsset({ ...creds, filePath: a.local_path, bytes: a.bytes, displayName: a.name || "BlenderModel", assetType: "Model" });
-    const { assetId } = await pollOperation({ apiKey: creds.apiKey, operationId });
-    // the upload goes through the same vetted insert as asset insert (keep: it's the user's own)
+  const configured = cloudSession ? cloudImportCreds : openCloudCreds();
+  if (configured) {
+    // The place says who must own the asset, so nothing is uploaded until its Studio answers.
     const pin = await pinnedSubmitter(studioTarget);
-    if (pin.error) return jsonResult({ ok: false, via: "open_cloud", asset_id: assetId, ...pin.error });
+    if (pin.error) return jsonResult({ ok: false, via: "open_cloud", ...pin.error });
     const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+    const place = await send("plugin_info", {}, 8_000);
+    if (!place || place.error || place.fanout) return jsonResult({ ...place, ok: false, via: "open_cloud", error: `Nothing was uploaded: Studio didn't say who owns the open place (${place?.error ?? "no single Studio answered"}).` });
+    if (typeof place.creator_type !== "string") return jsonResult({ ok: false, via: "open_cloud", error: "Nothing was uploaded: the Studio plugin is too old to say who owns the open place. Run the gaxia-rbx-tools:setup skill (or sync-plugin.ps1), then reload the plugin in Studio." });
+    const creds = credsForPlace(configured, place);
+    let assetId;
+    try {
+      const { operationId } = await uploadAsset({ ...creds, filePath: a.local_path, bytes: a.bytes, displayName: a.name || "BlenderModel", assetType: "Model" });
+      ({ assetId } = await pollOperation({ apiKey: creds.apiKey, operationId }));
+    } catch (e) {
+      if (creds === configured || !/HTTP 40[0-4]/.test(e.message)) throw e;
+      throw new Error(`${e.message}. The open place belongs to group ${creds.creatorId}, so the upload goes to that group: the Open Cloud key must be allowed to create assets for it.`);
+    }
+    // the upload goes through the same vetted insert as asset insert (keep: it's the user's own)
     const result = await runAssetInsert({ asset_id: Number(assetId), parent: a.parent_path || "Workspace", name: a.name, uploaded: true }, { send });
     return jsonResult({ ...result, via: "open_cloud", asset_id: assetId });
   }

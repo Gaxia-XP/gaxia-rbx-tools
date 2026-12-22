@@ -10,7 +10,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { modelFile, modelName, readModel } from "../lib/cloud-models.mjs";
 import { createBrokerCore } from "../lib/broker-core.mjs";
 import { createRegistry } from "../lib/registry.mjs";
-import { importCredsEnv, takeImportCreds, uploadAsset } from "../lib/open-cloud.mjs";
+import { credsForPlace, importCredsEnv, takeImportCreds, uploadAsset } from "../lib/open-cloud.mjs";
 import { freePort } from "./free-port.mjs";
 import { makeTriangleGlb } from "./make-glb.mjs";
 
@@ -57,6 +57,14 @@ test("the import credentials: under their own names, and gone from the environme
   assert.equal(takeImportCreds(env), null);
 });
 
+test("credsForPlace: a group's place takes the group, any other keeps the configured creator", () => {
+  const creds = { apiKey: "k", creatorId: "7", creatorType: "User" };
+  assert.deepEqual(credsForPlace(creds, { creator_type: "Enum.CreatorType.Group", creator_id: 55 }), { apiKey: "k", creatorId: "55", creatorType: "Group" });
+  for (const place of [{ creator_type: "Enum.CreatorType.User", creator_id: 8 }, { creator_type: "Enum.CreatorType.Group", creator_id: 0 }]) {
+    assert.equal(credsForPlace(creds, place), creds);
+  }
+});
+
 test("a cloud session's server uploads with the key for asset import, and has none for anything else", { timeout: 60_000 }, async (t) => {
   const dir = tempDir(t);
   const seen = join(dir, "requests.jsonl");
@@ -70,6 +78,7 @@ test("a cloud session's server uploads with the key for asset import, and has no
       if (String(url).startsWith("http://127.0.0.1:")) return real(url, init);
       const request = typeof init.body?.get === "function" ? JSON.parse(init.body.get("request")) : null;
       appendFileSync(${JSON.stringify(seen)}, JSON.stringify({ url: String(url), key: init.headers?.["x-api-key"] ?? null, request }) + "\\n");
+      if (request?.creationContext.creator.groupId === "66") return new Response("no permission", { status: 403 });
       return Response.json(String(url).includes("/operations/") ? { done: true, response: { assetId: "991" } } : { operationId: "op1" });
     };`);
   const file = modelFile("chest", { LOCALAPPDATA: dir });
@@ -99,12 +108,46 @@ test("a cloud session's server uploads with the key for asset import, and has no
   assert.doesNotMatch(await call("animation", { action: "publish", animation: "game.Workspace.A" }), /asset_id/);
   assert.deepEqual(requests(), []);
 
-  const imported = await call("asset", { action: "import", file: "chest" }); // no Studio here: it stops after the upload
+  // No Studio, so nobody says who must own the asset.
+  assert.equal(JSON.parse(await call("asset", { action: "import", file: "chest" })).ok, false);
+  assert.deepEqual(requests(), []);
+
+  // A Studio plugin as the broker sees it.
+  let place = { creator_type: "Enum.CreatorType.User", creator_id: 8 };
+  const got = [];
+  const stop = new AbortController();
+  const headers = { "x-mcp-token": "test-token", "x-studio-id": "11111111-2222-4333-8444-555555555555", "x-studio-label": "Test", "x-studio-play": "0", "Content-Type": "application/json" };
+  const studio = (async () => {
+    while (!stop.signal.aborted) {
+      const cmd = await fetch(`http://127.0.0.1:${port}/studio/poll`, { headers, signal: stop.signal }).then((r) => r.text()).then((s) => (s ? JSON.parse(s) : {}));
+      if (!cmd.id) continue;
+      got.push(cmd.type);
+      const answer = cmd.type === "plugin_info" ? (place.error ? place : { version: "test", place_id: 5, ...place }) : { error: "no asset here", placed: "none" };
+      await fetch(`http://127.0.0.1:${port}/studio/result/${cmd.id}`, { method: "POST", headers, body: JSON.stringify(answer) });
+    }
+  })().catch(() => {});
+  t.after(async () => { stop.abort(); await studio; });
+  while (!(await call("studio", { action: "list" })).includes("11111111-")) await new Promise((r) => setTimeout(r, 50));
+
+  const imported = await call("asset", { action: "import", file: "chest" });
   const [upload, poll] = requests();
   assert.equal(upload.key, "test-oc-key");
   assert.equal(upload.request.displayName, "chest");
   assert.deepEqual(upload.request.creationContext, { creator: { userId: "7" } });
   assert.match(poll.url, /operations\/op1$/);
   assert.equal(JSON.parse(imported).asset_id, "991");
+  assert.deepEqual(got.slice(0, 2), ["plugin_info", "asset_insert"]);
   assert.ok(!imported.includes("test-oc-key"));
+
+  place = { creator_type: "Enum.CreatorType.Group", creator_id: 55 };
+  await call("asset", { action: "import", file: "chest" });
+  assert.deepEqual(requests()[2].request.creationContext, { creator: { groupId: "55" } });
+  place = { creator_type: "Enum.CreatorType.Group", creator_id: 66 };
+  assert.match(await call("asset", { action: "import", file: "chest" }), /HTTP 403.*belongs to group 66/);
+  const before = requests().length;
+  place = {}; // a plugin from before 7.14
+  assert.match(await call("asset", { action: "import", file: "chest" }), /Nothing was uploaded: the Studio plugin is too old/);
+  place = { error: "busy" };
+  assert.match(await call("asset", { action: "import", file: "chest" }), /Nothing was uploaded/);
+  assert.equal(requests().length, before);
 });
