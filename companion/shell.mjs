@@ -21,6 +21,8 @@ const HOST = fileURLToPath(new URL("./shell-host.ps1", import.meta.url));
 const FIRST_LINE_MAX = 2_000;
 const PIPES_WAIT_MS = 2_000; // a program outside the job may hold them open
 const TICK_MS = 1_000;
+const MINUS_ONE = 0xffffffff;
+const MINUS_ONE_NOTE = "exit_code is -1. A program gets that too when Select-Object -First or -Index ends it early: tell from the output whether it failed.";
 const SAVE_AGAIN_MS = 10_000;
 const LIST_TEXT = 200; // of a command and of its folder, in the list of commands
 const CWD_MAX = 1_000;
@@ -117,8 +119,13 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
     }
     for (const c of commands.values()) {
       if (c.running && at >= c.until) end(c, "time");
-      else if (!c.running && at - c.endedAt > keepMs) commands.delete(c.id);
+      else if (!c.running && at - c.endedAt > keepMs) forget(c);
     }
+  }
+
+  function forget(c) {
+    commands.delete(c.id);
+    listSince = Math.max(listSince, c.startedAt + 1);
   }
 
   /** The running commands, then those that ended, newest first. */
@@ -135,7 +142,7 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
       if (c.running) continue;
       count++;
       chars += c.text.length;
-      if (count > keptCommands || chars > keptTotalChars) commands.delete(c.id);
+      if (count > keptCommands || chars > keptTotalChars) forget(c);
     }
   }
 
@@ -241,7 +248,7 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
     const first = Math.min(Math.max(from, c.start), c.start + c.text.length);
     return {
       id: c.id, running: c.running,
-      ...(!c.running && { exit_code: c.exitCode }), ...(c.endedBy && { ended_by: ENDED_BY[c.endedBy] }),
+      ...(!c.running && { exit_code: c.exitCode }), ...(c.exitCode === MINUS_ONE && { note: MINUS_ONE_NOTE }), ...(c.endedBy && { ended_by: ENDED_BY[c.endedBy] }),
       seconds: c.seconds ?? secondsOf(c),
       ...(first > from && { lost_before: first }),
       output: whole(cut(c.text.slice(first - c.start), first)), next: c.start + c.text.length,

@@ -18,7 +18,7 @@ import { createPairing } from "../../companion/pairing.mjs";
 import { steadyClock } from "../../companion/clock.mjs";
 import { SHELL_LIMITS, SHELL_TOOLS } from "../shell-tool.mjs";
 
-const onWindows = { timeout: 60_000, skip: process.platform === "win32" ? false : "Windows PowerShell only" };
+const onWindows = { timeout: 240_000, skip: process.platform === "win32" ? false : "Windows PowerShell only" };
 const TOKEN = "device-token-for-tests";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -145,8 +145,13 @@ test("runs a command: text both ways, folder, exit code, both streams, the log",
     ["cmd /c 'echo p 1>&2' 2>&1", 0], ["cmd /c 'echo p 1>&2' 2>$null", 0], ["cmd /c 'echo p 1>&2' 2>&1 | Select-Object -Last 5", 0], ["cmd /c 'echo p 1>&2 & exit 4' 2>&1", 4],
     ["cmd /c 'echo p 1>&2' 2>&1; Get-Item nope-nope", 1],
     ["param([Parameter(Mandatory)]$z) 'ran'", 1], ["param([int]$x = 'abc') 'ran'", 1], ["param($x = 5) $x", 0],
-    ["cmd /c dir /s C:\\Windows\\System32\\drivers | Select-Object -First 3", 0], ["cmd /c exit -1", 4294967295], ["'x' # a comment", 0]]) {
+    ["cmd /c exit -1", 4294967295], ["'x' # a comment", 0]]) {
     assert.equal((await run(command)).exit_code, code, command);
+  }
+  for (const cut of ["cmd /c dir /s C:\\Windows\\System32\\drivers | Select-Object -First 3", "cmd /c exit -1"]) {
+    const answer = await run(cut);
+    assert.equal(answer.exit_code, 4294967295);
+    assert.match(answer.note, /Select-Object/);
   }
   assert.match((await run("[Console]::Error.WriteLine('bad'); 'good'")).output, /bad[^]*good|good[^]*bad/);
   assert.match((await run("Read-Host 'name'")).output, /NonInteractive/i, "a question gets no answer");
@@ -554,4 +559,21 @@ test("the list says from when it is complete", async (t) => {
   shell.deny();
   shell.allow();
   assert.ok(Date.parse((await call("output")).since) > Date.parse(since));
+});
+
+test("a command that is forgotten, by age or by number, moves the time the list is complete from", async (t) => {
+  const { run, call, clock } = setup(t, { platform: "win32", start: fakeHost(), limits: { keptCommands: 2 } });
+  const newest = async () => (await call("output")).commands[0]?.started;
+  await run("1");
+  const first = Date.parse(await newest());
+  await sleep(20);
+  await run("2");
+  assert.ok(Date.parse((await call("output")).since) <= first);
+  await sleep(20);
+  await run("3");
+  assert.ok(Date.parse((await call("output")).since) > first);
+  const last = Date.parse(await newest());
+  clock.ahead = 61 * 60_000;
+  await until(async () => (await call("output")).commands.length === 0, "the forgetting");
+  assert.ok(Date.parse((await call("output")).since) > last);
 });

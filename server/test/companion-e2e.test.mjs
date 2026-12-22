@@ -87,7 +87,7 @@ function askPipe(pipeName, line) {
 }
 
 /** The real cloud app with a memory store, on a free port. */
-async function startCloud() {
+async function startCloud(log = () => {}) {
   const store = createMemoryStore();
   await store.upsertUser({ id: OWNER, name: "Maker" }, Date.now());
   await store.addClient({ client_id: "test", secret_hash: "x", name: "Claude", redirect_uris: [] }, Date.now());
@@ -96,7 +96,7 @@ async function startCloud() {
   const base = `http://127.0.0.1:${server.address().port}`;
   const app = createCloudApp({
     store, publicUrl: base, cookieSecret: "c".repeat(40), roblox: {}, allowedUserIds: new Set([OWNER]),
-    now: Date.now, log: () => {},
+    now: Date.now, log,
     relayOptions: { pollHoldMs: 100, controlHoldMs: 100 },
     companionOptions: { pollHoldMs: 100 },
   });
@@ -592,7 +592,8 @@ test("the shell: off until the PC allows it, off again after a revoke, nothing o
   t.after(async () => {
     for (const stop of stops.reverse()) await stop().catch(() => {});
   });
-  const cloud = await startCloud();
+  const cloudLog = [];
+  const cloud = await startCloud((...line) => cloudLog.push(line));
   stops.push(() => cloud.close());
   const audited = [];
   const { addAudit } = cloud.store;
@@ -623,7 +624,7 @@ test("the shell: off until the PC allows it, off again after a revoke, nothing o
   assert.deepEqual([ran.output, ran.exit_code, ran.pc], ["สวัสดี-only-here\r\n", 0, "Home PC"]);
   assert.match(readFileSync(shellLogFile, "utf8"), /สวัสดี-only-here/);
   assert.ok(audited.some(({ detail }) => detail.type === "shell run"));
-  assert.ok(!JSON.stringify([audited, logs]).includes("only-here"), "a command in a log that isn't the PC's shell log");
+  assert.ok(!JSON.stringify([audited, logs, cloudLog]).includes("only-here"), "a command in a log that isn't the PC's shell log");
 
   const cut = run("Start-Sleep 60");
   await until(async () => JSON.parse(await askPipe(pipeName, "status")).commands === 1, "the command");

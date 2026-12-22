@@ -81,9 +81,9 @@ This holds for each PC that turns it on. `allow-shell` shows a short form of thi
    commands with the programs they started, deletes the kept output, and refuses new ones. `deny-shell` works
    also when the companion isn't running. A revoke needs a connected PC and an honest cloud server, so commands also
    end when the companion has had no contact with the cloud for 2 minutes, time asleep included. When the setting
-   can't be saved, access is off all the same until the companion restarts, saving is tried again, and the person is told. Not ended: a
-   program that got administrator rights, one started through Windows itself (a scheduled task, a service), and work
-   handed to a program that already ran (Docker, a browser, Studio) or to another machine.
+   can't be saved, access is off all the same until the companion restarts, saving is tried again, and the person is
+   told. Not ended: a program that got administrator rights, one started through Windows itself (a scheduled task, a
+   service), and work handed to a program that already ran (Docker, a browser, Studio) or to another machine.
 6. **Limits.**
 
 | Limit | Value |

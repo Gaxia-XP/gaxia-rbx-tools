@@ -37,7 +37,7 @@ const MAX_PIPE_LINE = 64;
 const SOCKET_END_MS = 1_000; // a pipe client that doesn't close is cut
 const TAKEOVER_LOCK_STALE_MS = 10_000; // a takeover lock this old was left by a crash
 const REVOKED = "This PC was disconnected on the web. Pair it again from the Cloud row.";
-const UNPAIR_FAILED = "Still connected: this PC couldn't change its settings file. Press Disconnect again. Shell access is off.";
+const UNPAIR_FAILED = "Still paired: this PC couldn't change its settings file. Press Disconnect again. Shell access is off.";
 const BROKER_LINES = {
   ok: "broker: reporting",
   older: "broker: an older local server holds the port, without the companion's mailbox",
@@ -392,6 +392,7 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
     try {
       if (on && !shell.allow()) return { error: "This PC isn't paired with the cloud. Pair it first, from the Cloud row in Studio." };
       if (!on) shell.deny();
+      if (on) unpairFailed = false; // this pairing is wanted again
     } catch (e) {
       const why = `can't be saved (${e.code ?? e.message})`;
       return { error: on ? `The setting ${why}.` : `Shell access is off now and its commands are ended, but that ${why}, so it would be on again after a restart. Run deny-shell again.` };

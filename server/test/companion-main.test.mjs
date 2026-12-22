@@ -636,14 +636,18 @@ test("an unpair that can't forget the token stays paired", async (t) => {
   const cloud = await h.cloud();
   const broker = await h.broker();
   const device = await pairInStore(cloud.store, "companion");
-  const settings = { get: () => ({ server: cloud.base, token: device.token, device: "Home PC" }), set() {}, clearPairing: unreadable };
-  const { logs } = await h.run({ settings, brokerPort: broker.port, pipeName: newPipe() });
+  let grant;
+  const settings = { get: () => ({ server: cloud.base, token: device.token, device: "Home PC", shell: grant }), set(patch) { grant = patch.shell; }, clearPairing: unreadable };
+  const pipeName = newPipe();
+  const { logs } = await h.run({ settings, brokerPort: broker.port, pipeName });
   await until(async () => (await broker.read()).state === "connected", "connected");
   await broker.ask({ action: "unpair" });
   await until(() => logs.some((line) => line.startsWith("unpair failed: EACCES")), "the failure");
   await until(async () => (await broker.read()).state === "connected", "connected again");
-  await until(async () => /^Still connected: /.test((await broker.read()).message), "the message for the person");
+  await until(async () => /^Still paired: /.test((await broker.read()).message), "the message for the person");
   assert.ok(!logs.includes("state: unpaired"), JSON.stringify(logs));
+  assert.equal(JSON.parse(await ask(pipeName, "allow-shell")).shell, "on");
+  await until(async () => (await broker.read()).message === undefined, "the message to go");
   assert.equal(await firstPoll(device.token, cloud), 200, "the cloud kept it");
 });
 

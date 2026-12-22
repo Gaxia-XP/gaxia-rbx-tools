@@ -76,16 +76,6 @@ if ($null -eq $gaxiaBlock) { exit 1 } # it doesn't parse, and the error says why
 if ($global:GaxiaShellOk) { exit 0 }
 # A param block that got no value it needs: the call here failed and no line ran.
 if ($null -eq $global:GaxiaShellOk -and $Error.Count -and $Error[0].Exception -is [Management.Automation.ParameterBindingException] -and $Error[0].InvocationInfo.ScriptName -eq $PSCommandPath) { exit 1 }
-# Select-Object -First ends the program before it once it has enough, which leaves -1.
-if ($global:LASTEXITCODE -eq -1) {
-    $statements = $gaxiaBlock.Ast.EndBlock.Statements
-    $cut = $statements[$statements.Count - 2].FindAll({
-        param($node)
-        $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -in 'Select-Object', 'select' -and
-            @($node.CommandElements | Where-Object { $_ -is [Management.Automation.Language.CommandParameterAst] -and 'First' -like ($_.ParameterName + '*') }).Count
-    }, $true)
-    if (@($cut).Count) { exit 0 }
-}
 # Text on a program's stderr counts as an error under 2>&1 or 2>$null, also when it succeeded.
 if ($global:LASTEXITCODE -eq 0 -and $Error.Count -and $Error[0].FullyQualifiedErrorId -like 'NativeCommandError*') { exit 0 }
 if ($global:LASTEXITCODE) { exit $global:LASTEXITCODE }
