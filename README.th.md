@@ -1,6 +1,14 @@
-# Gaxia RBX Tools (v8.10.0)
+# Gaxia RBX Tools (v8.11.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.11.0 — Claude บนเว็บส่งโมเดลจาก Blender เข้า Studio ได้
+
+- **Blender → Studio จาก claude.ai:** `blender_export export` กับ `asset import` ใช้ผ่านตัวกลาง (companion) ได้แล้ว โดยตั้งแค่ชื่อโมเดล เช่น `chest` ทั้งสองคำสั่ง ตัวกลางเลือกที่เก็บไฟล์เอง cloud จึงอ่านหรือเขียนไฟล์อื่นในเครื่องผ่านทางนี้ไม่ได้ และไม่เห็น path ของเครื่อง ใช้ได้เฉพาะ `.glb` และทุก session ใช้ชื่อร่วมกัน export ชื่อซ้ำจะแทนที่โมเดลเดิม
+- **อัปโหลดเข้าบัญชี Roblox ของคุณ:** import ใช้ `ROBLOX_OPEN_CLOUD_API_KEY` และ `ROBLOX_OPEN_CLOUD_CREATOR_ID` ใน environment ของผู้ใช้ Windows ที่ตัวกลางได้ตอนเริ่มทำงาน key อยู่บนเครื่องเท่านั้น และจาก cloud ใช้ได้กับ import นี้อย่างเดียว ถ้าไม่มี key จะเข้ามาแค่บางส่วนของโมเดล ไม่มีสี และผลลัพธ์จะบอก
+- **key ที่วางมาผิด:** key ที่มีช่องว่างหรือขึ้นบรรทัดอยู่ข้างในถูกปฏิเสธก่อนส่ง และไม่ถูกแสดงใน error
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วติดตั้งตัวกลางซ้ำ ถ้าตัวกลางยังเก่า สองคำสั่งนี้จะตอบ `COMPANION_OUTDATED` ส่วน plugin ใน Studio และ add-on ของ Blender ทำงานเหมือนเดิม เปลี่ยนแค่เลขรุ่น
 
 ### v8.10.0 — ใช้ Blender จาก Claude บนเว็บได้ และไม่ต้องเปิดหน้าต่าง Blender เอง
 
