@@ -6,7 +6,7 @@
 //   --pause-ms N   wait N ms between polls (default 20)
 //   --eager        ask for the next command while one runs, as the real add-on does
 // A command's payload may have `hold_ms`: its answer comes that much later; with `crash`
-// the process dies then instead of answering.
+// the process dies then instead of answering. With `pad` the answer is that many bytes longer.
 import http from "node:http";
 
 const args = process.argv.slice(2);
@@ -48,7 +48,7 @@ async function run(cmd) {
   busy = true;
   if (cmd.payload.hold_ms) await sleep(cmd.payload.hold_ms);
   if (cmd.payload.crash) { console.error(`crashed with ${process.env.BLENDER_MCP_TOKEN ?? "no token"}`); process.exit(11); }
-  try { await request("POST", `/result/${cmd.id}`, { ok: true, mode: "background" }); } catch {}
+  try { await request("POST", `/result/${cmd.id}`, { ok: true, mode: "background", ...(cmd.payload.pad && { pad: "x".repeat(cmd.payload.pad) }) }); } catch {}
   busy = false;
   quit();
 }

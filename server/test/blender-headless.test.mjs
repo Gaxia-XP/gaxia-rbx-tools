@@ -7,7 +7,7 @@ import http from "node:http";
 import net from "node:net";
 import { spawn as nodeSpawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -537,7 +537,7 @@ test("two commands owed: the late answer to one doesn't make a busy window gone"
 
 // ── its time limit ──
 
-const STOPPED = (s) => new RegExp(`^Stopped after ${s} s; the scene is as the last good command left it\\.`);
+const STOPPED = (s) => new RegExp(`^Stopped after ${s} s\\. The command either finished and was saved, or was taken back: check with blender_scene list`);
 
 test("a windowless Blender past its command's limit is stopped; a waiting command runs once in a new one", async (t) => {
   let most = 0;
@@ -572,16 +572,97 @@ test("stopped at a limit with nothing waiting, it starts again only for the next
 test("a command waiting behind another's never stops it, and gets its whole limit once it runs", async (t) => {
   const b = await start(t, { headless: { command: fake("--eager") } });
   await b.bridge.submit("blender_scene", {}, 5000);
-  const long = b.bridge.submit("blender_view", { action: "render", hold_ms: 1000 }, 5000);
+  const long = b.bridge.submit("blender_view", { action: "render", hold_ms: 1500 }, 10_000);
   await until(() => b.bridge.getStatus().queued === 0, "it to take the render");
   await delay(100); // it asks for the next command already
   const short = b.bridge.submit("blender_scene", { action: "list" }, 300);
-  const next = b.bridge.submit("blender_model", { action: "boolean", hold_ms: 800 }, 1200);
+  const next = b.bridge.submit("blender_model", { action: "boolean", hold_ms: 2000 }, 3000);
   const r = await short;
   assert.equal(r.code, "QUEUE_TIMEOUT");
   assert.match(r.error, /nothing ran/);
   assert.deepEqual([await long, await next], [{ ok: true, mode: "background" }, { ok: true, mode: "background" }]);
   assert.equal(b.started.length, 1);
+});
+
+test("a command that waited so long that little of its limit is left isn't started only to be stopped", async (t) => {
+  const b = await start(t, { startWaitMs: 0 }); // no spare time: what it waited is gone from its limit
+  await b.bridge.submit("blender_scene", {}, 5000);
+  const long = b.bridge.submit("blender_view", { action: "render", hold_ms: 1500 }, 10_000);
+  await until(() => b.bridge.getStatus().queued === 0, "it to take the render");
+  const late = b.bridge.submit("blender_model", { action: "boolean", hold_ms: 1000 }, 2000);
+  const fine = b.bridge.submit("blender_scene", { action: "list" }, 10_000);
+  const r = await late;
+  assert.equal(r.code, "QUEUE_TIMEOUT");
+  assert.match(r.error, /^Waited 1\.\d s behind other Blender commands; nothing ran\./);
+  assert.deepEqual([await long, await fine], [{ ok: true, mode: "background" }, { ok: true, mode: "background" }]);
+  assert.equal(b.started.length, 1);
+});
+
+test("a result too large to send is told at once, and Blender lives on", async (t) => {
+  const b = await start(t, { maxBodyBytes: 10_000 });
+  const t0 = Date.now();
+  const r = await b.bridge.submit("blender_python", { pad: 50_000 }, 20_000);
+  assert.equal(r.code, "RESULT_TOO_LARGE");
+  assert.match(r.error, /^The command ran, but its result was too large to send/);
+  assert.ok(Date.now() - t0 < 10_000);
+  assert.deepEqual(await b.bridge.submit("blender_scene", {}, 5000), { ok: true, mode: "background" });
+  assert.equal(b.started.length, 1);
+});
+
+test("a result sent twice changes nothing", async (t) => {
+  const b = await start(t);
+  const poll = () => request(b.port, "GET", "/poll");
+  const first = poll();
+  await until(() => b.bridge.getStatus().addonMode === "window", "the window");
+  const one = b.bridge.submit("blender_scene", { action: "list" }, 5000);
+  const cmd = await first;
+  await request(b.port, "POST", `/result/${cmd.id}`, { ok: 1 });
+  assert.deepEqual(await one, { ok: 1 });
+  const second = poll();
+  await delay(50);
+  const two = b.bridge.submit("blender_scene", { action: "list" }, 5000);
+  const cmd2 = await second;
+  await request(b.port, "POST", `/result/${cmd.id}`, { ok: 1 });
+  assert.equal(b.bridge.getStatus().inFlight, 1);
+  await request(b.port, "POST", `/result/${cmd2.id}`, { ok: 2 });
+  assert.deepEqual(await two, { ok: 2 });
+});
+
+test("what the runner says about the scene file is logged without its folder, and is in no result", async (t) => {
+  const lines = [];
+  const code = "console.error('boom'); console.error('Gaxia scene: not saved: ' + process.argv.at(-1) + ': No space left'); process.exit(1)";
+  const b = await start(t, { headless: { command: { exe: process.execPath, args: ["-e", code, "--"] }, log: (l) => lines.push(l) } });
+  const r = await b.bridge.submit("blender_scene", {}, 5000);
+  assert.match(r.error, /: boom\. Open Blender/);
+  const line = lines.find((l) => l.includes("Gaxia scene: not saved"));
+  assert.match(line ?? "", /windowless\.blend: No space left/);
+  assert.doesNotMatch(lines.join(), /blender-headless-test/);
+});
+
+test("the mark of an unfinished open goes when we ended Blender, and stays when it died", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "blender-mark-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const mark = join(dir, "windowless.opening");
+  const b = await start(t, { headless: { scene: join(dir, "windowless.blend") } });
+  const run = (payload, ms) => b.bridge.submit("blender_model", payload, ms);
+  await run({}, 5000);
+  writeFileSync(mark, "x");
+  assert.equal((await run({ crash: true }, 5000)).code, "OUTCOME_UNKNOWN");
+  assert.equal(existsSync(mark), true, "it died");
+  await run({}, 5000);
+  await run({ hold_ms: 60_000 }, 300);
+  await until(() => b.running() === 0 && !existsSync(mark), "the limit's end to clear it", 2000);
+  await run({}, 5000);
+  writeFileSync(mark, "x");
+  await b.bridge.close();
+  assert.equal(existsSync(mark), false, "closed");
+
+  const slow = await start(t, { headless: { command: fake("--never-polls"), startMs: 500, scene: join(dir, "windowless.blend") } });
+  writeFileSync(mark, "x");
+  assert.equal((await slow.bridge.submit("blender_scene", {}, 5000)).code, "BLENDER_START_FAILED");
+  await until(() => slow.running() === 0, "it to end");
+  await delay(100);
+  assert.equal(existsSync(mark), true, "an open that takes the whole start counts");
 });
 
 test("a limit that passes while a window takes over: it is stopped, the window runs the rest", async (t) => {

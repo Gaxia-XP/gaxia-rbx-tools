@@ -12,6 +12,7 @@ import contextlib
 import glob
 import importlib.util
 import os
+import re
 import sys
 import threading
 import time
@@ -19,10 +20,17 @@ import time
 import bpy
 
 LAST_GOOD = "The scene is as the last good command left it."
-LAST_SAVED = "The scene is as the last command that could be saved left it: the changes after that one are lost."
-LOST = "The last good scene can't be opened again. The scene is empty now."
+NOT_BACK = ("The scene could not be put back, because earlier work isn't saved: what this command did before it "
+            "failed is still there. blender_scene undo takes it back.")
+NOT_SAVED = ("This change is made but isn't saved yet: it is lost if Blender ends before a later command can save it. "
+             "The server's log says why.")
 # In the add-on's READ_ONLY (no undo step), but they change the scene.
 ALSO_CHANGE = {("blender_scene", "undo"), ("blender_view", "dummy")}
+
+
+def _log(text):
+    """For the server's log (blender/lib/headless.mjs knows the prefix), never for a result."""
+    print("Gaxia scene: " + " ".join(str(text).split()), file=sys.stderr, flush=True)
 
 
 def _move(src, dst):
@@ -46,130 +54,152 @@ class SceneKeeper:
         self.stem = os.path.splitext(path)[0]
         self.ended = ended  # set once this Blender must end: the file is the next one's then
         self.scene = None  # how the scene began: "restored" | "empty" | "unreadable"
-        self.tell = False  # the next result says so
-        self.kept = False  # the file holds the last good scene
-        self.unsaved = False  # good changes after it aren't in the file
+        self.tell = True  # the next result says so
+        self.kept = False  # the file holds a scene of this Blender, or the one it began with
+        self.unsaved = False  # finished work isn't in the file: the scene must not be reloaded
         self.bad = False  # the file didn't open and is still in its place
 
     def start(self):
-        with contextlib.suppress(OSError):  # each save says so when it can't write there
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        for left in glob.glob(glob.escape(self.stem) + ".saving-*"):  # by a Blender that was killed
-            with contextlib.suppress(OSError):
-                os.remove(left)
-        self._begin(self._load())
+        for kind in ("saving", "open"):  # left by a Blender that was killed
+            for left in glob.glob(f"{glob.escape(self.stem)}.{kind}-*"):
+                with contextlib.suppress(OSError):
+                    os.remove(left)
+        if not os.path.exists(self.path):
+            self.scene = "empty"
+        else:
+            self.kept = self._open()
+            self.scene = "restored" if self.kept else "unreadable"
+        if not self.kept:
+            self._empty()
 
     def run(self, ctype, payload):
-        """dispatch, then the save or the way back."""
-        result = self.addon.dispatch(ctype, payload)
+        """dispatch, then the save or the way back. Always answers."""
+        try:
+            return self._run(ctype, payload)
+        except Exception as e:
+            _log(f"{type(e).__name__}: {e}")
+            return {"error": f"Blender without a window couldn't finish this command ({type(e).__name__}): blender_scene list before trying again."}
+
+    def _run(self, ctype, payload):
+        action = None if ctype == "blender_python" else payload.get("action")
+        changes = ((ctype == "blender_python" or action in self.addon.HANDLERS.get(ctype, {}))
+                   and ((ctype, action) not in self.addon.READ_ONLY or (ctype, action) in ALSO_CHANGE))
+        refused = self._refuse(payload.get("code")) if ctype == "blender_python" else None
+        if refused:
+            return {"ok": False, "error": f"Blocked: {refused}"}
+        if changes and self.unsaved:
+            self._save()
+        self.addon.left_halfway = False
+        try:
+            result = self.addon.dispatch(ctype, payload)
+        except (Exception, SystemExit) as e:
+            result = {"error": f"{type(e).__name__}: {e}"}
         if ctype == "__info":
             result["scene"] = self.scene
             return result
-        action = None if ctype == "blender_python" else payload.get("action")
-        if ctype != "blender_python" and action not in self.addon.HANDLERS.get(ctype, {}):
-            return result  # an unknown command
-        if (ctype, action) not in self.addon.READ_ONLY or (ctype, action) in ALSO_CHANGE:
-            if action == "undo" and not result["undone"]:
+        if changes:
+            if action == "undo" and result.get("undone") == 0:
                 result["error"] = ("Nothing to undo: without a window, Blender's undo history starts again each time "
                                    "the saved scene is opened (when Blender starts, and after a command that failed).")
             elif "error" in result or result.get("ok") is False:
                 self._go_back(result)
-            else:
-                self._keep(result)
-        if self.tell:
+            elif not self._save():
+                result["warning"] = f"{result['warning']} {NOT_SAVED}" if result.get("warning") else NOT_SAVED
+        if self.tell and (changes or (ctype, action) in self.addon.READ_ONLY):
             self.tell = False
             result["scene"] = self.scene
         return result
 
-    def _begin(self, scene):
-        self.scene = scene
-        self.tell = True
-        self.kept = scene == "restored"
+    def _refuse(self, code):
+        """Python must not write the kept file: a command that fails after that couldn't go back."""
+        if isinstance(code, str) and (re.search(r"\bsave_mainfile\b", code)
+                                      or os.path.basename(self.path).lower() in code.lower()):
+            return ("the scene of a Blender without a window is saved by itself after each command, and nothing else "
+                    "may write that file. For a copy of your own use blender_scene save.")
+        return None
 
-    def _load(self):
-        """Open the last good scene, else an empty one with the dummy. Returns which."""
-        self.unsaved = False
-        scene = "empty"
-        if os.path.exists(self.path) and not self.bad:
-            if self._open():
-                scene = "restored"
-            else:
-                scene = "unreadable"
-                self.bad = True
-                with contextlib.suppress(OSError):  # _save tries again before it writes
-                    self._set_aside()
-        if scene != "restored":
-            bpy.ops.wm.read_factory_settings(use_empty=True)
-            self.addon.view_dummy({"show": True})
-        return scene
+    def _empty(self):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        self.addon.view_dummy({"show": True})
 
     def _open(self):
-        """False when the file doesn't open. One that takes Blender down with it never gets
-        that far: the marker counts the tries that didn't come back, and two are enough."""
+        """Open the kept scene. False when it doesn't open: the scene is unchanged then, and
+        the file is set aside. One that takes Blender down with it never gets that far: the
+        marker counts the tries that didn't come back, and two are enough."""
         marker = self.stem + ".opening"
         tries = 0
         with contextlib.suppress(OSError):
             tries = os.path.getsize(marker)
+        # Opened under a second name that is gone after: a save to "the open file" misses the kept one.
+        name = f"{self.stem}.open-{os.getpid()}.blend"
         try:
             if tries >= 2:
-                return False
+                raise RuntimeError("it ended Blender twice")
             with contextlib.suppress(OSError), open(marker, "a") as f:
                 f.write("x")
-            bpy.ops.wm.open_mainfile(filepath=self.path, load_ui=False, use_scripts=False)
+            try:
+                os.link(self.path, name)
+            except OSError:  # a disk without links
+                name = self.path
+            bpy.ops.wm.open_mainfile(filepath=name, load_ui=False, use_scripts=False)
             return True
         except RuntimeError as e:
-            print(f"[Gaxia RBX Tools Blender] scene not opened: {e}")
+            _log(f"not opened: {e}")
+            self.bad = os.path.exists(self.path)
+            try:
+                self._set_aside()
+            except OSError as e:  # _save tries again before it writes
+                _log(f"not set aside: {e}")
             return False
         finally:
-            with contextlib.suppress(OSError):
-                os.remove(marker)
+            for left in (marker, name):
+                if left != self.path:
+                    with contextlib.suppress(OSError):
+                        os.remove(left)
 
     def _set_aside(self):
-        _move(self.path, self.stem + ".bad.blend")
+        if not self.bad:
+            return
+        name, n = self.stem + ".bad.blend", 1
+        while os.path.exists(name):
+            n += 1
+            name = f"{self.stem}.bad-{n}.blend"
+        _move(self.path, name)
         self.bad = False
 
     def _save(self):
-        """Write a file beside the last good one, then put it in its place."""
-        if self.bad:
-            self._set_aside()
-        for image in bpy.data.images:  # pixels painted or baked here are in no file yet
-            if image.is_dirty and image.source in {"GENERATED", "FILE"}:
-                with contextlib.suppress(RuntimeError):
-                    image.pack()
+        """Write a file beside the last good one, then put it in its place. False when it can't."""
         temp = f"{self.stem}.saving-{os.getpid()}.blend"
         try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            self._set_aside()
+            for image in bpy.data.images:  # pixels painted or baked here are in no file yet
+                if image.is_dirty and image.source in {"GENERATED", "FILE"}:
+                    with contextlib.suppress(RuntimeError):
+                        image.pack()
             bpy.ops.wm.save_as_mainfile(filepath=temp, copy=True)
+            with open(temp, "rb+") as f:
+                os.fsync(f.fileno())  # on the disk before the old one goes
             if self.ended.is_set():
                 raise RuntimeError("Blender is quitting")
             _move(temp, self.path)
+            self.kept, self.unsaved = True, False
+        except (OSError, RuntimeError) as e:
+            _log(f"not saved: {e}")
+            self.unsaved = True
         finally:
             with contextlib.suppress(OSError):
                 os.remove(temp)
-
-    def _keep(self, result):
-        try:
-            self._save()
-            self.kept = True
-            self.unsaved = False
-        except (OSError, RuntimeError) as e:
-            self.unsaved = True
-            print(f"[Gaxia RBX Tools Blender] scene not saved: {e}")
-            # Blender's own text names the file; the reason comes last.
-            why = e.strerror if isinstance(e, OSError) else str(e).strip().rsplit(": ", 1)[-1]
-            if not why or os.path.dirname(self.path) in why:
-                why = "Blender couldn't write the file"
-            warning = (f"This change is made but isn't saved ({why}): it is lost if a later command fails or Blender "
-                       "ends before one can be saved.")
-            result["warning"] = f"{result['warning']} {warning}" if result.get("warning") else warning
+        return not self.unsaved
 
     def _go_back(self, result):
-        kept, unsaved = self.kept, self.unsaved
-        scene = self._load()
-        if scene == "unreadable" or (kept and scene == "empty"):
-            self._begin(scene)
-            text = LOST
-        else:
-            text = LAST_SAVED if unsaved else LAST_GOOD
+        text = LAST_GOOD
+        if not self.kept and not self.unsaved:  # nothing was made yet
+            self._empty()
+        elif self.unsaved or not self._open():
+            self.unsaved = True
+            if self.addon.left_halfway:
+                text = NOT_BACK
         if "error" in result:
             result["error"] = f"{result['error'].rstrip().rstrip('.')}. {text}"
         else:  # a modifier with a bad setting: its note says the modifier is there

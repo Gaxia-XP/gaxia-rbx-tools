@@ -70,6 +70,7 @@ export function createBlenderBridge({
   addonStaleMs = 12_000,
   maxBodyBytes = 8 * 1024 * 1024,
   bodyTimeoutMs = 30_000,
+  startWaitMs = HEADLESS_START_MS, // what waiting for starts may add to a command's limit
   headless = null, // createHeadless(): started for a command that finds no add-on
   addonReturnMs = ADDON_RETURN_MS,
   windowOwesMs = 10 * 60_000, // how long a window may still be busy with a command that timed out
@@ -110,6 +111,29 @@ export function createBlenderBridge({
   // Ours gets its next command when the last one is answered: the add-on asks for one while
   // it still works, and a command that waits in it would pass its limit there.
   const oursBusy = (mode) => mode === "background" && headless !== null && holdsCommand("background");
+
+  // The next command for a Blender that asks. Ours gets none that has less than half of its
+  // limit left: it would be stopped soon after it started.
+  function takePending(mode) {
+    while (queue.pending.length > 0) {
+      const cmd = queue.pending.shift();
+      const h = inFlight.get(cmd.id);
+      if (mode === "window" || !headless || !h?.tooLate()) return cmd;
+      settle(cmd.id, h.waited());
+    }
+    return null;
+  }
+
+  // The Blender that ran `id` answered: one that was busy is there, and may take the next.
+  function answered(id, mode, result) {
+    owedByWindow.delete(id);
+    if (inFlight.has(id)) settle(id, result);
+    else log(`late result for ${id}, op may have completed plugin-side`);
+    // A long command may have kept the window from polling: it is there.
+    if (mode === "window") lastPoll.window = Date.now();
+    retireBackground();
+    checkPending();
+  }
 
   function releaseBackground() {
     for (const release of parkedBackground) release();
@@ -187,20 +211,21 @@ export function createBlenderBridge({
         if (h.delivered === "window") owedByWindow.set(id, Date.now() + windowOwesMs);
         const queued = queue.removePending(id);
         if (h.delivered === "background" && headless) {
-          resolve({ error: `Stopped after ${Number((limitMs / 1000).toFixed(1))} s; the scene is as the last good command left it. blender_scene list before trying again, in smaller steps.`, code: "OUTCOME_UNKNOWN" });
+          resolve({ error: `Stopped after ${Number((limitMs / 1000).toFixed(1))} s. The command either finished and was saved, or was taken back: check with blender_scene list before trying again, in smaller steps.`, code: "OUTCOME_UNKNOWN" });
           headless.stop(0); // its scene is on disk; the checkPending below starts the next one
         } else if (queued && windowOwesUntil() > 0) {
           resolve({ error: `Waited ${Number((timeoutMs / 1000).toFixed(1))} s: the Blender window is still busy with an earlier command, or stopped answering during it. Nothing ran. If it hangs, close Blender and open it again.`, code: "QUEUE_TIMEOUT" });
         // Still queued with the add-on there: it is busy with other commands.
         } else if (queued && (addonPolledRecently() || addonBusy())) {
-          resolve({ error: `Waited ${Number((timeoutMs / 1000).toFixed(1))} s behind other Blender commands; nothing ran.`, code: "QUEUE_TIMEOUT" });
+          resolve(h.waited());
         } else {
           resolve({ error: `timeout after ${timeoutMs}ms — is the ${brandPrefix} plugin/addon connected?` });
         }
         retireBackground();
         checkPending();
       };
-      const lastMs = Date.now() + timeoutMs + HEADLESS_START_MS;
+      const queuedAt = Date.now();
+      const lastMs = queuedAt + timeoutMs + startWaitMs;
       let limitMs = timeoutMs;
       const h = { resolve, delivered: false, timeout: setTimeout(expire, timeoutMs), startClock: null };
       const startClock = () => {
@@ -209,12 +234,14 @@ export function createBlenderBridge({
         limitMs = Math.min(timeoutMs, lastMs - Date.now());
         h.timeout = setTimeout(expire, limitMs);
       };
+      h.tooLate = () => lastMs - Date.now() < timeoutMs / 2;
+      h.waited = () => ({ error: `Waited ${Number(((Date.now() - queuedAt) / 1000).toFixed(1))} s behind other Blender commands; nothing ran.`, code: "QUEUE_TIMEOUT" });
       h.runClock = startClock; // from here on it is the command that takes the time, not the wait
       h.waitForStart = () => {
         if (h.startClock) return;
         clearTimeout(h.timeout);
         h.startClock = startClock;
-        h.timeout = setTimeout(startClock, Math.min(HEADLESS_START_MS, lastMs - Date.now()));
+        h.timeout = setTimeout(startClock, Math.min(startWaitMs, lastMs - Date.now()));
       };
       inFlight.set(id, h);
     });
@@ -295,10 +322,12 @@ export function createBlenderBridge({
       for (const h of inFlight.values()) h.startClock?.();
       if (queue.pending.length > 0) {
         if (oursBusy(mode)) { sendJson(res, 200, "{}"); return; }
-        const cmd = queue.pending.shift();
-        markDelivered(cmd, mode);
-        sendJson(res, 200, cmd);
-        return;
+        const cmd = takePending(mode);
+        if (cmd) {
+          markDelivered(cmd, mode);
+          sendJson(res, 200, cmd);
+          return;
+        }
       }
       let sent = false;
       let unpark;
@@ -329,23 +358,17 @@ export function createBlenderBridge({
 
     if (req.method === "POST" && url.pathname.startsWith("/result/")) {
       const id = url.pathname.slice("/result/".length);
+      const mode = req.headers["x-blender-mode"] === "background" ? "background" : "window";
       readBody(req, res, (body) => {
-        const handler = inFlight.get(id);
-        owedByWindow.delete(id);
-        if (handler) {
-          clearTimeout(handler.timeout);
-          inFlight.delete(id);
-          try { handler.resolve(JSON.parse(body || "{}")); }
-          catch { handler.resolve({ error: "invalid JSON from plugin" }); }
-        } else {
-          log(`late result for ${id}, op may have completed plugin-side`);
-        }
+        let result;
+        try { result = JSON.parse(body || "{}"); }
+        catch { result = { error: "invalid JSON from plugin" }; }
         sendJson(res, 200, '{"ok":true}');
-        // A long command may have kept the window from polling: it is there.
-        if (req.headers["x-blender-mode"] !== "background") lastPoll.window = Date.now();
-        retireBackground();
-        checkPending();
-      }, { maxBodyBytes, bodyTimeoutMs });
+        answered(id, mode, result);
+      }, {
+        maxBodyBytes, bodyTimeoutMs,
+        onTooLarge: () => answered(id, mode, { error: "The command ran, but its result was too large to send. Ask for less at a time.", code: "RESULT_TOO_LARGE" }),
+      });
       return;
     }
 

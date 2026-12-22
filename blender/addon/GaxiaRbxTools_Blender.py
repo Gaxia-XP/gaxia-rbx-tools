@@ -87,10 +87,15 @@ def _encode(result):
 def _post_result(rid, result):
     data = _encode(result).encode("utf-8")
     req = urllib.request.Request(SERVER_URL + "/result/" + rid, data=data, headers=_headers(), method="POST")
-    try:
-        urllib.request.urlopen(req, timeout=15).read()
-    except Exception as e:
-        print(f"[Gaxia RBX Tools Blender] post failed: {e}")
+    for wait in (0.5, 1, 2, None):  # the server drops a result it already has
+        try:
+            urllib.request.urlopen(req, timeout=15).read()
+            return
+        except Exception as e:
+            print(f"[Gaxia RBX Tools Blender] post failed: {e}")
+            if wait is None or isinstance(e, urllib.error.HTTPError):  # it answered: no use to repeat
+                return
+            time.sleep(wait)
 
 
 def _post_result_async(rid, result):
@@ -1754,6 +1759,9 @@ READ_ONLY = {
 }
 
 
+left_halfway = False  # the last changing command failed after it changed something
+
+
 def _undo_push(message):
     with contextlib.suppress(Exception):
         bpy.ops.ed.undo_push(message=message)
@@ -1773,6 +1781,7 @@ def _start_undo_history():
 def _with_undo_step(message, handler, payload):
     """Run a handler. The scene it leaves is one undo step, as after any operator in Blender;
     one that fails gets a step only when it changed something first."""
+    global left_halfway
     _start_undo_history()
     changed = []
 
@@ -1790,6 +1799,7 @@ def _with_undo_step(message, handler, payload):
     finally:
         bpy.context.view_layer.update()
         updated.remove(seen)
+        left_halfway = bool(changed) and not good
         if good or changed:
             _undo_push(message)
 

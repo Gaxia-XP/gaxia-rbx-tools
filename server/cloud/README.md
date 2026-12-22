@@ -50,7 +50,8 @@ ones too: saved after each command that changed it, opened again when Blender st
 a crash and after a command that failed. The first result after a start says `scene`:
 `restored`, `empty` or `unreadable` (the file didn't open; it is kept as
 `windowless.bad.blend`); no result names the file. A command that passes its time limit is
-stopped (`OUTCOME_UNKNOWN`). `blender_scene clear` starts over. Cloud sessions can't save
+stopped (`OUTCOME_UNKNOWN`): it either finished and was saved, or was taken back.
+`blender_scene clear` starts over. Cloud sessions can't save
 or export yet. A local session in the Claude desktop app may see a private copy of
 `%LOCALAPPDATA%`; a Blender it starts then keeps another scene than the companion's.
 

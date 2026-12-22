@@ -8,7 +8,7 @@
  * file (sceneFile), saved after each command that changed it and opened by the next one.
  */
 import { spawn as nodeSpawn } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +23,7 @@ export const HEADLESS_START_MS = 60_000;
 const PASSED_ENV = ["PATH", "SystemRoot", "TEMP", "TMP", "LOCALAPPDATA", "USERPROFILE", "APPDATA", "BLENDER_WORKSPACE_DIR"];
 const STDERR_TAIL_CHARS = 4096;
 const REASON_CHARS = 300;
+const RUNNER_SAYS = "Gaxia scene: "; // headless_runner.py's lines about the scene file, for the log only
 
 function newerFirst(a, b) {
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
@@ -126,17 +127,26 @@ export function createHeadless({
     }
     log(`[blender-mcp] starting Blender without a window (${command.exe})`);
     let stderr = "";
+    let part = ""; // of a line that hasn't ended yet
     let spawnError = null;
-    child.stderr?.setEncoding("utf8").on("data", (c) => { stderr = (stderr + c).slice(-STDERR_TAIL_CHARS); });
+    child.stderr?.setEncoding("utf8").on("data", (c) => {
+      stderr = (stderr + c).slice(-STDERR_TAIL_CHARS);
+      const lines = (part + c).split(/\r?\n/);
+      part = lines.pop().slice(-STDERR_TAIL_CHARS);
+      for (const line of lines) if (line.startsWith(RUNNER_SAYS)) log(`[blender-mcp] ${said(line)}`);
+    });
     child.stdin?.on("error", () => {}); // it ended: "close" tells
     child.on("error", (e) => { spawnError = e.message; }); // "close" follows
-    const lastLine = () => spawnError ?? stderr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).at(-1);
+    const lastLine = () => spawnError ?? stderr.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith(RUNNER_SAYS)).at(-1);
     const gone = new Promise((resolve) => {
       child.on("close", (code, signal) => {
         clearTimeout(killTimer);
         current = null;
         const wasLeaving = leaving;
         leaving = false;
+        // The runner's mark of an open that didn't come back counts against the scene file.
+        // One that we cut short doesn't, but one that took the whole start does.
+        if (wasLeaving && state !== "failed") try { rmSync(scene.replace(/\.blend$/, ".opening"), { force: true }); } catch {}
         const ended = `it ended with code ${code ?? signal}`;
         const line = lastLine();
         const how = said(line ? `${ended}: ${line}` : ended);
