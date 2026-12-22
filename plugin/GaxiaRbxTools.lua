@@ -34404,7 +34404,9 @@ local function companionRow(reply: any?, direct: boolean): { hue: string, detail
         return { hue = "dim", detail = message or "Not connected", action = "Connect", form = false }
     elseif state == "pairing" then
         return { hue = "amber", detail = "Waiting for you to enter the code", action = "Cancel", form = true }
-    elseif message and state ~= "revoked" then -- a Disconnect that failed
+    elseif state == "revoked" then
+        return { hue = "red", detail = "This PC was disconnected on the website.", action = "Pair again", form = false }
+    elseif message then -- a Disconnect that failed
         return { hue = "amber", detail = message, action = "Disconnect", form = false }
     elseif state == "connecting" then
         return { hue = "amber", detail = "Connecting", action = "Disconnect", form = false }
@@ -34412,8 +34414,6 @@ local function companionRow(reply: any?, direct: boolean): { hue: string, detail
         return { hue = "amber", detail = `No connection to {host}. Trying again.`, action = "Disconnect", form = false }
     elseif state == "connected" then
         return { hue = "green", detail = `Connected \u{B7} {host}`, action = "Disconnect", form = false }
-    elseif state == "revoked" then
-        return { hue = "red", detail = "This PC was disconnected on the website.", action = "Pair again", form = false }
     end
     local detail = if type(reply) == "table" and reply.older == true
         then "The companion isn't reachable: an older local server holds the port. Close or update the older Claude Code sessions."

@@ -551,7 +551,7 @@ test("off is saved later when it couldn't be at once", async (t) => {
 });
 
 test("the list says from when it is complete", async (t) => {
-  const { call, shell } = setup(t);
+  const { call, shell } = setup(t, { platform: "win32" });
   const { since, commands } = await call("output");
   assert.deepEqual(commands, []);
   assert.ok(Math.abs(Date.parse(since) - Date.now()) < 5_000);
