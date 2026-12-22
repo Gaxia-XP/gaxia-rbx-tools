@@ -14876,6 +14876,7 @@ handlers.script_write = function(payload)
             end
             local s = Instance.new(className)
             s.Name = name
+            local at, there = pathOf(parent), parent:FindFirstChild(name)
             local bad = setNewSource(s, src, math.min(os.clock() + WRITE_SECONDS, callEnd))
             if bad then
                 s:Destroy()
@@ -14885,6 +14886,11 @@ handlers.script_write = function(payload)
                     return nil, table.clone(pending)
                 end
                 return nil, bad
+            end
+            -- A long text yields while it is written, so the place may have changed.
+            if pathOf(parent) ~= at or parent:FindFirstChild(name) ~= there then
+                s:Destroy()
+                return nil, { path = `{at}.{name}`, error = "changed in Studio while the text was written (its parent moved, or something else is at this path now), so it wasn't created: check the path and write again" }
             end
             s.Parent = parent
             return s, newScriptEntry(s, src)
@@ -16340,6 +16346,13 @@ do
                         return true
                     end
                     assert(op.expect ~= nil, "no expected hash for this script, so it wasn't touched")
+                    local fresh: any = nil
+                    if op.op == "replace" then
+                        -- The new script takes its text first: a long one yields, and nothing may yield from the checks to the swap.
+                        fresh = Instance.new(op.class)
+                        local bad = setNewSource(fresh, op.source, deadline)
+                        assert(not bad, bad and (bad.hint or bad.error))
+                    end
                     local found, why = syncFind(names, #names)
                     if not found then
                         moved(names, if why == "duplicate" then "more than one instance has this path" else "gone from Studio")
@@ -16367,10 +16380,6 @@ do
                         return true
                     end
                     assert(op.op == "replace", "unknown op " .. tostring(op.op))
-                    -- The new script takes its text first: a long one yields, and nothing may yield from the checks to the swap.
-                    local fresh = Instance.new(op.class) :: any
-                    local bad = setNewSource(fresh, op.source, deadline)
-                    assert(not bad, bad and (bad.hint or bad.error))
                     if syncCurrentScriptHash(target) ~= op.expect then
                         moved(names, "changed in Studio")
                         return true

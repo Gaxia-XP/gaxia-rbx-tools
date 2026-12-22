@@ -347,6 +347,34 @@ studio.update = function()
 end
 res = handlers.script_write({ items = { { path = "Workspace.Hung", source = BIG } } })
 check("a long new script waiting on the prompt isn't placed", res.errors[1].error == "permission_pending" and scripts["Workspace.Hung"] == nil, res.errors[1].error)
+-- A long text yields while it is written: what changed at the path meanwhile is seen before placing.
+reset()
+local other: any = nil
+studio.update = function(s, cb)
+    other = other or fakeScript("Workspace.Taken", "theirs = 1")
+    storeVia(s, cb)
+end
+res = handlers.script_write({ items = { { path = "Workspace.Taken", source = BIG } } })
+check("a long new script isn't placed beside one that appeared at its path meanwhile",
+    not res.ok and has(res.errors[1].error, "changed in Studio") and scripts["Workspace.Taken"] == other and other.Source == "theirs = 1")
+reset()
+local parentName = "Workspace.Folder"
+scripts["Workspace.Folder"] = {
+    Name = "Folder",
+    GetFullName = function()
+        return parentName
+    end,
+    FindFirstChild = function()
+        return nil
+    end,
+}
+studio.update = function(s, cb)
+    parentName = "Folder" -- deleted: its full name no longer starts at a service
+    storeVia(s, cb)
+end
+res = handlers.script_write({ items = { { parent = "Workspace.Folder", name = "Lost", source = BIG } } })
+check("a long new script isn't placed in a parent that was moved or deleted meanwhile",
+    not res.ok and has(res.errors[1].error, "changed in Studio") and scripts["Folder.Lost"] == nil)
 reset()
 studio.update = function()
     error("busy")

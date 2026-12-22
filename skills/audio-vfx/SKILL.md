@@ -183,6 +183,7 @@ return Effects
 
 - **Sequencing**: fire the flash and the boom at 0 s, smoke at 0.05 s, debris at 0.1 s (`task.delay`). Light flash: tween a PointLight's Brightness 0 → 6 → 0 over ~0.15 s. Camera shake: tween the local Humanoid's `CameraOffset` for 0.2 s.
 - **A hit effect plays on the target.** Look the target up again when the shot lands, never at a position saved when it was fired: a walking enemy has moved on by then and the burst pops beside it. Any shot with a flight time follows `references/projectile-hits.md` (a homing loop, pooled and dead targets).
+- **Damage lands with the shot, too.** Damage and every other effect start when the shot reaches the target, never when it is fired: the server waits the same flight time the client draws (part 1 of the same file).
 - **Keep it cosmetic on clients.** The server decides that something happened and fires the event; it never waits on effects.
 
 ## 9. Check
