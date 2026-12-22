@@ -121,6 +121,16 @@ export function openCloudCreds(env = process.env) {
   return { apiKey, creatorId, creatorType: (env.ROBLOX_OPEN_CLOUD_CREATOR_TYPE || "User").trim() || "User" };
 }
 
+/**
+ * `creds` for an asset that goes into the open place (its plugin_info): a group's place can't load
+ * a user's asset, so there the group owns the upload. Any other place keeps the configured creator.
+ */
+export function credsForPlace(creds, place) {
+  const id = Number(place?.creator_id);
+  if (!/(^|\.)Group$/.test(String(place?.creator_type ?? "")) || !(id > 0)) return creds;
+  return { ...creds, creatorId: String(id), creatorType: "Group" };
+}
+
 // A cloud session's server gets the key under names that only asset import reads: upload,
 // publish, monetize and store search find no key there.
 const IMPORT_ENV = { apiKey: "ROBLOX_MCP_IMPORT_KEY", creatorId: "ROBLOX_MCP_IMPORT_CREATOR_ID", creatorType: "ROBLOX_MCP_IMPORT_CREATOR_TYPE" };

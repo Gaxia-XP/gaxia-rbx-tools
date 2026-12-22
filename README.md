@@ -226,7 +226,7 @@ A message to another Claude session (SendMessage) starts a turn there; if that s
 
 The companion is a small program on a Windows PC that lets a cloud session (claude.ai, Claude Code on the web) drive Studio while no Claude session runs on that PC. It starts at sign-in, keeps the local broker up, links to the [cloud server](server/cloud/README.md), and starts the local server for each cloud session. It opens no port to the network.
 
-Cloud sessions can use Blender on that PC too, and send the models into Studio: `blender_export export` and `asset import` take a model name instead of a path, and the import uploads to your Roblox account with the Open Cloud key set on the PC. Not available: `blender_scene save`, `blender_material texture`, `blender_view reference`, or `blender_python` (see [what works through the companion](server/cloud/README.md#what-works-through-the-companion)).
+Cloud sessions can use Blender on that PC too, and send the models into Studio: `blender_export export` and `asset import` take a model name instead of a path, and the import uploads to your Roblox account (or to the group that owns the open place) with the Open Cloud key set on the PC. Not available: `blender_scene save`, `blender_material texture`, `blender_view reference`, or `blender_python` (see [what works through the companion](server/cloud/README.md#what-works-through-the-companion)).
 
 Run the install in a PowerShell you open from the Start menu, outside the Claude desktop app: not in the app's Terminal tab, and not by Claude. Programs the app starts see a private copy of `%LOCALAPPDATA%` and of part of `HKCU`, so the companion installed from there may never start.
 

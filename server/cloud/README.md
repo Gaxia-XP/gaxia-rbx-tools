@@ -61,7 +61,8 @@ and `asset import` takes the same name as `file`. The PC picks the folder
 another file or learns where the folder is; its files may be deleted at any time. All
 sessions on the PC share the names, so an export replaces another session's model of the same name. The import uploads
 the model to the Roblox account of `ROBLOX_OPEN_CLOUD_API_KEY` and `ROBLOX_OPEN_CLOUD_CREATOR_ID` in the
-PC's Windows user environment, read when the companion starts. The key stays on the PC and only this
+PC's Windows user environment, read when the companion starts; when a group owns the open place, to that
+group, because its place can't load a user's assets (the key must be allowed to create assets for the group). The key stays on the PC and only this
 import gets it: `animation publish`, `monetize` and store search in a cloud session find no key. Without a
 key only the faces of the first mesh's first material come in, without colors, and the result says so.
 
