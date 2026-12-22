@@ -322,6 +322,47 @@ D("blender_view", {"action": "screenshot"})  # no viewport here: it stops after 
 m._find_view3d = find
 stands("a screenshot places it too", [-5, 0, 0]); check("before the view is framed", near([r3d.view_location.x], [-2.5]), str(r3d.view_location))
 
+# -- undo: one step is one command --------------------------------------------------
+bpy.ops.wm.read_factory_settings(use_empty=True)  # a new history, not started yet
+def objs(): return "".join(sorted(o.name for o in bpy.data.objects if not m._is_scale_ref(o)))
+def box(name): return D("blender_model", {"action": "primitive", "kind": "cube", "name": name})
+def undo(**kw): return D("blender_scene", {"action": "undo", **kw})
+r = undo(); check("nothing to undo yet", r["ok"] is False and r["undone"] == 0, r)
+box("A"); r = undo(); check("the first command can be taken back", r["undone"] == 1 and objs() == "", [r, objs()])
+r = undo(); check("and the state before it is there once", r["undone"] == 0, r)
+for n in "ABCD": box(n)
+r = undo(); check("one step: one command", r["undone"] == 1 and objs() == "ABC", [r, objs()])
+r = undo(steps=2); check("two steps: two", r["undone"] == 2 and objs() == "A", [r, objs()])
+box("E"); undo(); check("after a new command too", objs() == "A", objs())
+bpy.ops.mesh.primitive_cube_add(); bpy.context.object.name = "Z"; bpy.ops.ed.undo_push(message="a person's edit")
+box("B"); undo(); check("a person's edit between commands stays", objs() == "AZ", objs())
+undo(); check("and is a step of its own", objs() == "A", objs())
+box("B"); bpy.ops.ed.undo(); check("Ctrl+Z takes back one command", objs() == "A", objs())
+box("B")
+for tool, args in [("blender_scene", {"action": "list"}), ("blender_scene", {"action": "inspect", "name": "A"}), ("blender_export", {"action": "check"}),
+                   ("blender_view", {"action": "render", "resolution": 64}), ("blender_scene", {"action": "delete", "names": ["Nope"]}),
+                   ("blender_model", {"action": "boolean", "name": "A", "op": "union", "cutters": ["Nope"]}),
+                   ("blender_python", {"code": "import os"}), ("blender_python", {"code": "raise ValueError('early')"}), ("blender_view", {"action": "dummy", "show": True})]:
+    D(tool, args)
+undo(); check("looks, commands that failed before a change, and the dummy add no step", objs() == "A", objs())
+box("B"); r = D("blender_scene", {"action": "delete", "names": ["B", "Nope"]})
+check("a command that failed halfway", "error" in r and objs() == "A", [r, objs()])
+undo(); check("is taken back with one undo", objs() == "AB", objs())
+r = D("blender_model", {"action": "modifier", "name": "A", "type": "BEVEL", "settings": {"no_such": 1}})
+undo(); check("so is a modifier with a bad setting", not bpy.data.objects["A"].modifiers and objs() == "AB", objs())
+D("blender_material", {"action": "set", "name": "A", "material": "Paint", "color": "#FF0000"})
+r = D("blender_python", {"code": "bpy.data.materials['Paint'].diffuse_color = (0, 0, 1, 1)\nraise ValueError('late')"})
+undo(); check("and a color changed before an error", near(bpy.data.materials["Paint"].diffuse_color, (1, 0, 0, 1)), list(bpy.data.materials["Paint"].diffuse_color))
+undo()
+with m._ctx([bpy.data.objects["A"]]): bpy.ops.object.mode_set(mode="EDIT")
+r = box("Edit"); r2 = undo(); check("edit mode doesn't raise", r.get("ok") and "error" not in r2, [r, r2])
+bpy.ops.wm.read_factory_settings(use_empty=True)
+for i in range(40): r = box(f"N{i:02}")
+check("nor does a full history", r.get("ok") and len(bpy.data.objects) == 40)
+r = undo(); check("and one step is still one command", r["undone"] == 1 and len(bpy.data.objects) == 39, r)
+r = undo(steps=50); check("as far as it goes", r["ok"] and 25 < r["undone"] < 40 and len(bpy.data.objects) == 39 - r["undone"], [r, len(bpy.data.objects)])
+check("no handler is left behind", len(bpy.app.handlers.depsgraph_update_post) == 0)
+
 # -- the windowless scene on disk (headless_runner.py) ------------------------------
 spec = importlib.util.spec_from_file_location("runner", os.path.join(os.path.dirname(os.path.abspath(ADDON)), "headless_runner.py"))
 runner = importlib.util.module_from_spec(spec)

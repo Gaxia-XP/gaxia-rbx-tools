@@ -101,7 +101,6 @@ class SceneKeeper:
         if scene != "restored":
             bpy.ops.wm.read_factory_settings(use_empty=True)
             self.addon.view_dummy({"show": True})
-        bpy.ops.ed.undo_push(message="MCP scene opened")  # so that undo can take back the first command
         return scene
 
     def _open(self):

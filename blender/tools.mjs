@@ -31,7 +31,7 @@ const SCENE = {
     "• join: merge `names` into the first one (renamed `new_name` if given).\n" +
     "• rename: `name` → `new_name`. • parent: parent `names` to `parent` (\"\" clears), keeping world transforms.\n" +
     "• delete: remove `names`. • clear: delete every object (`confirm: true`).\n" +
-    "• undo: step back `steps` times (coarse). • save: save the .blend to `path` (relative paths go to the workspace folder).",
+    "• undo: take back the last `steps` commands or edits made by hand in Blender. • save: save the .blend to `path` (relative paths go to the workspace folder).",
   inputSchema: {
     type: "object",
     properties: {

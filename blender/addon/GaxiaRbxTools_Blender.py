@@ -537,13 +537,17 @@ def scene_clear(p):
 
 def scene_undo(p):
     steps = max(1, min(50, int(p.get("steps", 1))))
-    done = 0
-    for _ in range(steps):
+    # Blender can crash in an undo when the scene isn't as the newest step left it, and the
+    # dummy moves without a step. So the scene as it is goes on top, and off again first.
+    _undo_push("MCP before undo")
+    done = -1
+    for _ in range(steps + 1):
         try:
             bpy.ops.ed.undo()
             done += 1
         except Exception:
             break
+    done = max(0, done)
     return {"ok": done > 0, "undone": done}
 
 
@@ -1750,6 +1754,46 @@ READ_ONLY = {
 }
 
 
+def _undo_push(message):
+    with contextlib.suppress(Exception):
+        bpy.ops.ed.undo_push(message=message)
+
+
+def _start_undo_history():
+    """Without a window Blender keeps no history until the first push: put the scene as it
+    is there once. A window's history starts by itself when a file loads."""
+    if bpy.app.background and not bpy.ops.ed.undo.poll():
+        try:
+            bpy.ops.ed.undo()  # can't run: its text tells no history from nothing to undo
+        except RuntimeError as e:
+            if "Undo disabled" in str(e):
+                _undo_push("MCP start")
+
+
+def _with_undo_step(message, handler, payload):
+    """Run a handler. The scene it leaves is one undo step, as after any operator in Blender;
+    one that fails gets a step only when it changed something first."""
+    _start_undo_history()
+    changed = []
+
+    def seen(*_):
+        changed.append(True)
+
+    updated = bpy.app.handlers.depsgraph_update_post
+    bpy.context.view_layer.update()  # what changed before isn't this command's
+    updated.append(seen)
+    good = False
+    try:
+        result = handler(payload)
+        good = "error" not in result
+        return result
+    finally:
+        bpy.context.view_layer.update()
+        updated.remove(seen)
+        if good or changed:
+            _undo_push(message)
+
+
 def dispatch(ctype, payload):
     """Run one command; always returns a JSON-able dict."""
     if ctype == "__info":
@@ -1766,8 +1810,7 @@ def dispatch(ctype, payload):
             return {"error": f"unknown command: {ctype} {action}"}
     try:
         if (ctype, action) not in READ_ONLY:
-            with contextlib.suppress(Exception):
-                bpy.ops.ed.undo_push(message=f"MCP {ctype} {action or ''}".strip())
+            return _with_undo_step(f"MCP {ctype} {action or ''}".strip(), handler, payload)
         return handler(payload)
     except UserError as e:
         return {"error": str(e)}

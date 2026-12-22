@@ -16,7 +16,7 @@ Conventions: **1 Blender unit = 1 stud**, Z up, a model's front faces −Y (Blen
   - `status`: connection (answered by the server) and the add-on version.
   - `list` / `inspect`: objects with size, triangles (modifiers included), materials, modifiers; `inspect` adds bounds, n-gons, UV maps, textures, and whether rotation/scale are applied.
   - `transform` (`location`, `rotation`, `scale`, `size` = dimensions, `offset`), `apply_transform` (rotation + scale; `apply_location` too), `origin to=bottom|center|[x,y,z]` (moves the origin, not the mesh).
-  - `duplicate`, `join` (into the first name), `rename`, `parent`, `delete`, `clear confirm=true`, `undo` (coarse), `save` (relative paths go to the workspace folder).
+  - `duplicate`, `join` (into the first name), `rename`, `parent`, `delete`, `clear confirm=true`, `undo` (the last `steps` commands, one each; in a window an edit the user made by hand is a step too), `save` (relative paths go to the workspace folder).
 - **`blender_model`**
   - `primitive`: cube, sphere, ico_sphere, cylinder, cone, plane, torus, monkey, built at exactly `size` studs with scale 1. `segments` 8–16 keeps props low-poly.
   - `modifier`: any modifier `type` with `settings` (the modifier's own property names; objects by name; angles in degrees; enums case-insensitive). Applied unless `apply: false`. A bad setting is reported and the modifier is left unapplied.
@@ -57,7 +57,7 @@ Conventions: **1 Blender unit = 1 stud**, Z up, a model's front faces −Y (Blen
       bpy.ops.object.shade_smooth()
   ```
 
-- Every call except reads gets its own undo step (`blender_scene undo`), including `blender_python`. For risky steps, `blender_scene save` a checkpoint first. Without a window the history starts again whenever the kept scene is opened (above).
+- Every call that changes the scene gets one undo step (`blender_scene undo`, or Ctrl+Z in the window), including `blender_python`; so does one that fails halfway in a window. Reads, `dummy`, and calls that fail before changing anything get none. For risky steps, `blender_scene save` a checkpoint first. Without a window the history starts again whenever the kept scene is opened (above).
 
 ## Workflow
 
