@@ -26,6 +26,7 @@ import math
 import os
 import queue
 import random
+import re
 import threading
 import time
 import urllib.error
@@ -1327,9 +1328,47 @@ def _read_png(path):
         return base64.b64encode(f.read()).decode("ascii")
 
 
+@contextlib.contextmanager
+def _picture(render):
+    """Settings for writing PNGs and nothing else, put back after. The owner's compositor may have
+    File Output nodes, and a stamp puts the path of the open .blend in the image's metadata."""
+    off = ["use_compositing", "use_sequencer", *(n for n in render.bl_rna.properties.keys() if n.startswith("use_stamp"))]
+    out = render.image_settings
+    with _put_back((render, ["filepath", *off]), (out, ["media_type", "file_format", "color_mode", "color_depth"])):
+        for name in off:
+            setattr(render, name, False)
+        if hasattr(out, "media_type"):  # Blender 5: PNG isn't offered while it is VIDEO
+            out.media_type = "IMAGE"
+        out.file_format = "PNG"
+        out.color_depth = "8"
+        yield
+
+
+def _write_to(render, path):
+    """Where the next picture goes; an old one there must not pass for it."""
+    if os.path.exists(path):
+        os.remove(path)
+    render.filepath = path
+
+
+def _shot(p, objs, view):
+    """The box a picture frames, and whether the scale dummy is left out of it: it stands between
+    the model and the `left` camera, and isn't one of the `names`."""
+    out = view == "left" or bool(p.get("names"))
+    lo, hi = _frame_box(p, [o for o in objs if not _is_scale_ref(o)] if out else objs)
+    if lo is None and out and not p.get("names"):  # there is nothing but the dummy
+        return *_frame_box(p, objs), False
+    return lo, hi, out
+
+
+def _draw_viewport(win, area, region):
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.render.opengl(write_still=True, view_context=True)
+
+
 def view_screenshot(p):
     win, area, region = _find_view3d()
-    if area is None:
+    if area is None or BACKGROUND:
         raise UserError("no 3D viewport window (Blender is running without a UI); use blender_view render")
     r3d = area.spaces.active.region_3d
     objs = _targets(p)
@@ -1337,20 +1376,20 @@ def view_screenshot(p):
     view = p.get("view", "iso")
     if view in VIEW_EULERS:
         r3d.view_rotation = Euler([math.radians(a) for a in VIEW_EULERS[view]], "XYZ").to_quaternion()
-    lo, hi = _frame_box(p, objs)
+    lo, hi, no_dummy = _shot(p, objs, view)
     if lo is not None:
         r3d.view_location = (lo + hi) / 2
         r3d.view_distance = max((hi - lo).length, 1.0) * 1.4
     path = os.path.join(bpy.app.tempdir, "mcp_shot.png")
-    scene = bpy.context.scene
-    prev = scene.render.filepath
-    try:
-        scene.render.filepath = path
-        with bpy.context.temp_override(window=win, area=area, region=region):
-            bpy.ops.render.opengl(write_still=True, view_context=True)
+    render, ref = bpy.context.scene.render, _scale_ref()
+    dummy = ref.users_collection[:1] if ref and no_dummy else ()
+    with _put_back(*((coll, ["hide_viewport"]) for coll in dummy)), _picture(render):
+        for coll in dummy:
+            coll.hide_viewport = True
+        bpy.context.view_layer.update()
+        _write_to(render, path)
+        _draw_viewport(win, area, region)
         data = _read_png(path)
-    finally:
-        scene.render.filepath = prev
     return {"ok": True, "view": view, "image_base64": data, "mime": "image/png"}
 
 
@@ -1475,53 +1514,52 @@ def view_render(p):
     scene = bpy.context.scene
     render, shading = scene.render, scene.display.shading
     paths = [os.path.join(bpy.app.tempdir, f"mcp_render_{i}.png") for i in range(len(shots))]
+    ref = _scale_ref()
+    dummy = [coll for coll in ref.users_collection[:1] if not coll.hide_render] if ref else []
     cam_data = bpy.data.cameras.new("MCP_RenderCam")
     cam = bpy.data.objects.new("MCP_RenderCam", cam_data)
     try:
         with _put_back(
             *((marker, ["camera"]) for marker in scene.timeline_markers),  # sets scene.camera too: first
             (scene, ["camera"]),
-            (render, ["engine", "resolution_x", "resolution_y", "resolution_percentage", "filepath"]),
-            (render.image_settings, ["media_type", "file_format", "color_mode", "color_depth"]),
+            (render, ["engine", "resolution_x", "resolution_y", "resolution_percentage"]),
             (shading, ["light", "color_type"]),
-        ), _at_frame(scene, frame):
+            *((coll, ["hide_render"]) for coll in dummy),
+        ), _picture(render), _at_frame(scene, frame):
             objs = _targets(p)
             _place_scale_ref()
-            lo, hi = _frame_box(p, objs)
-            if lo is None:
+            boxes = [_shot(p, objs, view) for view in shots]
+            if boxes[0][0] is None:
                 raise UserError("nothing to render")
-            center = (lo + hi) / 2
-            radius = max((hi - lo).length / 2, 0.1)
             _link(cam)
-            if p.get("ortho"):
-                cam_data.type = "ORTHO"
-                cam_data.ortho_scale = radius * 2.2
-                dist = radius * 4
-            else:
-                cam_data.lens = 50
-                dist = radius / math.sin(cam_data.angle / 2) * 1.1
-            cam_data.clip_end = max(1000.0, dist * 4)
-
             scene.camera = cam
             for marker in scene.timeline_markers:  # a camera bound to one goes before scene.camera
                 marker.camera = None
             render.resolution_x = render.resolution_y = res
             render.resolution_percentage = 100
-            if hasattr(render.image_settings, "media_type"):  # Blender 5: PNG isn't offered while it is VIDEO
-                render.image_settings.media_type = "IMAGE"
-            render.image_settings.file_format = "PNG"
-            render.image_settings.color_depth = "8"
             render.engine = "BLENDER_WORKBENCH"
             shading.color_type = "TEXTURE" if _textured(objs, instances=not p.get("names")) else "MATERIAL"
             shading.light = "STUDIO"
             # Headless Blender has no GPU context for Workbench: render on the CPU.
             engine = "cycles" if bpy.app.background else "workbench"
             with _cycles(scene) if engine == "cycles" else contextlib.nullcontext():
-                for view, path in zip(shots, paths):
+                for view, (lo, hi, no_dummy), path in zip(shots, boxes, paths):
+                    center = (lo + hi) / 2
+                    radius = max((hi - lo).length / 2, 0.1)
+                    if p.get("ortho"):
+                        cam_data.type = "ORTHO"
+                        cam_data.ortho_scale = radius * 2.2
+                        dist = radius * 4
+                    else:
+                        cam_data.lens = 50
+                        dist = radius / math.sin(cam_data.angle / 2) * 1.1
+                    cam_data.clip_end = max(1000.0, dist * 4)
+                    for coll in dummy:
+                        coll.hide_render = no_dummy
                     rot = Euler([math.radians(a) for a in VIEW_EULERS.get(view, VIEW_EULERS["iso"])], "XYZ")
                     cam.location = center - rot.to_matrix() @ Vector((0, 0, -1)) * dist
                     cam.rotation_euler = rot
-                    render.filepath = path
+                    _write_to(render, path)
                     bpy.ops.render.render(write_still=True)
             images, mime = _reply_images(paths)
     finally:
@@ -2147,6 +2185,17 @@ def _with_undo_step(message, handler, payload):
             _undo_push(message)
 
 
+def _said(e):
+    """An exception's text for a result, which may go to a cloud session: no file name, no home folder."""
+    if isinstance(e, OSError) and e.strerror:
+        return f"{type(e).__name__}: {e.strerror}"
+    home = os.path.expanduser("~")
+    text = str(e)
+    for form in (home, home.replace("\\", "\\\\"), home.replace("\\", "/")):
+        text = re.sub(re.escape(form), "~", text, flags=re.IGNORECASE)
+    return f"{type(e).__name__}: {text}"
+
+
 def dispatch(ctype, payload):
     """Run one command; always returns a JSON-able dict."""
     if ctype == "__info":
@@ -2172,7 +2221,7 @@ def dispatch(ctype, payload):
     except KeyError as e:
         return {"error": f"missing parameter {e}"}
     except Exception as e:
-        return {"error": f"{type(e).__name__}: {e}"}
+        return {"error": _said(e)}
 
 
 # -- Main-thread drain (timer) ----------------------------------------------------------

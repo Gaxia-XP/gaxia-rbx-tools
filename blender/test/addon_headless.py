@@ -522,7 +522,9 @@ scene.timeline_markers.clear(); bpy.context.scene.frame_set(1)
 a = only("A", [4, 4, 4], [0, 0, 2]); dummy.location = (0, 0, 0)  # as the first version left it in a file
 find, r3d = m._find_view3d, SimpleNamespace(view_location=None, view_distance=None, view_rotation=None)
 m._find_view3d = lambda: (None, SimpleNamespace(spaces=SimpleNamespace(active=SimpleNamespace(region_3d=r3d))), None)
+m.BACKGROUND = False
 D("blender_view", {"action": "screenshot"})  # no viewport here: it stops after framing
+m.BACKGROUND = True
 m._find_view3d = find
 stands("a screenshot places it too", [-5, 0, 0]); check("before the view is framed", near([r3d.view_location.x], [-2.5]), str(r3d.view_location))
 
@@ -698,6 +700,79 @@ check("the triangle issue keeps its text", any(i.startswith("33800 triangles: ov
 r = D("blender_export", {"action": "export", "names": ["S"], "path": "heavy", "max_triangles": 40000}); check("export refuses none of this", r.get("ok"), r)
 s, rig = skinned(weights=lambda v: range(5)); rig.scale = (1, 1, 2); r = D("blender_export", {"action": "export", "names": ["S"], "path": "skin", "format": "fbx"}); check("nor a bad skin", r.get("ok"), r)
 show()
+
+# -- a picture writes nothing else and tells no path of the PC -----------------------
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene; r_ = scene.render
+os.makedirs(os.path.join(TMP, "PrivateClient")); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(TMP, "PrivateClient", "secret-project.blend"))
+def clean(data): return b"secret-project" not in data and b"PrivateClient" not in data and b"my note" not in data
+A = cube("A", [3, 3, 4], [0, 0, 2])
+OUT = os.path.join(TMP, "owner"); os.makedirs(OUT)
+if hasattr(scene, "compositing_node_group"):
+    tree = scene.compositing_node_group = bpy.data.node_groups.new("Comp", "CompositorNodeTree")
+    node = tree.nodes.new("CompositorNodeOutputFile"); node.directory = OUT; node.file_name = "shot_####"; node.file_output_items.new("RGBA", "Image")
+else:
+    scene.use_nodes = True; tree = scene.node_tree
+    node = tree.nodes.new("CompositorNodeOutputFile"); node.base_path = OUT; node.file_slots[0].path = "shot_####"
+tree.links.new(tree.nodes.new("CompositorNodeRLayers").outputs[0], node.inputs[0])
+cam = bpy.data.objects.new("OwnCam", bpy.data.cameras.new("OwnCam")); scene.collection.objects.link(cam); scene.camera = cam
+r_.engine = "CYCLES"; scene.cycles.samples = 1; r_.resolution_x = r_.resolution_y = 16; r_.use_compositing = True
+bpy.ops.render.render(); own_files = [os.path.join(OUT, f) for f in os.listdir(OUT)]
+check("(the owner's own render writes the node's file)", len(own_files) == 1, own_files)
+for f in own_files: open(f, "wb").write(b"OWNER FINAL")
+r_.use_stamp = True; r_.use_stamp_note = True; r_.stamp_note_text = "my note"; r_.image_settings.file_format = "JPEG"; r_.filepath = "//out"
+def settings(): return ({n: getattr(r_, n) for n in r_.bl_rna.properties.keys() if n.startswith("use_") or n == "filepath"},
+                        [getattr(r_.image_settings, n) for n in ("file_format", "color_mode", "color_depth")])
+before = settings()
+check("(stamps and the compositor are on)", before[0]["use_stamp_filename"] and before[0]["use_compositing"] and before[0]["use_sequencer"], before)
+for kw in ({"view": "front"}, {"views": ["front", "iso"], "frame": 1}):
+    r = D("blender_view", {"action": "render", "resolution": 64, **kw})
+    shots = [base64.b64decode(i["image_base64"]) for i in r.get("images", [r])]
+    check(f"{len(shots)} pictures: no path or note in them", all(s[:4] == b"\x89PNG" and clean(s) for s in shots), r.get("error"))
+    check("the owner's file is as it was", [open(f, "rb").read() for f in own_files] == [b"OWNER FINAL"] and len(os.listdir(OUT)) == 1, os.listdir(OUT))
+    check("and the settings are put back", settings() == before, [before, settings()])
+at = os.path.join(bpy.app.tempdir, "mcp_render_0.png")
+limit, m.MAX_IMAGE_CHARS = m.MAX_IMAGE_CHARS, 1
+try: m._reply_images([at])
+except m.UserError: pass
+m.MAX_IMAGE_CHARS = limit; jpeg = open(at + ".jpg", "rb").read()
+check("nor in the JPEG of one", jpeg[:2] == b"\xff\xd8" and clean(jpeg))
+r = D("blender_view", {"action": "screenshot"}); check("without a window: a screenshot says to use render", "use blender_view render" in r.get("error", ""), r)
+
+# a screenshot, with the viewport played by a render
+D("blender_view", {"action": "dummy", "show": True}); dummy = m._scale_ref(); coll = dummy.users_collection[0]
+find, take, seen = m._find_view3d, m._draw_viewport, []
+r3d = SimpleNamespace(view_location=None, view_distance=None, view_rotation=None)
+def draw(*_):
+    seen.append((coll.hide_viewport, os.path.exists(r_.filepath))); bpy.ops.render.render(write_still=True)
+m._find_view3d, m._draw_viewport, m.BACKGROUND = (lambda: (None, SimpleNamespace(spaces=SimpleNamespace(active=SimpleNamespace(region_3d=r3d))), None)), draw, False
+before = settings(); open(os.path.join(bpy.app.tempdir, "mcp_shot.png"), "wb").write(b"old")
+for kw, hidden, x in [({"view": "front"}, False, None), ({"view": "left"}, True, 0), ({"view": "front", "names": ["A"]}, True, 0)]:
+    r = D("blender_view", {"action": "screenshot", **kw}); data = base64.b64decode(r.get("image_base64", ""))
+    check(f"screenshot {kw}: a clean PNG, not an old one", data[:4] == b"\x89PNG" and clean(data) and seen[-1][1] is False, [r.get("error"), seen])
+    check(f"screenshot {kw}: the dummy is {'left out' if hidden else 'in'}, then back", seen[-1][0] is hidden and not coll.hide_viewport and (x is None or near([r3d.view_location.x], [x])), [seen, str(r3d.view_location)])
+check("a screenshot changes no setting or file of the owner", settings() == before and open(own_files[0], "rb").read() == b"OWNER FINAL", [before, settings()])
+def fails(*_): raise RuntimeError(f"Error: Cannot write {os.path.join(os.path.expanduser('~'), 'x.png')} or {os.path.expanduser('~').replace(os.sep, '/').upper()}/x")
+m._draw_viewport = fails; r = D("blender_view", {"action": "screenshot", "view": "left"})
+check("a failure hides the home folder and puts the dummy back", os.path.basename(os.path.expanduser("~")).lower() not in r["error"].lower() and "Cannot write ~" in r["error"] and not coll.hide_viewport, r)
+m._draw_viewport = lambda *_: None; r = D("blender_view", {"action": "screenshot"})
+check("a file error doesn't name the file", r.get("error", "").startswith("FileNotFoundError: ") and "mcp_shot" not in r["error"], r)
+m._find_view3d, m._draw_viewport, m.BACKGROUND = find, take, True
+
+# the dummy stands on the left camera's axis: it is left out of that shot, and of one of named objects
+def picture(**kw):
+    r = D("blender_view", {"action": "render", "resolution": 64, **kw}); assert r.get("ok"), r
+    return [pixels(i["image_base64"])[1] for i in r.get("images", [r])]
+def same(got, want): return float(m.np.abs(got - want).mean()) < 0.002  # a Cycles render isn't the same to the last bit
+calls = [{"view": "left"}, {"view": "left", "names": ["A"], "ortho": True}, {"view": "front", "names": ["A"]}, {"views": ["front", "left", "iso"]}]
+with_it = [picture(**kw) for kw in calls]
+check("and is shown again after", not coll.hide_render)
+D("blender_view", {"action": "dummy", "show": False}); without = [picture(**kw) for kw in calls]
+check("a hidden dummy stays hidden", coll.hide_render)
+for kw, got, want in zip(calls[:3], with_it, without): check(f"render {kw}: as without the dummy", same(got[0], want[0]))
+check("views: only the left one is without it", [same(g, w) for g, w in zip(with_it[3], without[3])] == [False, True, False])
+D("blender_view", {"action": "dummy", "show": True}); D("blender_scene", {"action": "clear", "confirm": True}); r = D("blender_view", {"action": "render", "view": "left", "resolution": 64})
+check("the dummy alone can be seen from the left", r.get("ok"), r.get("error"))
 
 # -- undo: one step is one command --------------------------------------------------
 bpy.ops.wm.read_factory_settings(use_empty=True)  # a new history, not started yet
