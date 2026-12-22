@@ -1457,37 +1457,77 @@ def _scale_ref():
     return next((o for o in bpy.context.scene.objects if _is_scale_ref(o)), None)
 
 
-def _rendered_meshes():
-    """The mesh objects a render draws, without the scale dummy."""
+def _rendered_objects():
+    """The scene's objects a render draws, instances left out, without the scale dummy."""
     def walk(layer):
-        if layer.exclude or layer.collection.hide_render:
+        if layer.collection.hide_render:
             return
-        yield from layer.collection.objects
+        if not layer.exclude:  # its own objects only: a child has its own switch
+            yield from layer.collection.objects
         for child in layer.children:
             yield from walk(child)
     objs = dict.fromkeys(walk(bpy.context.view_layer.layer_collection))
-    return [o for o in objs if o.type == "MESH" and not o.hide_render and not _is_scale_ref(o)]
+    return [o for o in objs if not o.hide_render and not _is_scale_ref(o)]
+
+
+def _instanced(collection, drawn=True):
+    """(object, whether a render draws it) for all that an instance of the collection holds."""
+    drawn = drawn and not collection.hide_render
+    for o in collection.objects:
+        shown = drawn and not o.hide_render
+        yield o, shown
+        if o.instance_type == "COLLECTION" and o.instance_collection:
+            yield from _instanced(o.instance_collection, shown)
+    for child in collection.children:
+        yield from _instanced(child, drawn)
+
+
+def _points(mesh):
+    co = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.vertices.foreach_get("co", co)
+    return co.reshape(-1, 3)
 
 
 def _model_bounds():
-    """World bounds of every rendered mesh as it looks now: modifiers, pose, current frame."""
+    """World bounds of every rendered mesh as it looks now: modifiers, pose, current frame, instances."""
     depsgraph = bpy.context.evaluated_depsgraph_get()
     los, his = [], []
-    for o in _rendered_meshes():
-        ev = o.evaluated_get(depsgraph)
-        mesh = ev.to_mesh()
-        try:
-            co = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
-            mesh.vertices.foreach_get("co", co)
-        finally:
-            ev.to_mesh_clear()
-        world = np.array(ev.matrix_world)
+
+    def add(co, matrix):
+        world = np.array(matrix)
         with np.errstate(all="ignore"):
-            co = co.reshape(-1, 3) @ world[:3, :3].T + world[:3, 3]
+            co = co @ world[:3, :3].T + world[:3, 3]
         co = co[np.isfinite(co).all(axis=1)]
         if len(co):
             los.append(co.min(axis=0))
             his.append(co.max(axis=0))
+
+    hidden = {}  # what draws instances -> the objects in its collection that a render leaves out
+    for o in _rendered_objects():
+        held = {}
+        if o.instance_type == "COLLECTION" and o.instance_collection:
+            for source, shown in _instanced(o.instance_collection):
+                held[source] = held.get(source, False) or shown
+        hidden[o] = {source for source, shown in held.items() if not shown}
+        if o.type == "MESH":
+            ev = o.evaluated_get(depsgraph)
+            try:
+                add(_points(ev.to_mesh()), ev.matrix_world)
+            finally:
+                ev.to_mesh_clear()
+    points = {}  # by mesh: many instances share one
+    for inst in depsgraph.object_instances:
+        if not inst.is_instance or inst.object.type != "MESH":
+            continue
+        source, instancer = inst.object.original, inst.parent.original
+        # Geometry nodes draw an object they instance also when it is left out of renders itself.
+        if instancer not in hidden or source in hidden[instancer] or _is_scale_ref(source):
+            continue
+        mesh = inst.object.data
+        key = mesh.as_pointer()
+        if key not in points:
+            points[key] = _points(mesh)
+        add(points[key], inst.matrix_world)
     return (np.min(los, axis=0), np.max(his, axis=0)) if los else (None, None)
 
 

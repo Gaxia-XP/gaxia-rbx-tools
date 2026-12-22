@@ -293,6 +293,52 @@ for c in list(b.users_collection):
 hid.hide_render = True; render(); stands("nor one in a collection left out of renders", [-13, 0, 0])
 hid.hide_render = False; bpy.context.view_layer.update(); b.hide_viewport = True; render(); stands("one hidden only in the viewport counts", [-33.5, 0.25, 0])
 
+# what the model instances counts as well, as a render draws it
+layers = bpy.context.view_layer.layer_collection.children
+def collection(name, parent=None):
+    c = bpy.data.collections.new(name); (parent or bpy.context.scene.collection).children.link(c); return c
+def move(o, coll):
+    for c in list(o.users_collection): c.objects.unlink(o)
+    coll.objects.link(o)
+def instance(coll, at, into=None):
+    e = bpy.data.objects.new("Instancer", None); e.instance_type, e.instance_collection, e.location = "COLLECTION", coll, at
+    (into or bpy.context.scene.collection).objects.link(e); return e
+src = only("A", [2, 2, 2], [0, 0, 1]); parts = collection("Parts"); inner = collection("Inner", parts); move(src, inner)
+layers["Parts"].exclude = True
+render(); stands("the source's collection is out of the scene: nothing to stand beside", [-4, 0, 0])
+e = instance(parts, (-10, 4, 0)); r = render(); stands("a collection instance is a model", [-14, 4, 0])
+e.rotation_euler = (0, 0, 0.7853982); e.scale = (2, 2, 2); render(); stands("turned and scaled as the instance is", [-10 - 2 * 1.4142135 - 3, 4, 0])
+e.rotation_euler = (0, 0, 0); e.scale = (1, 1, 1)
+m2 = src.modifiers.new("Array", "ARRAY"); m2.count = 3; m2.relative_offset_displace = (-1, 0, 0)
+render(); stands("with the source's modifiers", [-18, 4, 0]); src.modifiers.remove(m2)
+for what, thing in [("source", src), ("source's collection", inner), ("instanced collection", parts), ("instancer", e)]:
+    thing.hide_render = True; render(); stands(f"{what} left out of renders: not counted", [-4, 0, 0]); thing.hide_render = False
+outer = collection("Outer"); move(e, outer); layers["Outer"].exclude = True
+far = instance(outer, (-20, 0, 0)); render(); stands("an instance in an instance", [-34, 4, 0])
+e.hide_render = True; render(); stands("whose inner one is left out of renders", [-4, 0, 0]); e.hide_render = False
+bpy.data.objects.remove(far); bpy.data.objects.remove(e)
+e = instance(dummy.users_collection[0], (-30, 0, 0)); render(); stands("an instance of the dummy isn't the model", [-4, 0, 0]); bpy.data.objects.remove(e)
+def scatter(host, node, source=None):
+    """`host` becomes one instance at x -10 of a 1-stud mesh cube, or of `source` as its node takes it."""
+    g = bpy.data.node_groups.new("Scatter", "GeometryNodeTree"); g.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    line, on, of, out = (g.nodes.new(n) for n in ("GeometryNodeMeshLine", "GeometryNodeInstanceOnPoints", node, "NodeGroupOutput"))
+    line.inputs["Count"].default_value = 1; line.inputs["Start Location"].default_value = (-10, 0, 0)
+    if source: of.inputs[source.bl_rna.identifier].default_value = source; of.inputs["As Instance"].default_value = True
+    g.links.new(line.outputs[0], on.inputs["Points"]); g.links.new(of.outputs["Geometry" if source else "Mesh"], on.inputs["Instance"]); g.links.new(on.outputs[0], out.inputs[0])
+    host.modifiers.new("Scatter", "NODES").node_group = g
+host = cube("Host", [1, 1, 1], [0, 0, 0]); scatter(host, "GeometryNodeMeshCube")
+r = render(); stands("a mesh instanced by geometry nodes", [-13.5, 0, -0.5])
+host.modifiers.clear(); scatter(host, "GeometryNodeObjectInfo", src); src.location = (0, 0, 0)
+render(); stands("an object instanced by geometry nodes", [-14, 0, -1])
+src.hide_render = True; render(); stands("that source is drawn also when it is left out of renders itself", [-14, 0, -1]); src.hide_render = False
+host.hide_render = True; render(); stands("not when the host is", [-4, 0, 0])
+
+# a layer collection's `exclude` is its own
+only("A", [2, 2, 2], [-6, 0, 1]); up = collection("Up"); down = collection("Down", up)
+move(cube("InUp", [2, 2, 2], [-40, 0, 1]), up); move(cube("InDown", [2, 2, 2], [-20, 0, 1]), down)
+layers["Up"].exclude = True; layers["Up"].children["Down"].exclude = False
+render(); stands("an excluded collection's child still counts, its own objects don't", [-24, 0, 0])
+
 a = only("A", [2, 2, 2], [0, 0, 1])
 a.rotation_euler = (0, 0, 0.7853982); render(); stands("a turned model: its real edge", [-1.4142135 - 3, 0, 0])
 a.rotation_euler = (0, 0, 0)
