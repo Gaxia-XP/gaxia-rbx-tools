@@ -1376,19 +1376,30 @@ def _plain(value):
 
 @contextlib.contextmanager
 def _at_frame(scene, frame):
-    """The scene posed at `frame`; then the frame, the dummy and what wasn't keyed yet go back."""
-    if frame is None:
-        yield
-        return
+    """The scene posed at `frame`; then the frame, the dummy and what wasn't keyed yet go back.
+
+    Without a frame, as it is now: a render applies the keys again, so they are muted for it and a pose
+    that has no key yet is drawn and kept."""
     current, subframe = scene.frame_current, scene.frame_subframe
-    ref = _scale_ref()
+    ref = _scale_ref() if frame is not None else None
     stood = ref and ref.matrix_world.copy()
     values = _animated_values()
+    muted = [] if frame is not None else [fc for action in bpy.data.actions for fc in _action_fcurves(action) if not fc.mute]
     try:
-        scene.frame_set(frame)
+        if frame is not None:
+            scene.frame_set(frame)
+        for fc in muted:
+            with contextlib.suppress(Exception):  # a linked action
+                fc.mute = True
         yield
     finally:
-        scene.frame_set(current, subframe=subframe)
+        for fc in muted:
+            with contextlib.suppress(Exception):
+                fc.mute = False
+        if frame is not None:
+            scene.frame_set(current, subframe=subframe)
+        elif muted:
+            bpy.context.view_layer.update()  # applies the keys, before the values below go back
         for owner, name, value in values:
             with contextlib.suppress(Exception):
                 if _plain(owner.path_resolve(name)) == value:
@@ -1417,21 +1428,30 @@ def _reply_images(paths):
         finally:
             bpy.data.images.remove(img)
         data.append(_read_png(path + ".jpg"))
+    if sum(map(len, data)) > MAX_IMAGE_CHARS:
+        raise UserError("the images are too large to send: use a lower resolution or fewer views")
     return data, "image/jpeg"
+
+
+def _resolution(p, default):
+    res = p.get("resolution", default)
+    if type(res) not in (int, float) or not math.isfinite(res):
+        raise UserError("resolution must be a number of pixels")
+    return max(64, int(res))
 
 
 def view_render(p):
     views, frame = p.get("views"), p.get("frame")
     if views is None:
         shots = [p.get("view", "iso")]
-        res = max(64, min(2048, int(p.get("resolution", 768))))
+        res = min(2048, _resolution(p, 768))
     else:
         if not isinstance(views, list) or not 1 <= len(views) <= 4 or any(v not in VIEW_EULERS for v in views):
             raise UserError(f"views must be a list of 1 to 4 of {', '.join(VIEW_EULERS)}")
         if p.get("view") is not None:
             raise UserError("give view or views, not both")
         shots = views
-        res = max(64, int(p.get("resolution", 512)))
+        res = _resolution(p, 512)
         if res > MAX_VIEWS_RESOLUTION:
             raise UserError(f"with views, resolution is {MAX_VIEWS_RESOLUTION} at most; render one `view` for a larger image")
     if frame is not None and (type(frame) is not int or abs(frame) > MAX_FRAME):
@@ -1628,34 +1648,44 @@ def _instances():
 
 def _model_bounds(instances_only=False):
     """World bounds of every rendered mesh as it looks now: modifiers, pose, current frame, instances."""
-    los, his = [], []
-
-    def add(co, matrix):
-        world = np.array(matrix)
-        with np.errstate(all="ignore"):
-            co = co @ world[:3, :3].T + world[:3, 3]
-        co = co[np.isfinite(co).all(axis=1)]
-        if len(co):
-            los.append(co.min(axis=0))
-            his.append(co.max(axis=0))
-
+    placed = {}  # mesh -> its points and the matrix of each place it stands: many instances share one
     if not instances_only:
         depsgraph = bpy.context.evaluated_depsgraph_get()
         for o in _rendered_objects():
             if o.type == "MESH":
                 ev = o.evaluated_get(depsgraph)
                 try:
-                    add(_points(ev.to_mesh()), ev.matrix_world)
+                    placed[o] = _points(ev.to_mesh()), [np.array(ev.matrix_world)]
                 finally:
                     ev.to_mesh_clear()
-    points = {}  # by mesh: many instances share one
     for inst in _instances():
         mesh = inst.object.data
         key = mesh.as_pointer()
-        if key not in points:
-            points[key] = _points(mesh)
-        add(points[key], inst.matrix_world)
-    return (np.min(los, axis=0), np.max(his, axis=0)) if los else (None, None)
+        if key not in placed:
+            placed[key] = _points(mesh), []
+        placed[key][1].append(np.array(inst.matrix_world))
+
+    lowest = np.full((2, 3), np.inf)  # of x, y, z and of -x, -y, -z
+    for co, matrices in placed.values():
+        co = co[np.isfinite(co).all(axis=1)].astype(np.float64)
+        world = np.array(matrices)
+        world = world[np.isfinite(world).all(axis=(1, 2))]
+        if not len(co) or not len(world):
+            continue
+        middle, half = (co.max(axis=0) + co.min(axis=0)) / 2, (co.max(axis=0) - co.min(axis=0)) / 2
+        step = max(1, 4_000_000 // len(co))
+        for side, axis in np.ndindex(2, 3):
+            row = world[:, axis] * (1, -1)[side]
+            # No point is below its instance's box, so the instances with the lowest boxes decide.
+            box = row[:, :3] @ middle + row[:, 3] - np.abs(row[:, :3]) @ half
+            order = np.argsort(box)
+            for i in range(0, len(order), step):
+                part = order[i:i + step]
+                if box[part[0]] >= lowest[side, axis]:
+                    break
+                found = ((row[part, :3] @ co.T).min(axis=1) + row[part, 3]).min()
+                lowest[side, axis] = min(lowest[side, axis], found)
+    return (lowest[0], -lowest[1]) if np.isfinite(lowest).all() else (None, None)
 
 
 def _place_scale_ref():

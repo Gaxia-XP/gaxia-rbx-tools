@@ -50,6 +50,8 @@ test("validateBlenderCall names what's missing", () => {
     ["blender_model", { action: "boolean", name: "A", op: "union", cutters: [] }, /missing `cutters`/],
     ["blender_animation", { action: "keyframe", frame: 3 }, /`bones` or `objects`/],
     ["blender_python", {}, /missing `code`/],
+    ["blender_view", { action: "render", resolution: "big" }, /`resolution` must be a number/],
+    ["blender_view", { action: "render", views: ["front"], resolution: null }, /`resolution` must be a number/],
   ];
   for (const [tool, args, re] of bad) assert.match(validateBlenderCall(tool, args) || "", re, `${tool} ${args.action}`);
 });

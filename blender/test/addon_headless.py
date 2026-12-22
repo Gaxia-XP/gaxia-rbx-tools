@@ -454,13 +454,70 @@ m._read_png = broken; r = views("front", "back", "top", resolution=64, frame=20)
 check("a failure half way puts it all back", "no picture" in r.get("error", "") and everything() == before, r)
 r = views("front", frame=20, names=["Nope"]); check("so does an unknown name", "object not found" in r.get("error", "") and everything() == before, r)
 
+# a pose with no key yet: a render without `frame` shows it, frames it and keeps it
+scene.timeline_markers.clear(); show(False)
+a = only("A", [2, 2, 2], [0, 0, 1])
+D("blender_animation", {"action": "armature", "name": "PoseRig", "bones": [{"name": "Root", "head": [0, 0, 0], "tail": [0, 0, 1]}]})
+rig = bpy.data.objects["PoseRig"]; bone = rig.pose.bones["Root"]
+limb = cube("Limb", [1, 1, 1], [0, 5, 0.5]); limb.modifiers.new("Rig", "ARMATURE").object = rig
+limb.vertex_groups.new(name="Root").add(range(8), 1.0, "REPLACE")
+for frame, x in ((1, 0), (20, 6)):
+    a.location.x = bone.location.x = x; a.keyframe_insert("location", frame=frame); bone.keyframe_insert("location", frame=frame)
+strip = cube("Strip", [1, 1, 1], [0, -5, 0.5])
+for frame, x in ((1, 0), (20, 6)): strip.location.x = x; strip.keyframe_insert("location", frame=frame)
+own = strip.animation_data.action; strip.animation_data.action = None; strip.animation_data.nla_tracks.new().strips.new("Own", 1, own)
+curves = [c for action in bpy.data.actions for c in m._action_fcurves(action)]
+next(c for c in curves if c.array_index == 1).mute = True
+scene.frame_set(1); a.location.x = 1.5; bone.location.x = -2.5; strip.location.x = 3.5; bpy.context.view_layer.update()
+where = lambda: [round(v, 4) for v in (a.location.x, bone.location.x, strip.location.x)]
+muted = lambda: [c.mute for c in curves]
+was, frames = muted(), []
+def spy(p, objs): lo, hi = box_of(p, objs); frames.append([round(c, 3) for c in (*lo, *hi)]); return lo, hi
+box_of, m._frame_box = m._frame_box, spy
+for what, kw in [("view", {"view": "front"}), ("views", {"views": ["front", "iso"]}), ("frame", {"view": "front", "frame": 1})]:
+    r = D("blender_view", {"action": "render", "resolution": 96, **kw}); bpy.context.view_layer.update()
+    check(f"{what}: what isn't keyed yet stays, object, bone and strip", r.get("ok") and where() == [1.5, -2.5, 3.5] and muted() == was, [where(), r.get("error")])
+    if what == "view": shot = pixels(r["image_base64"])[1]
+m._frame_box = box_of
+r = render(resolution=96, names=["Nope"]); bpy.context.view_layer.update(); check("also when the render fails", "error" in r and where() == [1.5, -2.5, 3.5] and muted() == was, where())
+still = {o: o.animation_data.action for o in (a, rig)}; track = strip.animation_data.nla_tracks[0]; track.mute = True
+for o in still: o.animation_data.action = None
+a.location.x = 1.5; bone.location.x = -2.5; strip.location.x = 3.5; bpy.context.view_layer.update()
+r = render(resolution=96); posed = pixels(r["image_base64"])[1]
+check("the picture is of that pose", abs(shot - posed).max() < 0.05, float(abs(shot - posed).max()))
+a.location.x = bone.location.x = strip.location.x = 0; bpy.context.view_layer.update(); r = render(resolution=96); check("not of the keyed one", abs(shot - pixels(r["image_base64"])[1]).max() > 0.1)
+for o, action in still.items(): o.animation_data.action = action
+scene.frame_set(1)
+
+# many instances of one mesh: quick, and as exact as few
+src = only("A", [2, 2, 2], [0, 0, 1]); parts = collection("Many"); move(src, parts); layers["Many"].exclude = True
+rng = m.random.Random(3); many = []
+for i in range(300):
+    e = instance(parts, [rng.uniform(-30, 30) for _ in range(3)]); e.rotation_euler = [rng.uniform(0, 6) for _ in range(3)]; e.scale = [rng.uniform(-2, 2) for _ in range(3)]; many.append(e)
+bpy.context.view_layer.update()
+corners = [e.matrix_world @ v.co for e in many for v in [type("V", (), {"co": src.matrix_basis @ v.co}) for v in src.data.vertices]]
+want = [f(c[i] for c in corners) for f in (min, max) for i in range(3)]
+lo, hi = m._model_bounds(); check("300 turned instances: the exact box", near([*lo, *hi], want, 1e-3), [list(lo), list(hi), want])
+for e in many: bpy.data.objects.remove(e)
+
+for bad in ["big", True, float("nan"), float("inf"), [512]]:
+    for kw in ({}, {"views": ["front"]}):
+        r = D("blender_view", {"action": "render", "resolution": bad, **kw}); check(f"resolution {bad} is refused", r.get("error") == "resolution must be a number of pixels", r)
+show()
+
 noise = bpy.data.images.new("Noise", 1024, 1024); noise.pixels.foreach_set(m.np.random.default_rng(1).random(1024 * 1024 * 4, dtype=m.np.float32))
 at = os.path.join(TMP, "noise.png"); noise.filepath_raw = at; noise.file_format = "PNG"; noise.save(); bpy.data.images.remove(noise)
 out, mime = m._reply_images([at] * 4); size = sum(map(len, out))
 check("four pictures of pure noise at 1024 still fit the bridge's 8 MB", len(out) == 4 and mime == "image/jpeg" and size < 7.5 * 1024 * 1024 and not [i for i in bpy.data.images if i.name.startswith("noise")], [size, mime])
 check("and are whole JPEGs", base64.b64decode(out[3])[:2] == b"\xff\xd8" and pixels(out[3], mime)[0] == (1024, 1024))
 out, mime = m._reply_images([at]); check("what fits stays PNG", mime == "image/png")
-bpy.data.objects.remove(own); scene.timeline_markers.clear(); bpy.context.scene.frame_set(1)
+limit, m.MAX_IMAGE_CHARS = m.MAX_IMAGE_CHARS, 1000
+try: m._reply_images([at]); said = ""
+except m.UserError as e: said = str(e)
+m.MAX_IMAGE_CHARS = limit; check("still too large as JPEG: said plainly", "too large to send" in said and "resolution" in said, said)
+own = bpy.data.objects["OwnCam"] if "OwnCam" in bpy.data.objects else None
+if own: bpy.data.objects.remove(own)
+scene.timeline_markers.clear(); bpy.context.scene.frame_set(1)
 
 a = only("A", [4, 4, 4], [0, 0, 2]); dummy.location = (0, 0, 0)  # as the first version left it in a file
 find, r3d = m._find_view3d, SimpleNamespace(view_location=None, view_distance=None, view_rotation=None)

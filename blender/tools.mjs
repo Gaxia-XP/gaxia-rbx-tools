@@ -174,7 +174,7 @@ const VIEW = {
       action: action(["screenshot", "render", "reference", "dummy"]),
       view: { type: "string", enum: VIEWS, description: "Viewing direction (default iso; reference default front)." },
       views: { type: "array", items: { type: "string", enum: VIEWS }, description: "render: 1 to 4 viewing directions instead of `view`, one image each, e.g. [\"front\", \"right\", \"back\", \"iso\"]." },
-      frame: num("render: whole frame number to pose the scene at (default: the current frame)."),
+      frame: num("render: whole frame number to pose the scene at (default: the pose as it is now, keyed or not)."),
       names: strs("screenshot/render: objects to frame."),
       ortho: bool("render: orthographic camera."),
       resolution: num("render: image width and height in pixels (default 768, max 2048; with `views` default 512, max 1024)."),
@@ -245,6 +245,9 @@ const REQUIRED = {
 };
 
 function renderProblem({ view, views, resolution, frame }) {
+  if (resolution !== undefined && !Number.isFinite(resolution)) {
+    return "blender_view render: `resolution` must be a number of pixels.";
+  }
   if (views !== undefined) {
     if (!Array.isArray(views) || views.length < 1 || views.length > 4 || !views.every((v) => VIEWS.includes(v))) {
       return `blender_view render: \`views\` must be 1 to 4 of ${VIEWS.join(", ")}.`;
