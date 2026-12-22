@@ -23,6 +23,9 @@ import bpy
 LAST_GOOD = "The scene is as the last good command left it."
 NOT_BACK = ("The scene could not be put back, because earlier work isn't saved: what this command did before it "
             "failed is still there. blender_scene undo takes it back.")
+# Blender tells of no change, so there may be no undo step for it either.
+MAY_REMAIN = ("The scene could not be put back, because earlier work isn't saved: if the script changed something "
+              "before it failed, that is still there. Look before going on.")
 NOT_SAVED = ("This change is made but isn't saved yet: it is lost if Blender ends before a later command can save it. "
              "The server's log says why.")
 # In the add-on's READ_ONLY (no undo step), but they change the scene.
@@ -210,8 +213,7 @@ class SceneKeeper:
             self._empty()
         elif self.unsaved or not self._open():
             self.unsaved = True
-            if self.addon.left_halfway:
-                text = NOT_BACK
+            text = NOT_BACK if self.addon.left_halfway else MAY_REMAIN
         if "error" in result:
             result["error"] = f"{result['error'].rstrip().rstrip('.')}. {text}"
         else:  # a modifier with a bad setting: its note says the modifier is there

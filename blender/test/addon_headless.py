@@ -966,6 +966,8 @@ check("and leaves no half file", os.listdir(AT("")) == ["windowless.blend"], os.
 r = k.run("blender_python", {"code": "bpy.data.objects.remove(bpy.data.objects['A'])\nraise ValueError('half')"})
 check("then a failure drops no finished work", names() == ["B", "D"] and "could not be put back" in r["error"] and GOOD not in r["error"], [r, names()])
 r = undo(k); check("undo takes the failed command back", r["undone"] == 1 and names() == ["A", "B", "D"], [r, names()])
+r = k.run("blender_python", {"code": "bpy.data.objects['A']['tag'] = 1\nraise ValueError('half')"})
+check("nor is a change Blender doesn't tell of called undone", "if the script changed something" in r["error"] and GOOD not in r["error"] and names() == ["A", "B", "D"], r)
 runner.os.replace = real
 r = k.run("blender_model", {"action": "shade", "name": "Nope", "mode": "flat"})
 check("the save is tried again before the next command, and going back works again", names() == ["A", "B", "D"] and GOOD in r["error"], [r, names()])
