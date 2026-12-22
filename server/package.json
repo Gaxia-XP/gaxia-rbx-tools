@@ -1,6 +1,6 @@
 {
   "name": "gaxia-rbx-tools-server",
-  "version": "8.12.0",
+  "version": "8.12.1",
   "type": "module",
   "private": true,
   "main": "server.mjs",

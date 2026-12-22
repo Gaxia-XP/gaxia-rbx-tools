@@ -126,7 +126,7 @@ Plugin **auto-connect เอง** เมื่อ Studio เปิด — ไม
 
 ตรวจที่ Output (View → Output):
 ```
-[Gaxia RBX Tools] Plugin v8.12.0 started - polling http://localhost:8765
+[Gaxia RBX Tools] Plugin v8.12.1 started - polling http://localhost:8765
 [Gaxia RBX Tools] Connected to http://localhost:8765
 ```
 
@@ -138,7 +138,7 @@ Plugin **auto-connect เอง** เมื่อ Studio เปิด — ไม
 ตรวจ MCP — พิมพ์ `/mcp` ใน Claude Code → ควรเห็น `roblox: connected`
 หรือสั่งให้ AI เรียก `studio` action `status`:
 ```json
-{ "pluginConnected": true, "ready": true, "serverVersion": "8.12.0", "plugin": { "version": "8.12.0", ... }, ... }
+{ "pluginConnected": true, "ready": true, "serverVersion": "8.12.1", "plugin": { "version": "8.12.1", ... }, ... }
 ```
 ถ้ามี `hint` บอกว่า plugin เก่ากว่า server → รัน `.\sync-plugin.ps1` (หรือ `/gaxia-rbx-tools:setup`) แล้ว reload plugin ใน Studio
 
