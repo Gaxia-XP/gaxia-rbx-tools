@@ -218,7 +218,7 @@ const defaults = (options) => ({
   node: process.execPath,
   version: JSON.parse(readFileSync(join(SOURCE, "server", "package.json"), "utf8")).version,
   entry: runEntry(),
-  ask: (line) => askPipe(defaultPipeName(), line),
+  ask: (line, ...rest) => askPipe(defaultPipeName(), line, ...rest),
   install: installDependencies,
   start: startCopy,
   kill: killCopy,
@@ -451,12 +451,13 @@ Every command is written to %LOCALAPPDATA%\\Roblox-MCP\\shell.log. Turn it off w
 `;
 
 /** The person's typed answer; null when there is no real console to type in. */
-async function askPerson(question) {
+export async function askPerson(question) {
   if (!process.stdin.isTTY || !process.stdout.isTTY) return null;
   const lines = createInterface({ input: process.stdin, output: process.stdout });
   try { return await lines.question(question); } finally { lines.close(); }
 }
 
+const LATE = ""; // it runs, but gave no answer in time
 const parsed = (line) => { try { return JSON.parse(line) ?? {}; } catch { return {}; } };
 
 /** Lets cloud sessions run commands, once the person at the PC typed yes. */
@@ -477,8 +478,12 @@ export async function allowShell(options = {}) {
 /** Turns it off and ends what runs; with no companion running it changes the file itself. */
 export async function denyShell(options = {}) {
   const { ask, log, settings = openSettings() } = { ...defaults(options), ...options };
-  const line = await ask("deny-shell");
-  if (line === null) settings.set({ shell: undefined });
+  const line = await ask("deny-shell", 15_000, LATE);
+  if (line === LATE) {
+    settings.set({ shell: undefined });
+    throw new Error("The companion doesn't answer. Shell access is off for new commands, but running ones may go on: restart the PC to end them.");
+  }
+  if (line === null) settings.set({ shell: undefined }); // none runs
   else {
     const { shell, error } = parsed(line);
     if (error === "unknown command") settings.set({ shell: undefined }); // one from before shell access

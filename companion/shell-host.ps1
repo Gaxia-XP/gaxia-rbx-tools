@@ -2,8 +2,9 @@
 # Before it runs, this process puts itself in a job object that ends every process in it
 # when its last handle closes. Only this process has a handle, so all the command started
 # ends with it, however it ends. A thread ends the job when the companion is gone.
-# The first line on stdout is for the companion: "ready", "elevated" or "failed: <why>".
-param([int]$CompanionPid)
+# The first line on stdout is for the companion: "ready", "elevated", "no folder" or
+# "failed: <why>". Only after "ready" does the command run.
+param([int]$CompanionPid, [string]$Folder)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -48,6 +49,14 @@ public static class GaxiaShellJob {
 }
 '@
     [GaxiaShellJob]::Enter($CompanionPid)
+    # Not the folder this process starts in: Windows PowerShell can't start in one with [ or ].
+    try {
+        Set-Location -LiteralPath $Folder
+        [Environment]::CurrentDirectory = $Folder
+    } catch {
+        [Console]::Out.WriteLine('no folder')
+        exit 1
+    }
     $reader = New-Object System.IO.StreamReader ([Console]::OpenStandardInput()), $utf8
     $gaxiaCommand = $reader.ReadToEnd()
     try { $Host.UI.RawUI.BufferSize = New-Object Management.Automation.Host.Size 200, 3000 } catch {}
@@ -56,14 +65,17 @@ public static class GaxiaShellJob {
     [Console]::Out.WriteLine('failed: ' + ($_.Exception.Message -replace '\s+', ' '))
     exit 1
 }
-Remove-Variable utf8, identity, reader
+Remove-Variable utf8, identity, reader, Folder, CompanionPid
+$Error.Clear()
 $ErrorActionPreference = 'Continue'
 $global:LASTEXITCODE = 0
 $global:GaxiaShellOk = $null
 $gaxiaBlock = [scriptblock]::Create($gaxiaCommand + "`n`$global:GaxiaShellOk = `$?")
 if ($null -eq $gaxiaBlock) { exit 1 } # it doesn't parse, and the error says why
-& $gaxiaBlock
+& $gaxiaBlock | Out-Default # without it, exit drops a table that is still being laid out
 if ($global:GaxiaShellOk) { exit 0 }
+# Text on a program's stderr counts as an error under 2>&1 or 2>$null, also when it succeeded.
+if ($global:LASTEXITCODE -eq 0 -and $Error.Count -and $Error[0].FullyQualifiedErrorId -like 'NativeCommandError*') { exit 0 }
 if ($global:LASTEXITCODE) { exit $global:LASTEXITCODE }
 if ($null -eq $global:GaxiaShellOk) { exit 0 } # it returned early
 exit 1

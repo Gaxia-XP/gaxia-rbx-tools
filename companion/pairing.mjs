@@ -76,7 +76,7 @@ export function createPairing({ settings, fetch = globalThis.fetch, onPaired = (
     let before = {};
     try { before = settings.get(); } catch {} // unreadable: nothing to revoke that we know of
     try {
-      settings.set({ server, token, device: String(answer.device?.name ?? "") });
+      settings.set({ server, token, device: String(answer.device?.name ?? ""), shell: undefined }); // shell access was for the pairing before
     } catch {
       return settle(MESSAGES.notSaved);
     }

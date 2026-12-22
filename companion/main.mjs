@@ -140,7 +140,7 @@ const answers = (pipeName) => new Promise((resolve) => {
  * Sends one line to the copy on `pipeName`; resolves with the first line of its answer,
  * or null when no copy answers within `timeoutMs`.
  */
-export function askPipe(pipeName, line, timeoutMs = 3_000) {
+export function askPipe(pipeName, line, timeoutMs = 3_000, late = null) {
   return new Promise((resolve) => {
     const socket = net.connect(pipeName);
     let text = "";
@@ -149,7 +149,7 @@ export function askPipe(pipeName, line, timeoutMs = 3_000) {
       socket.destroy();
       resolve(answer);
     };
-    const timer = setTimeout(() => done(null), timeoutMs);
+    const timer = setTimeout(() => done(late), timeoutMs);
     socket.setEncoding("utf8");
     socket.once("connect", () => socket.write(`${line}\n`));
     socket.on("data", (chunk) => {
@@ -203,7 +203,7 @@ async function takePipe(pipe, pipeName) {
  * `bridgePort` only when one is given, with `addonToken` guarding the add-on's routes.
  * `startChild` is for tests.
  */
-export async function runCompanion({ settings, brokerPort, bridgePort, addonToken = "", pipeName, shellLogFile, fetch = globalThis.fetch, log: write, onStart = () => {}, startChild: start = startChild, idleMs }) {
+export async function runCompanion({ settings, brokerPort, bridgePort, addonToken = "", pipeName, shellLogFile, fetch = globalThis.fetch, log: write, onStart = () => {}, startChild: start = startChild, idleMs, lostMs }) {
   const log = (line) => {
     try { write(line); } catch {} // a full disk ends no program
   };
@@ -291,14 +291,14 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
     const { server, token } = saved();
     if (token) {
       const started = createLink({
-        server, token, version: VERSION, fetch, spawnChild, onLost: () => shell.endAll("cloud"), ...(idleMs !== undefined && { idleMs }), // idleMs: for tests
+        server, token, version: VERSION, fetch, spawnChild, onLost: () => shell.endAll("cloud"), ...(idleMs !== undefined && { idleMs }), ...(lostMs !== undefined && { lostMs }), // both for tests
         onState(state) {
           if (link !== started) return;
           linkState = state;
           if (state === "revoked") {
             link = null;
             revoked = true;
-            shell.endAll("off", { forget: true });
+            shell.off();
             try { settings.clearPairing(); } catch (e) { log(`couldn't forget the revoked token: ${e.message}`); }
           }
           changed();
@@ -312,6 +312,7 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
   }
 
   function unpair() {
+    shell.off(); // also when the token can't be forgotten
     let told;
     try {
       told = pairing.unpair();
@@ -321,7 +322,6 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
     }
     const old = link;
     link = null; // before the cloud revokes it: its "revoked" is no news
-    shell.endAll("off", { forget: true });
     revoked = false;
     changed();
     old?.stop();
@@ -388,7 +388,8 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
       if (on && !shell.allow()) return { error: "This PC isn't paired with the cloud. Pair it first, from the Cloud row in Studio." };
       if (!on) shell.deny();
     } catch (e) {
-      return { error: `The setting can't be saved (${e.code ?? e.message}).` };
+      const why = `can't be saved (${e.code ?? e.message})`;
+      return { error: on ? `The setting ${why}.` : `Shell access is off now and its commands are ended, but that ${why}, so it would be on again after a restart. Run deny-shell again.` };
     }
     log(`shell access ${on ? "on" : "off"}`);
     return { shell: on ? "on" : "off" };

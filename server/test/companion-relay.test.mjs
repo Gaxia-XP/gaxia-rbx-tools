@@ -226,6 +226,12 @@ test("online tells the version while the companion polls", async (t) => {
   await until(() => relay.online(dev.id) === null, "offline");
 });
 
+test("a poll of a PC that had lost the cloud is answered at once", async (t) => {
+  const { pc } = await connected(t, { pollHoldMs: 60_000 });
+  const back = await pc.poll({ back: true });
+  assert.deepEqual([back.status, back.body.events], [200, []]);
+});
+
 test("a parked poll counts as polling, however long it is held", async (t) => {
   const { relay, dev, pc, ch } = await connected(t, { offlineMs: 60, pollHoldMs: 4000 });
   const parked = pc.poll();

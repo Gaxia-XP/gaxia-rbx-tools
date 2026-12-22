@@ -80,18 +80,19 @@ This holds for each PC that turns it on. `allow-shell` shows a short form of thi
 5. **Off at once.** `deny-shell` or Disconnect on the PC, pairing again, or a revoke on the website ends the running
    commands with the programs they started, deletes the kept output, and refuses new ones. `deny-shell` works
    also when the companion isn't running. A revoke needs a connected PC and an honest cloud server, so commands also
-   end when the companion has had no contact with the cloud for 2 minutes, time asleep included. Not ended: a program that got administrator rights, one started through Windows itself
-   (a scheduled task, a service), and work handed to a program that already ran (Docker, a browser, Studio) or to
-   another machine.
+   end when the companion has had no contact with the cloud for 2 minutes, time asleep included. When the setting
+   can't be saved, access is off all the same until the companion restarts, and the person is told. Not ended: a
+   program that got administrator rights, one started through Windows itself (a scheduled task, a service), and work
+   handed to a program that already ran (Docker, a browser, Studio) or to another machine.
 6. **Limits.**
 
 | Limit | Value |
 |---|---|
 | Length of a command | 8,000 characters |
-| Wait in one call | 60 s, then the call returns an id |
+| Wait in one call | 45 s (MCP clients give up at 60 s by default), then the call returns an id |
 | Running time | 10 minutes, up to 60 when the call asks for it |
 | Output in one answer | 30,000 characters; the middle is cut out and the answer says so |
-| Output kept per command | the last 1 MB, for an hour after its end |
+| Output kept per command | the last 1 MB, for an hour after its end; of ended commands the newest 50, 20 MB together |
 | Commands at once | 4 on the PC |
 
 ## The tool
@@ -99,10 +100,10 @@ This holds for each PC that turns it on. `allow-shell` shows a short form of thi
 One tool, `shell`, for cloud sessions only:
 
 - `run`: `command`, `cwd` (default: the user's folder), `timeout_s`. Answers with exit code and output, or with an `id`
-  and the output so far when it is still running after 60 s.
+  and the output so far when it is still running after 45 s.
 - `output`: `id`, and `from`, a position that every answer gives. The output from there on (without `from`, all that is
   kept), the next position, whether it still runs, and the exit code. Reading takes nothing away, so a lost answer can be
-  read again. Without an `id`: the commands running now and those of the last hour.
+  read again. Without an `id`: the commands running now and the last ones that ended, newest first.
 - `stop`: `id`. Ends it with the programs it started.
 
 **A command doesn't end with its chat.** It runs to its end or its time limit, and any cloud session of the account can

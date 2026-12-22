@@ -18,6 +18,7 @@
 import { randomUUID } from "node:crypto";
 import { forgetSessionId } from "../server/lib/broker-client.mjs";
 import { checkCall } from "../server/lib/companion-policy.mjs";
+import { steadyClock } from "./clock.mjs";
 import { cloudSessionId, startChild } from "./child.mjs";
 
 const HELD_MS = 2_000; // a poll open this long means the cloud is there
@@ -93,7 +94,9 @@ export function createLink({
   let ticker = null;
   let lastTick = 0;
   let wakes = 0; // times the PC woke up
-  let contactAt = 0; // when the cloud last answered a poll
+  const clock = steadyClock(now);
+  let contactAt = clock(); // when the cloud last answered a poll
+  let cut = false; // the last poll got no answer: ask for the next one's at once, which counts as contact
   let lost = false;
   const cuts = new Set(); // each ends one request or wait at once
   const stopping = new Map(); // promise of a child that is ending -> its identity: processes still
@@ -171,7 +174,7 @@ export function createLink({
 
   /** Tell of a loss, on each tick and before an answered poll counts as contact again. */
   function checkContact() {
-    if (lost || now() - contactAt <= lostMs) return;
+    if (lost || clock() - contactAt <= lostMs) return;
     lost = true;
     try { onLost(); } catch (e) { console.error(`[companion] onLost failed: ${e?.message}`); }
   }
@@ -475,17 +478,18 @@ export function createLink({
 
   /** One poll. Returns whether it was answered. */
   async function poll() {
-    const body = JSON.stringify({ boot, poll: ++polls, ack, version });
+    const body = JSON.stringify({ boot, poll: ++polls, ack, version, ...(cut && { back: true }) });
     const held = setTimeout(() => setState("connected"), HELD_MS);
     const { status, answer } = await post("/companion/poll", body).catch(() => ({ status: 0 }));
     clearTimeout(held);
     if (!running) return false;
+    if (status === 0 || status >= 500) cut = true;
     if (status === 401) revoke();
     if (status === 409 && answer?.code === "OLD_POLL") restart(); // another poll took this boot's place
     if (status !== 200 || !isPollAnswer(answer)) return false;
     checkContact();
-    contactAt = now();
-    lost = false;
+    contactAt = clock();
+    lost = cut = false;
     setState("connected");
     if (!running) return false; // onState stopped it
     // Not for a boot's first: after an OLD_POLL the wait must grow when the next boot goes the same way.
@@ -529,7 +533,8 @@ export function createLink({
     start() {
       running = true;
       newBoot();
-      lastTick = contactAt = now();
+      lastTick = now();
+      contactAt = clock();
       ticker = setInterval(tick, TICK_MS);
       setState("connecting");
       pollOn();

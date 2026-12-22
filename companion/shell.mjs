@@ -11,15 +11,18 @@ import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, resolve as fullPath } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
 import { SHELL_LIMITS, SHELL_TOOLS } from "../server/shell-tool.mjs";
+import { steadyClock } from "./clock.mjs";
 
 const HOST = fileURLToPath(new URL("./shell-host.ps1", import.meta.url));
 const FIRST_LINE_MAX = 2_000;
 const PIPES_WAIT_MS = 2_000; // a program outside the job may hold them open
 const TICK_MS = 1_000;
+const LIST_TEXT = 200; // of a command and of its folder, in the list of commands
+const CWD_MAX = 1_000;
 const LOG_HALF_BYTES = 5 * 1024 * 1024; // of the log and of the older half beside it
 
 /** Set for every command, so that install.mjs knows it was started by one. */
@@ -43,9 +46,9 @@ class Refusal extends Error {
   }
 }
 
-/** The companion's environment without our keys and tokens. */
+/** The companion's environment without this program's own keys and tokens. */
 export function commandEnv(env = process.env) {
-  const kept = Object.entries(env).filter(([name]) => !/^(ROBLOX_OPEN_CLOUD_|ROBLOX_MCP_|BLENDER_MCP_)/i.test(name));
+  const kept = Object.entries(env).filter(([name]) => !/^(ROBLOX_OPEN_CLOUD_|ROBLOX_MCP_|BLENDER_MCP_|LUAU_CODE_SEARCH_)/i.test(name));
   return { ...Object.fromEntries(kept), PYTHONIOENCODING: "utf-8", [SHELL_MARK]: "1" };
 }
 
@@ -63,14 +66,15 @@ export function shellLog(file) {
 }
 
 function startHost({ cwd }) {
-  const exe = join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-  const args = ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", HOST, "-CompanionPid", String(process.pid)];
-  return spawn(exe, args, { cwd, env: commandEnv(), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  const windows = process.env.SystemRoot || "C:\\Windows";
+  const exe = join(windows, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const args = ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", HOST, "-CompanionPid", String(process.pid), "-Folder", cwd];
+  // The host goes to `cwd` itself: a network folder that doesn't answer would hold up this whole program.
+  return spawn(exe, args, { cwd: windows, env: commandEnv(), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
 }
 
-function isFolder(path) {
-  try { return statSync(path).isDirectory(); } catch { return false; }
-}
+/** Without the half characters that a cut may leave: some JSON readers refuse them. */
+const whole = (text) => text.toWellFormed();
 
 /** The text of `text` in one answer: its start and its end when it is too long. */
 function cut(text, start) {
@@ -85,25 +89,46 @@ function cut(text, start) {
  * `offHint` ends the refusal while shell access is off. The rest is for tests.
  */
 export function createShell({ settings, log, offHint = "", start = startHost, now = Date.now, limits = {}, platform = process.platform }) {
-  const { waitMs, keptChars, keepMs, atOnce } = { ...SHELL_LIMITS, ...limits };
+  const { waitMs, keptChars, keepMs, atOnce, keptCommands, keptTotalChars } = { ...SHELL_LIMITS, ...limits };
   const commands = new Map(); // id -> command, running or ended within the hour
   const running = () => [...commands.values()].filter((c) => c.running);
   const ending = new Set(); // forgotten, but their processes still end
+  const clock = steadyClock(now);
   let closed = false;
+  let blocked = false; // turned off in this run, also when that can't be saved
 
   function saved() {
     try { return settings.get(); } catch { return {}; } // unreadable: off
   }
-  const isOn = ({ token, shell } = saved()) => Boolean(token) && shell === shellGrant(token);
+  const isOn = ({ token, shell } = saved()) => !blocked && Boolean(token) && shell === shellGrant(token);
 
   const ticker = setInterval(tick, TICK_MS);
   ticker.unref();
 
   // The clock tells, not a timer: time asleep counts.
   function tick() {
+    const at = clock();
     for (const c of commands.values()) {
-      if (c.running && now() >= c.until) end(c, "time");
-      else if (!c.running && now() - c.endedAt > keepMs) commands.delete(c.id);
+      if (c.running && at >= c.until) end(c, "time");
+      else if (!c.running && at - c.endedAt > keepMs) commands.delete(c.id);
+    }
+  }
+
+  /** The running commands, then those that ended, newest first. */
+  function newestFirst() {
+    const ended = [...commands.values()].filter((c) => !c.running).sort((a, b) => b.endedAt - a.endedAt);
+    return [...running().reverse(), ...ended];
+  }
+
+  /** Forget the oldest ended commands once there are too many, or too much output. */
+  function prune() {
+    let count = 0;
+    let chars = 0;
+    for (const c of newestFirst()) {
+      if (c.running) continue;
+      count++;
+      chars += c.text.length;
+      if (count > keptCommands || chars > keptTotalChars) commands.delete(c.id);
     }
   }
 
@@ -121,9 +146,11 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
     }
   }
 
+  const secondsOf = (c) => Math.round((clock() - c.began) / 100) / 10;
+
   function begin({ command, cwd, seconds, session, client }) {
     const c = {
-      id: randomUUID().slice(0, 8), command, cwd, session, startedAt: now(), until: now() + seconds * 1000,
+      id: randomUUID().slice(0, 8), command, cwd, session, startedAt: now(), began: clock(), until: clock() + seconds * 1000,
       running: true, text: "", start: 0, exitCode: null, endedBy: null, failed: null, endedAt: null, seconds: null,
     };
     try {
@@ -137,8 +164,9 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
       if (!c.running) return;
       if (hello !== null && !c.endedBy) c.failed ??= "PowerShell ended before it could run the command";
       for (const flush of flushes) keep(c, flush());
-      Object.assign(c, { running: false, exitCode: c.endedBy || c.failed ? null : code, endedAt: now(), seconds: Math.round((now() - c.startedAt) / 100) / 10 });
+      Object.assign(c, { running: false, exitCode: c.endedBy || c.failed ? null : code, endedAt: clock(), seconds: secondsOf(c) });
       ending.delete(c);
+      prune();
       try { log({ event: "end", id: c.id, exit_code: c.exitCode, ...(c.endedBy && { ended_by: ENDED_BY[c.endedBy] }), ...(c.failed && { failed: c.failed }), seconds: c.seconds }); } catch {}
       over();
     };
@@ -156,6 +184,7 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
           text = line < 0 ? "" : hello.slice(line + 1);
           hello = null;
           if (said === "elevated") c.failed = "ELEVATED";
+          else if (said === "no folder") c.failed = "NO_FOLDER";
           else if (said !== "ready") c.failed = said.replace(/^failed: /, "").slice(0, 300);
           if (c.failed) end(c, null);
         }
@@ -189,22 +218,24 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
 
   function report(c, from = 0) {
     if (c.failed === "ELEVATED") throw new Refusal("ELEVATED", "The companion on this PC runs with administrator rights, so it runs no command. Start it without them.");
+    if (c.failed === "NO_FOLDER") throw new Refusal("BAD_ARGUMENT", "The command didn't run: `cwd` must be a folder that exists on the PC.");
     if (c.failed) throw new Refusal("SHELL_FAILED", `The command didn't run: ${c.failed}.`);
     const first = Math.min(Math.max(from, c.start), c.start + c.text.length);
     return {
       id: c.id, running: c.running,
       ...(!c.running && { exit_code: c.exitCode }), ...(c.endedBy && { ended_by: ENDED_BY[c.endedBy] }),
-      seconds: c.seconds ?? Math.round((now() - c.startedAt) / 100) / 10,
+      seconds: c.seconds ?? secondsOf(c),
       ...(first > from && { lost_before: first }),
-      output: cut(c.text.slice(first - c.start), first), next: c.start + c.text.length,
+      output: whole(cut(c.text.slice(first - c.start), first)), next: c.start + c.text.length,
     };
   }
 
   async function run(args, { session, client }) {
-    const { command, cwd = homedir(), timeout_s: seconds = SHELL_LIMITS.defaultSeconds } = args;
+    const { command, cwd: folder = homedir(), timeout_s: seconds = SHELL_LIMITS.defaultSeconds } = args;
     if (typeof command !== "string" || !command.trim()) throw new Refusal("BAD_ARGUMENT", "run needs `command`.");
     if (command.length > SHELL_LIMITS.commandChars) throw new Refusal("BAD_ARGUMENT", `\`command\` is ${SHELL_LIMITS.commandChars} characters at most.`);
-    if (typeof cwd !== "string" || !isAbsolute(cwd) || !isFolder(cwd)) throw new Refusal("BAD_ARGUMENT", "`cwd` must be the full path of a folder that exists on the PC.");
+    if (typeof folder !== "string" || !isAbsolute(folder) || folder.length > CWD_MAX) throw new Refusal("BAD_ARGUMENT", "`cwd` must be the full path of a folder on the PC.");
+    const cwd = fullPath(folder);
     if (!Number.isFinite(seconds) || seconds < 1 || seconds > SHELL_LIMITS.maxSeconds) throw new Refusal("BAD_ARGUMENT", `\`timeout_s\` is 1 to ${SHELL_LIMITS.maxSeconds}.`);
     if (running().length + ending.size >= atOnce) {
       throw new Refusal("SHELL_BUSY", `This PC already runs ${atOnce} commands (${running().map((c) => c.id).join(", ")}). Wait for one or stop it.`);
@@ -213,22 +244,37 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
     let timer;
     await Promise.race([c.done, new Promise((resolve) => { timer = setTimeout(resolve, waitMs); })]);
     clearTimeout(timer);
-    if (!commands.has(c.id)) throw off(); // turned off meanwhile: its output is deleted
-    return report(c);
+    return reportEnded(c);
+  }
+
+  /** The answer after a wait: access may have been turned off meanwhile, and its output deleted. */
+  function reportEnded(c) {
+    if (commands.has(c.id)) return report(c);
+    throw new Refusal("OUTCOME_UNKNOWN", "Shell access was turned off while this command ran. It was ended partway and may have changed things; its output is deleted.");
   }
 
   function find(id) {
     const c = typeof id === "string" ? commands.get(id) : undefined;
-    if (!c) throw new Refusal("NOT_FOUND", "No command with this `id` runs or ended within the last hour. `output` without an id lists them.");
+    if (!c) throw new Refusal("NOT_FOUND", "No command with this `id` runs, and none that ended is still kept. `output` without an id lists them.");
     return c;
   }
 
   function output({ id, from = 0 }) {
     if (id === undefined) {
-      return { commands: [...commands.values()].map((c) => ({
-        id: c.id, command: c.command.slice(0, 200), cwd: c.cwd, running: c.running,
-        started: new Date(c.startedAt).toISOString(), ...(!c.running && { exit_code: c.exitCode }), ...(c.endedBy && { ended_by: ENDED_BY[c.endedBy] }),
-      })) };
+      const all = newestFirst();
+      const listed = [];
+      let room = SHELL_LIMITS.answerChars;
+      for (const c of all) {
+        const row = {
+          id: c.id, command: whole(c.command.slice(0, LIST_TEXT)), cwd: whole(c.cwd.slice(0, LIST_TEXT)), running: c.running,
+          started: new Date(c.startedAt).toISOString(), ...(!c.running && { exit_code: c.exitCode }), ...(c.endedBy && { ended_by: ENDED_BY[c.endedBy] }),
+          ...(c.failed && { failed: true }),
+        };
+        room -= JSON.stringify(row).length;
+        if (room < 0) break;
+        listed.push(row);
+      }
+      return { commands: listed, ...(listed.length < all.length && { older_not_listed: all.length - listed.length }) };
     }
     if (!Number.isSafeInteger(from) || from < 0) throw new Refusal("BAD_ARGUMENT", "`from` is a position that an earlier answer gave as `next`.");
     return report(find(id), from);
@@ -238,10 +284,10 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
     const c = find(id);
     end(c, "stop");
     await c.done;
-    return report(c);
+    return reportEnded(c);
   }
 
-  const off = () => new Refusal("SHELL_OFF", `Shell access is off on this PC. Only the person at the PC can turn it on.${offHint}`);
+  const refusedOff = () => new Refusal("SHELL_OFF", `Shell access is off on this PC. Only the person at the PC can turn it on.${offHint}`);
 
   /** One tools/call, as an MCP result. Never throws. */
   async function call(params, caller) {
@@ -249,7 +295,7 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
     const pc = settled.device || undefined;
     const answer = (body, isError) => ({ content: [{ type: "text", text: JSON.stringify({ ...body, pc }) }], ...(isError && { isError }) });
     try {
-      if (closed || !isOn(settled)) throw off();
+      if (closed || !isOn(settled)) throw refusedOff();
       if (platform !== "win32") throw new Refusal("SHELL_OFF", "Shell access works on Windows only.");
       const args = params?.arguments ?? {};
       if (args.action === "run") return answer(await run(args, caller));
@@ -260,6 +306,17 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
       if (!(e instanceof Refusal)) return answer({ error: "The shell tool failed on the PC.", code: "SHELL_FAILED" }, true);
       return answer({ error: e.message, code: e.code }, true);
     }
+  }
+
+  /** What the other requests get. The cloud may send anything, so nothing of `params` is trusted. */
+  function answerTo(method, params) {
+    if (method === "initialize") {
+      const asked = params?.protocolVersion;
+      return { result: { protocolVersion: typeof asked === "string" ? asked : "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "gaxia-shell", version: "1" } } };
+    }
+    if (method === "ping") return { result: {} };
+    if (method === "tools/list") return { result: { tools: SHELL_TOOLS } };
+    return { error: { code: -32601, message: "Method not found" } };
   }
 
   /** End every running command; resolves when they are gone. `forget`: delete the kept output too. */
@@ -273,6 +330,11 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
     return Promise.all(live.map((c) => c.done));
   }
 
+  function off() {
+    blocked = true;
+    endAll("off", { forget: true });
+  }
+
   return {
     isOn: () => isOn(),
     count: () => running().length + ending.size,
@@ -281,13 +343,17 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
     /** Turn it on for the pairing of now. Returns whether there is one. */
     allow() {
       const { token } = settings.get();
-      if (token) settings.set({ shell: shellGrant(token) });
-      return Boolean(token);
+      if (!token) return false;
+      settings.set({ shell: shellGrant(token) });
+      blocked = false;
+      return true;
     },
+
+    /** Off at once, whatever becomes of the settings: only allow() turns it on again. */
+    off,
     deny() {
-      const gone = endAll("off", { forget: true }); // before the write, which may fail
+      off();
       settings.set({ shell: undefined });
-      return gone;
     },
 
     async close() {
@@ -305,12 +371,8 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
         send({ id, method, params }) {
           if (id === undefined || method === undefined) return; // a cancelled run keeps running: `output` finds it
           if (method === "tools/call") return void call(params, caller).then((result) => say(id, { result }));
-          queueMicrotask(() => {
-            if (method === "initialize") say(id, { result: { protocolVersion: String(params?.protocolVersion), capabilities: { tools: {} }, serverInfo: { name: "gaxia-shell", version: "1" } } });
-            else if (method === "ping") say(id, { result: {} });
-            else if (method === "tools/list") say(id, { result: { tools: SHELL_TOOLS } });
-            else say(id, { error: { code: -32601, message: "Method not found" } });
-          });
+          const body = answerTo(method, params);
+          queueMicrotask(() => say(id, body));
         },
         async stop() { gone = true; },
       };

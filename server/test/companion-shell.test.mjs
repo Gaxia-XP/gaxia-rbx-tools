@@ -4,15 +4,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import { commandEnv, createShell, shellGrant, shellLog, SHELL_MARK } from "../../companion/shell.mjs";
-import { allowShell, denyShell } from "../../companion/install.mjs";
+import { allowShell, askPerson, denyShell } from "../../companion/install.mjs";
 import { openSettings } from "../../companion/settings.mjs";
 import { createLink } from "../../companion/link.mjs";
-import { SHELL_LIMITS } from "../shell-tool.mjs";
+import { createPairing } from "../../companion/pairing.mjs";
+import { steadyClock } from "../../companion/clock.mjs";
+import { SHELL_LIMITS, SHELL_TOOLS } from "../shell-tool.mjs";
 
 const onWindows = { timeout: 60_000, skip: process.platform === "win32" ? false : "Windows PowerShell only" };
 const TOKEN = "device-token-for-tests";
@@ -97,8 +101,8 @@ test("the switch belongs to one pairing", (t) => {
 });
 
 test("bad arguments start nothing", async (t) => {
-  const { run, call, output, dir, logged } = setup(t, { platform: "win32", start: () => { throw new Error("started"); } });
-  for (const [command, args] of [["", {}], [7, {}], ["x".repeat(SHELL_LIMITS.commandChars + 1), {}], ["1", { cwd: "relative" }], ["1", { cwd: join(dir, "nope") }], ["1", { cwd: 5 }],
+  const { run, call, output, logged } = setup(t, { platform: "win32", start: () => { throw new Error("started"); } });
+  for (const [command, args] of [["", {}], [7, {}], ["x".repeat(SHELL_LIMITS.commandChars + 1), {}], ["1", { cwd: "relative" }], ["1", { cwd: tmpdir() + "/x".repeat(1000) }], ["1", { cwd: 5 }],
     ["1", { timeout_s: 0 }], ["1", { timeout_s: SHELL_LIMITS.maxSeconds + 1 }], ["1", { timeout_s: "60" }]]) {
     assert.equal((await run(command, args)).code, "BAD_ARGUMENT", JSON.stringify(args));
   }
@@ -127,7 +131,7 @@ test("the log keeps an older half and no more", (t) => {
 });
 
 test("a command's environment has none of our keys", () => {
-  const env = commandEnv({ Path: "p", ROBLOX_OPEN_CLOUD_API_KEY: "k", roblox_mcp_token: "t", BLENDER_MCP_TOKEN: "b", HOME: "h" });
+  const env = commandEnv({ Path: "p", ROBLOX_OPEN_CLOUD_API_KEY: "k", roblox_mcp_token: "t", BLENDER_MCP_TOKEN: "b", LUAU_CODE_SEARCH_KEY: "l", HOME: "h" });
   assert.deepEqual(env, { Path: "p", HOME: "h", PYTHONIOENCODING: "utf-8", [SHELL_MARK]: "1" });
 });
 
@@ -137,7 +141,9 @@ test("runs a command: text both ways, folder, exit code, both streams, the log",
   assert.equal(thai.output, `สวัสดี “โลก” 🍄\r\nเห็ด\r\n${dir}\r\n`);
   assert.deepEqual([thai.exit_code, thai.running, thai.pc, thai.isError], [0, false, "Home PC", undefined]);
   assert.equal(thai.next, thai.output.length);
-  for (const [command, code] of [["exit 3", 3], ["cmd /c exit 5", 5], ["throw 'no'", 1], ["Get-Item nope-nope", 1], ["cmd /c exit 5; 'fine'", 0], ["return", 0], ["if (", 1], ["'x' # a comment", 0]]) {
+  for (const [command, code] of [["exit 3", 3], ["cmd /c exit 5", 5], ["throw 'no'", 1], ["Get-Item nope-nope", 1], ["cmd /c exit 5; 'fine'", 0], ["return", 0], ["if (", 1],
+    ["cmd /c 'echo p 1>&2' 2>&1", 0], ["cmd /c 'echo p 1>&2' 2>$null", 0], ["cmd /c 'echo p 1>&2' 2>&1 | Select-Object -Last 5", 0], ["cmd /c 'echo p 1>&2 & exit 4' 2>&1", 4],
+    ["cmd /c 'echo p 1>&2' 2>&1; Get-Item nope-nope", 1], ["'x' # a comment", 0]]) {
     assert.equal((await run(command)).exit_code, code, command);
   }
   assert.match((await run("[Console]::Error.WriteLine('bad'); 'good'")).output, /bad[^]*good|good[^]*bad/);
@@ -152,11 +158,20 @@ test("runs a command: text both ways, folder, exit code, both streams, the log",
 
 test("the recipe of the tool's description keeps a UTF-8 file with Thai whole", onWindows, async (t) => {
   const { run, dir } = setup(t);
-  const file = join(dir, "ไทย.txt");
-  writeFileSync(file, "ก่อน แก้\n");
-  const answer = await run(`$path = '${file}'; $text = (Get-Content -Raw -Encoding UTF8 $path).Replace('ก่อน', 'หลัง'); [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding $false))`);
-  assert.equal(answer.exit_code, 0, answer.output);
-  assert.equal(readFileSync(file, "utf8"), "หลัง แก้\n");
+  const steps = ["$ErrorActionPreference='Stop'", "$text = [IO.File]::ReadAllText($path)", "[IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding $false))"];
+  for (const step of steps) assert.ok(SHELL_TOOLS[0].description.includes(step), step);
+  const [strict, read, write] = steps;
+  const recipe = (path) => `$path = '${path}'; ${strict}; ${read}; $text = $text.Replace('ก่อน', 'หลัง'); ${write}`;
+  for (const name of ["ไทย.txt", "[id].tsx"]) {
+    const file = join(dir, name);
+    writeFileSync(file, "ก่อน แก้\n");
+    const answer = await run(recipe(file));
+    assert.equal(answer.exit_code, 0, answer.output);
+    assert.equal(readFileSync(file, "utf8"), "หลัง แก้\n");
+  }
+  const missing = join(dir, "missing.txt");
+  assert.equal((await run(recipe(missing))).exit_code, 1);
+  assert.equal(existsSync(missing), false);
 });
 
 test("a long command answers with an id, goes on without its chat and is read from another", onWindows, async (t) => {
@@ -233,7 +248,7 @@ test("turned off while a run waits: its output isn't given, nor is any kept", on
   await until(() => shell.count() === 1, "the start");
   await shell.deny();
   const answer = await waiting;
-  assert.equal(answer.code, "SHELL_OFF");
+  assert.equal(answer.code, "OUTCOME_UNKNOWN", "it ran in part, so not the answer of one that never started");
   assert.equal(JSON.stringify(answer).includes("secret"), false);
   shell.allow();
   assert.equal((await output(kept.id)).code, "NOT_FOUND");
@@ -321,3 +336,180 @@ test("a shell command can't change the companion's install or turn itself on", a
 });
 
 test("the grant isn't the token", () => assert.ok(!shellGrant(TOKEN).includes(TOKEN) && shellGrant(TOKEN).length === 64));
+
+// ── from the security review ──
+
+/** A PowerShell that says `hello` and then `output`; it ends by itself unless `stays`. */
+function fakeHost({ hello = "ready\n", output = "", stays = false } = {}) {
+  return () => {
+    const child = new EventEmitter();
+    Object.assign(child, { pid: 1, stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
+    child.kill = () => setImmediate(() => child.emit("close", null));
+    child.stdout.write(hello + output);
+    if (!stays) setTimeout(() => child.emit("close", 0), 5);
+    return child;
+  };
+}
+
+test("nothing the cloud sends to a shell channel ends the companion, also while it is off", async (t) => {
+  const { request, channel } = setup(t, { on: false });
+  const odd = { toString: 1, valueOf: 1 };
+  assert.equal(typeof (await request("initialize", { protocolVersion: odd })).result.protocolVersion, "string");
+  assert.equal((await request("initialize", { protocolVersion: "2025-06-18" })).result.protocolVersion, "2025-06-18");
+  assert.equal((await request("tools/list", odd)).result.tools[0].name, "shell");
+  assert.equal((await request("nope", null)).error.code, -32601);
+  for (const params of [undefined, null, 7, { arguments: null }, { arguments: "run" }, { arguments: { action: odd } }]) {
+    assert.equal((await request("tools/call", params)).result.isError, true);
+  }
+  for (const message of [{}, { id: 1 }, { method: "notifications/cancelled", params: odd }]) channel.send(message);
+});
+
+test("off holds also when it can't be saved, until allowed again", async (t) => {
+  const { shell, settings, run } = setup(t, { platform: "win32", start: fakeHost({ stays: true }), limits: { waitMs: 20 } });
+  assert.equal((await run("1")).running, true);
+  const { set } = settings;
+  settings.set = () => { throw Object.assign(new Error("locked"), { code: "EPERM" }); };
+  assert.throws(() => shell.deny(), /locked/);
+  assert.equal(shell.isOn(), false);
+  assert.equal((await run("1")).code, "SHELL_OFF");
+  await until(() => shell.count() === 0, "the command's end");
+  assert.throws(() => shell.allow(), /locked/);
+  assert.equal(shell.isOn(), false);
+  settings.set = set;
+  shell.allow();
+  assert.equal(shell.isOn(), true);
+});
+
+test("a new pairing turns it off, even with the same token", async (t) => {
+  const { shell, settings } = setup(t);
+  const answers = [{ code: "ABCD", token: TOKEN, expires_in: 600 }, { status: "paired", device: { name: "Home PC" } }];
+  let paired;
+  const done = new Promise((resolve) => { paired = resolve; });
+  const pairing = createPairing({ settings, onPaired: paired, onChange() {}, log() {}, fetch: async () => new Response(JSON.stringify(answers.shift()), { status: 200, headers: { "content-type": "application/json" } }) });
+  await pairing.start("https://other.example");
+  await done;
+  assert.equal(settings.get().token, TOKEN);
+  assert.equal(shell.isOn(), false);
+});
+
+test("a stop call that waits while it is turned off gets no output", async (t) => {
+  const { shell, run, stop } = setup(t, { platform: "win32", start: fakeHost({ output: "secret", stays: true }), limits: { waitMs: 20 } });
+  const { id } = await run("1");
+  const stopping = stop(id);
+  shell.deny();
+  const answer = await stopping;
+  assert.equal(answer.code, "OUTCOME_UNKNOWN");
+  assert.equal(JSON.stringify(answer).includes("secret"), false);
+});
+
+test("administrator rights: nothing runs", async (t) => {
+  const { run, logged } = setup(t, { platform: "win32", start: fakeHost({ hello: "elevated\n", stays: true }) });
+  assert.equal((await run("1")).code, "ELEVATED");
+  assert.equal(logged().at(-1).failed, "ELEVATED");
+});
+
+test("the list: running ones first, then the newest, within one answer; the oldest are forgotten", async (t) => {
+  let stays = true;
+  const { run, call, output } = setup(t, { platform: "win32", start: () => fakeHost({ output: "ก".repeat(1000), stays })(), limits: { waitMs: 30, keptCommands: 100, keptTotalChars: 90_000 } });
+  const { id } = await run("the running one");
+  stays = false;
+  const ids = [];
+  for (let i = 0; i < 95; i++) ids.push((await run(`${i} ${"\\".repeat(300)}`)).id);
+  const list = await call("output");
+  assert.equal(list.commands[0].id, id);
+  assert.equal(list.commands[1].id, ids.at(-1));
+  assert.ok(JSON.stringify(list).length < SHELL_LIMITS.answerChars + 200);
+  assert.equal(list.commands.length + list.older_not_listed, 91);
+  assert.equal((await output(ids[0])).code, "NOT_FOUND");
+  assert.equal((await output(id)).running, true);
+});
+
+test("an answer never ends in half a character", async (t) => {
+  const { run } = setup(t, { platform: "win32", start: fakeHost({ output: `x${"🍄".repeat(20_000)}` }) });
+  const { output } = await run("1");
+  assert.ok(output.isWellFormed());
+  assert.ok(output.includes("characters left out"));
+});
+
+test("a clock set back gives no extra time", async (t) => {
+  let at = 1_000_000;
+  const clock = steadyClock(() => at);
+  at += 5_000;
+  assert.equal(clock(), 5_000);
+  at -= 3_600_000;
+  assert.equal(clock(), 5_000);
+  at += 2_000;
+  assert.equal(clock(), 7_000);
+
+  const it = setup(t, { platform: "win32", start: fakeHost({ stays: true }), limits: { waitMs: 20 } });
+  const { id } = await it.run("1", { timeout_s: 2 });
+  it.clock.ahead = -3_600_000;
+  await until(async () => !(await it.output(id)).running, "the time limit", 6_000);
+  assert.ok((await it.output(id)).seconds >= 0);
+});
+
+test("folders: [ and ] in the name, one that isn't there, and one on a server that isn't", onWindows, async (t) => {
+  const { run, dir, logged } = setup(t, { limits: { waitMs: 500 } });
+  const odd = join(dir, "app [id]");
+  mkdirSync(odd);
+  const answer = await run("(Get-Location).Path; [IO.Path]::GetFullPath('.'); cmd /c cd; 'x' > made.txt", { cwd: odd });
+  const done = answer.running ? null : answer;
+  await until(() => existsSync(join(odd, "made.txt")), "the file in that folder");
+  if (done) assert.equal(done.output, `${odd}\r\n`.repeat(3));
+  assert.equal(logged()[0].cwd, odd);
+
+  const far = setup(t, { limits: { waitMs: 500 } });
+  let longest = 0;
+  let last = Date.now();
+  const beat = setInterval(() => { longest = Math.max(longest, Date.now() - last); last = Date.now(); }, 20);
+  await far.run("'ran' > ran.txt", { cwd: "\\\\192.0.2.1\\share\\project" });
+  clearInterval(beat);
+  assert.ok(longest < 1500, `the companion stood still for ${longest} ms`);
+
+  const missing = setup(t);
+  const refused = await missing.run("'ran'", { cwd: join(missing.dir, "nope") });
+  assert.equal(refused.code, "BAD_ARGUMENT");
+  assert.match(refused.error, /didn't run/);
+});
+
+test("a table is whole, and so is what comes after it", onWindows, async (t) => {
+  const { run } = setup(t);
+  const { output, exit_code: code } = await run("'before'; Get-Process -Id $PID | Select-Object Name,Id; 'after'");
+  assert.match(output, /before[^]*powershell[^]*after/);
+  assert.equal(code, 0);
+  assert.match((await run("[pscustomobject]@{ Fruit = 'mango' }")).output, /mango/);
+});
+
+test("allow-shell asks nobody without a real console", async () => {
+  const { stdin } = process;
+  const tty = stdin.isTTY;
+  stdin.isTTY = false;
+  try { assert.equal(await askPerson("?"), null); } finally { stdin.isTTY = tty; }
+});
+
+test("deny-shell with a companion that doesn't answer saves it and says so", async (t) => {
+  const { settings, shell } = setup(t);
+  await assert.rejects(denyShell({ ask: async (_line, _ms, late) => late, settings, log() {} }), /doesn't answer/);
+  assert.equal(shell.isOn(), false);
+});
+
+test("after a poll without an answer the link asks for one at once, which counts as contact", async (t) => {
+  const bodies = [];
+  const answers = [];
+  const link = createLink({
+    server: "http://cloud.test", token: "t", version: "1.0.0",
+    fetch: (_url, { body }) => new Promise((resolve, reject) => {
+      bodies.push(JSON.parse(body));
+      answers.push({ ok: () => resolve(new Response(JSON.stringify({ relay: "r", events: [] }), { status: 200 })), no: () => reject(new Error("offline")) });
+    }),
+  });
+  t.after(() => link.stop());
+  link.start();
+  answers[0].ok();
+  await until(() => answers.length === 2, "the second poll");
+  answers[1].no();
+  await until(() => answers.length === 3, "the third poll");
+  answers[2].ok();
+  await until(() => answers.length === 4, "the fourth poll");
+  assert.deepEqual(bodies.map((b) => b.back), [undefined, undefined, true, undefined]);
+});
