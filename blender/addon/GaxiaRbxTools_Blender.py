@@ -1276,6 +1276,25 @@ def _targets(p):
     return [o for o in bpy.context.scene.objects if o.type == "MESH" and o.visible_get()]
 
 
+def _frame_box(p, objs):
+    """World bounds of what a view shows: `objs`, and without `names` also what the model instances."""
+    lo, hi = _world_bounds(objs)
+    if p.get("names"):
+        return lo, hi
+    more_lo, more_hi = _model_bounds(instances_only=True)
+    if more_lo is None:
+        return lo, hi
+    if lo is None:
+        return Vector(more_lo), Vector(more_hi)
+    return Vector(np.minimum(lo, more_lo)), Vector(np.maximum(hi, more_hi))
+
+
+def _textured(objs, instances=True):
+    def has(o):
+        return o.type == "MESH" and any(_material_images(s.material) for s in o.material_slots)
+    return any(map(has, objs)) or (instances and any(has(inst.object) for inst in _instances()))
+
+
 def _find_view3d():
     wm = bpy.context.window_manager
     for win in wm.windows:
@@ -1302,7 +1321,7 @@ def view_screenshot(p):
     view = p.get("view", "iso")
     if view in VIEW_EULERS:
         r3d.view_rotation = Euler([math.radians(a) for a in VIEW_EULERS[view]], "XYZ").to_quaternion()
-    lo, hi = _world_bounds(objs)
+    lo, hi = _frame_box(p, objs)
     if lo is not None:
         r3d.view_location = (lo + hi) / 2
         r3d.view_distance = max((hi - lo).length, 1.0) * 1.4
@@ -1432,7 +1451,7 @@ def view_render(p):
         ), _at_frame(scene, frame):
             objs = _targets(p)
             _place_scale_ref()
-            lo, hi = _world_bounds(objs)
+            lo, hi = _frame_box(p, objs)
             if lo is None:
                 raise UserError("nothing to render")
             center = (lo + hi) / 2
@@ -1457,8 +1476,7 @@ def view_render(p):
             render.image_settings.file_format = "PNG"
             render.image_settings.color_depth = "8"
             render.engine = "BLENDER_WORKBENCH"
-            has_tex = any(_material_images(s.material) for o in objs if o.type == "MESH" for s in o.material_slots)
-            shading.color_type = "TEXTURE" if has_tex else "MATERIAL"
+            shading.color_type = "TEXTURE" if _textured(objs, instances=not p.get("names")) else "MATERIAL"
             shading.light = "STUDIO"
             # Headless Blender has no GPU context for Workbench: render on the CPU.
             engine = "cycles" if bpy.app.background else "workbench"
@@ -1589,9 +1607,27 @@ def _points(mesh):
     return co.reshape(-1, 3)
 
 
-def _model_bounds():
+def _instances():
+    """Each mesh the model instances, as a depsgraph instance: read it before the next one."""
+    hidden = {}  # what draws instances -> the objects in its collection that a render leaves out
+    for o in _rendered_objects():
+        held = {}
+        if o.instance_type == "COLLECTION" and o.instance_collection:
+            for source, shown in _instanced(o.instance_collection):
+                held[source] = held.get(source, False) or shown
+        hidden[o] = {source for source, shown in held.items() if not shown}
+    for inst in bpy.context.evaluated_depsgraph_get().object_instances:
+        if not inst.is_instance or inst.object.type != "MESH":
+            continue
+        source, instancer = inst.object.original, inst.parent.original
+        # Geometry nodes draw an object they instance also when it is left out of renders itself.
+        if instancer not in hidden or source in hidden[instancer] or _is_scale_ref(source):
+            continue
+        yield inst
+
+
+def _model_bounds(instances_only=False):
     """World bounds of every rendered mesh as it looks now: modifiers, pose, current frame, instances."""
-    depsgraph = bpy.context.evaluated_depsgraph_get()
     los, his = [], []
 
     def add(co, matrix):
@@ -1603,27 +1639,17 @@ def _model_bounds():
             los.append(co.min(axis=0))
             his.append(co.max(axis=0))
 
-    hidden = {}  # what draws instances -> the objects in its collection that a render leaves out
-    for o in _rendered_objects():
-        held = {}
-        if o.instance_type == "COLLECTION" and o.instance_collection:
-            for source, shown in _instanced(o.instance_collection):
-                held[source] = held.get(source, False) or shown
-        hidden[o] = {source for source, shown in held.items() if not shown}
-        if o.type == "MESH":
-            ev = o.evaluated_get(depsgraph)
-            try:
-                add(_points(ev.to_mesh()), ev.matrix_world)
-            finally:
-                ev.to_mesh_clear()
+    if not instances_only:
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        for o in _rendered_objects():
+            if o.type == "MESH":
+                ev = o.evaluated_get(depsgraph)
+                try:
+                    add(_points(ev.to_mesh()), ev.matrix_world)
+                finally:
+                    ev.to_mesh_clear()
     points = {}  # by mesh: many instances share one
-    for inst in depsgraph.object_instances:
-        if not inst.is_instance or inst.object.type != "MESH":
-            continue
-        source, instancer = inst.object.original, inst.parent.original
-        # Geometry nodes draw an object they instance also when it is left out of renders itself.
-        if instancer not in hidden or source in hidden[instancer] or _is_scale_ref(source):
-            continue
+    for inst in _instances():
         mesh = inst.object.data
         key = mesh.as_pointer()
         if key not in points:

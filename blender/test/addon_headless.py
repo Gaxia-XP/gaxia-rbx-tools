@@ -333,6 +333,36 @@ render(); stands("an object instanced by geometry nodes", [-14, 0, -1])
 src.hide_render = True; render(); stands("that source is drawn also when it is left out of renders itself", [-14, 0, -1]); src.hide_render = False
 host.hide_render = True; render(); stands("not when the host is", [-4, 0, 0])
 
+# a render without `names` frames and shades what is instanced, as it does the scene's own meshes
+def framing(**kw):
+    """The box the camera is pointed at, and whether textures are drawn."""
+    seen, box = [], m._frame_box
+    def spy(*a): seen.append(box(*a)); return seen[-1]
+    m._frame_box = spy
+    try: r = render(**kw)
+    finally: m._frame_box = box
+    return r, [round(c, 3) for v in seen[-1][:2] for c in v] if r.get("ok") else r.get("error")
+show(False); host.hide_render = False
+bpy.data.objects.remove(host); bpy.data.objects.remove(src)
+r, box = framing(); check("nothing at all: nothing to render", box == "nothing to render", box)
+src = only("A", [2, 2, 2], [0, 0, 1]); parts = collection("Parts2"); move(src, parts); layers["Parts2"].exclude = True
+e = instance(parts, (-10, 4, 0))
+r, box = framing(); check("an all-instances model is framed", box == [-11, 3, 0, -9, 5, 2], box)
+r, box = framing(view="iso"); check("from any side", box == [-11, 3, 0, -9, 5, 2], box)
+show(); r, box = framing(); check("with the dummy shown: both", box[0] < -15 and box[3:] == [-9, 5, 5], box)
+bpy.data.objects.remove(e); r, box = framing(); alone = [round(float(c), 3) for v in m._world_bounds([dummy]) for c in v]
+check("only the dummy: framed as before", box == alone, [box, alone]); show(False)
+host = cube("Host", [1, 1, 1], [0, 0, 0]); scatter(host, "GeometryNodeMeshCube")
+r, box = framing(); check("a geometry nodes instance is framed", box[0] == -10.5, box)
+r, box = framing(names=["Host"]); own = [round(float(c), 3) for v in m._world_bounds([host]) for c in v]
+check("names frame only what they say", box == own, [box, own])
+D("blender_material", {"action": "texture", "name": "A", "image": pngp}); bpy.data.objects.remove(host); e = instance(parts, (-10, 4, 0))
+check("an instance's texture counts", m._textured([]) is True); src.data.materials.clear(); check("and none is none", m._textured([]) is False)
+bpy.data.objects.remove(e)
+a = only("A", [2, 2, 2], [3, 0, 1]); a.rotation_euler = (0, 0, 0.5); cube("B", [1, 1, 1], [-4, 0, 0.5]); r, box = framing()
+own = [round(float(c), 3) for v in m._world_bounds(m._targets({})) for c in v]; check("an ordinary scene is framed as before", box == own, [box, own])
+show()
+
 # a layer collection's `exclude` is its own
 only("A", [2, 2, 2], [-6, 0, 1]); up = collection("Up"); down = collection("Down", up)
 move(cube("InUp", [2, 2, 2], [-40, 0, 1]), up); move(cube("InDown", [2, 2, 2], [-20, 0, 1]), down)
