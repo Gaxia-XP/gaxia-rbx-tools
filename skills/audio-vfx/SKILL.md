@@ -182,6 +182,7 @@ return Effects
 ```
 
 - **Sequencing**: fire the flash and the boom at 0 s, smoke at 0.05 s, debris at 0.1 s (`task.delay`). Light flash: tween a PointLight's Brightness 0 → 6 → 0 over ~0.15 s. Camera shake: tween the local Humanoid's `CameraOffset` for 0.2 s.
+- **A hit effect plays on the target.** Look the target up again when the shot lands, never at a position saved when it was fired: a walking enemy has moved on by then and the burst pops beside it. Any shot with a flight time follows `references/projectile-hits.md` (a homing loop, pooled and dead targets).
 - **Keep it cosmetic on clients.** The server decides that something happened and fires the event; it never waits on effects.
 
 ## 9. Check
@@ -197,3 +198,4 @@ return Effects
 - [ ] Every Sound routed to a SoundGroup; music under SFX.
 - [ ] Bursts are templates emitted by scripts; continuous effects within budget.
 - [ ] Synced cues fire on markers or events, cosmetics on the client.
+- [ ] Hit effects land on the body of a target that is walking, not only on a standing dummy.
