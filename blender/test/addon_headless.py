@@ -526,6 +526,100 @@ D("blender_view", {"action": "screenshot"})  # no viewport here: it stops after 
 m._find_view3d = find
 stands("a screenshot places it too", [-5, 0, 0]); check("before the view is framed", near([r3d.view_location.x], [-2.5]), str(r3d.view_location))
 
+# what the check says of skins, UVs, textures and heavy meshes
+show(False)
+def report(name="S"):
+    r = D("blender_export", {"action": "check", "names": [name]})
+    assert "objects" in r, r
+    return r["objects"][0]
+def says(name, field, text, yes=True):
+    """`text` is in the report's issues or notes, and nowhere in the other one."""
+    r = report(); other = "notes" if field == "issues" else "issues"
+    found, wrong = ([t for t in r[f] or [] if text in t] for f in (field, other))
+    check(name, len(found) == int(yes) and not wrong and r["ready"] == (not r["issues"]), r)
+    return found[0] if found else ""
+def skinned(bones=5, weights=None):
+    """Cube S on armature Rig: each vertex weighted to the bones `weights` gives for its index."""
+    s = only("S", [2, 2, 2], [0, 0, 1])
+    for o in [o for o in bpy.data.objects if o.type == "ARMATURE"]: bpy.data.objects.remove(o)
+    D("blender_animation", {"action": "armature", "name": "Rig", "bones": [{"name": f"B{i}", "head": [0, 0, i], "tail": [0, 0, i + 1]} for i in range(bones)]})
+    rig = bpy.data.objects["Rig"]; s.modifiers.new("Rig", "ARMATURE").object = rig
+    for v in range(8):
+        for b in (weights or (lambda v: [0]))(v):
+            (s.vertex_groups.get(f"B{b}") or s.vertex_groups.new(name=f"B{b}")).add([v], 0.2, "REPLACE")
+    bpy.context.view_layer.update()
+    return s, rig
+
+s, rig = skinned(weights=lambda v: range(5) if v < 3 else range(4))
+found = says("five bones on a vertex", "issues", "more than 4 bones"); check("how many of them", found.startswith("3 vertices"), found)
+said = found.split("then ")[1]; bpy.context.view_layer.objects.active = s; s.select_set(True)
+s.location.x = 1; s.keyframe_insert("location", frame=1); s.location.x = 3; bpy.context.view_layer.update()
+r = D("blender_python", {"code": said}); says("what it says to do fixes it", "issues", "more than 4 bones", False); check("a check keeps a pose with no key", s.location.x == 3, s.location.x)
+s.animation_data_clear(); s.vertex_groups["B4"].add([0, 1, 2], 0.2, "REPLACE"); s.vertex_groups["B0"].add([0, 1, 2], 0.2, "REPLACE"); says("back to five", "issues", "more than 4 bones")
+s.vertex_groups["B4"].add([0, 1, 2], 0.0, "REPLACE"); says("a zero weight isn't a bone", "issues", "more than 4 bones", False)
+s.vertex_groups.remove(s.vertex_groups["B4"]); s.vertex_groups.new(name="Mask").add(range(8), 1.0, "REPLACE"); says("nor is a group no bone is named after", "issues", "more than 4 bones", False)
+check("a clean skin is ready", report()["ready"] and not any("bone" in n for n in report()["notes"] or []), report())
+sub = s.modifiers.new("Sub", "SUBSURF"); s.modifiers.move(1, 0); s.vertex_groups.clear()
+for v in range(8): s.vertex_groups.new(name=f"B{v}").add([v, (v + 1) % 8], 0.5, "REPLACE")
+D("blender_scene", {"action": "delete", "names": ["Rig"]}); D("blender_animation", {"action": "armature", "name": "Rig", "bones": [{"name": f"B{i}", "head": [0, 0, i], "tail": [0, 0, i + 1]} for i in range(8)]})
+s.modifiers["Rig"].object = bpy.data.objects["Rig"]; bpy.context.view_layer.update()
+check("two bones on each vertex before the modifier", all(len(v.groups) == 2 for v in s.data.vertices))
+says("a modifier that blends weights counts, as in the file", "issues", "more than 4 bones")
+
+s, rig = skinned(weights=lambda v: [] if v < 2 else [0])
+found = says("vertices with no bone", "notes", "no bone weight"); check("how many have none", found.startswith("2 vertices"), found)
+skinned(); says("all weighted", "notes", "no bone weight", False)
+only("S", [2, 2, 2], [0, 0, 1]); says("a mesh with no rig needs no weights", "notes", "no bone weight", False)
+
+skinned(70, lambda v: range(v * 4, v * 4 + 4)); says("a rig of 70 with 32 of them used", "notes", "bones move this mesh", False)
+s, rig = skinned(70); s.data.materials.clear(); D("blender_model", {"action": "modifier", "name": "S", "type": "SUBSURF", "settings": {"levels": 2, "render_levels": 2}, "apply": True})
+s.vertex_groups.clear()
+for i in range(65): s.vertex_groups.new(name=f"B{i}").add([i], 1.0, "REPLACE")
+bpy.context.view_layer.update(); found = says("65 bones used", "notes", "bones move this mesh"); check("how many bones", found.startswith("65 bones"), found)
+s.vertex_groups.remove(s.vertex_groups["B64"]); says("64 used", "notes", "bones move this mesh", False)
+
+s, rig = skinned(); rig.scale = (1, 1, 2); bpy.context.view_layer.update(); found = says("an uneven armature", "issues", "uneven scale"); check("which one", "Rig" in found, found)
+D("blender_scene", {"action": "apply_transform", "names": ["Rig"]}); says("applied", "issues", "uneven scale", False)
+rig.scale = (2, 2, 2); bpy.context.view_layer.update(); says("an even one", "issues", "uneven scale", False)
+rig.scale = (-1, 1, 1); bpy.context.view_layer.update(); says("a mirrored one", "issues", "uneven scale")
+
+def textured(image, linked=True):
+    s = only("S", [2, 2, 2], [0, 0, 1]); mat = bpy.data.materials.new("Tex"); s.data.materials.append(mat); bsdf = m._principled(mat)
+    node = mat.node_tree.nodes.new("ShaderNodeTexImage"); node.image = image
+    if linked: mat.node_tree.links.new(node.outputs["Color"], bsdf.inputs["Base Color"])
+    uv = m._uv_layer(s.data).uv; uv.foreach_set("vector", [0.0, 0.0, 1.0, 1.0] * (len(uv) // 2)); s.data.update(); bpy.context.view_layer.update()
+    return s
+def image(w, h, name="Pic"): return bpy.data.images.new(name, w, h)
+s = textured(image(64, 64)); says("UVs on the edges of 0-1", "notes", "outside 0-1", False)
+s.data.uv_layers[0].uv[0].vector = (1.5, 0); s.data.uv_layers[0].uv[1].vector = (0, -2); s.data.update(); bpy.context.view_layer.update()
+found = says("UVs outside", "notes", "outside 0-1"); check("how many UVs", found.startswith("2 UVs"), found)
+check("they don't make it unready", report()["ready"], report())
+s.data.materials.clear(); bpy.context.view_layer.update(); says("no texture: its UVs don't matter", "notes", "outside 0-1", False)
+for w, h, yes in [(64, 64, False), (1024, 1024, False), (64, 32, True), (100, 100, True), (1, 1, False)]:
+    textured(image(w, h)); says(f"a texture of {w}x{h}", "notes", "not a square power of two", yes)
+gone = os.path.join(TMP, "gone.png"); png(gone); img = bpy.data.images.load(gone); os.remove(gone)
+textured(img); says("a texture whose file is gone", "issues", "no pixels"); check("and not also a size of 0x0", not any("0x0" in n for n in report()["notes"] or []), report())
+textured(img, linked=False); says("one no shader uses", "issues", "no pixels", False)
+png(gone); textured(bpy.data.images.load(gone)); says("one on disk", "issues", "no pixels", False)
+img = bpy.data.images.load(png(os.path.join(TMP, "packed.png"))); img.pack(); os.remove(os.path.join(TMP, "packed.png")); textured(img); says("a packed one", "issues", "no pixels", False)
+textured(image(8, 8)); says("one made here", "issues", "no pixels", False)
+
+def grid(n, split):
+    """n x n quads, flat (4 vertices each once split) or smooth (shared)."""
+    s = only("S", [2, 2, 2], [0, 0, 1]); bm = m.bmesh.new(); m.bmesh.ops.create_grid(bm, x_segments=n, y_segments=n, size=5)
+    for v in bm.verts: v.co.z = m.math.sin(v.co.x * 3) + m.math.cos(v.co.y * 2)
+    for f in bm.faces: f.smooth = not split
+    bm.to_mesh(s.data); bm.free(); s.data.update(); bpy.context.view_layer.update()
+    return s
+s = grid(130, True); found = says("flat faces split past 60,000", "notes", "60,000"); check("counted once split", 60000 < int((found or "0").split()[0]) <= 67600, found)
+s = grid(130, False); says("the same mesh smooth: 17,161", "notes", "60,000", False)
+uv = m._uv_layer(s.data).uv; uv.foreach_set("vector", m.np.random.default_rng(1).random(len(uv) * 2)); s.data.update(); bpy.context.view_layer.update()
+says("until its UVs split it", "notes", "60,000")
+check("the triangle issue keeps its text", any(i.startswith("33800 triangles: over Roblox's 20000 limit") for i in report()["issues"]), report())
+r = D("blender_export", {"action": "export", "names": ["S"], "path": "heavy", "max_triangles": 40000}); check("export refuses none of this", r.get("ok"), r)
+s, rig = skinned(weights=lambda v: range(5)); rig.scale = (1, 1, 2); r = D("blender_export", {"action": "export", "names": ["S"], "path": "skin", "format": "fbx"}); check("nor a bad skin", r.get("ok"), r)
+show()
+
 # -- the windowless scene on disk (headless_runner.py) ------------------------------
 spec = importlib.util.spec_from_file_location("runner", os.path.join(os.path.dirname(os.path.abspath(ADDON)), "headless_runner.py"))
 runner = importlib.util.module_from_spec(spec)

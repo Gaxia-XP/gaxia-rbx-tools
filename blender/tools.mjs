@@ -193,7 +193,7 @@ const EXPORT = {
   name: "blender_export",
   description:
     "Get models into Roblox.\n" +
-    "• check: Roblox-readiness report for `names`: triangles (limit 20,000 per mesh; aim far lower), unapplied rotation/scale, size in studs, origin placement, n-gons, missing UVs for textures, material count (each material becomes its own MeshPart), texture sizes (Roblox caps at 1024).\n" +
+    "• check: Roblox-readiness report for `names`: triangles (limit 20,000 per mesh; aim far lower), unapplied rotation/scale, size in studs, origin placement, n-gons, missing UVs for textures, material count (each material becomes its own MeshPart), texture sizes (Roblox caps at 1024), textures with no pixels, UVs outside 0-1, and for skinned meshes more than 4 bones on a vertex, vertices with no weight and an uneven armature scale. `issues` must be fixed; `notes` are advice.\n" +
     "• export: write `names` to `path` (relative paths go to the workspace exports folder) as `format` glb (default; what asset import reads) | fbx (rigs and animations: `animation: true`) | obj. Modifiers are applied in the file. Refuses objects over `max_triangles` (default 20000). Then run the roblox asset tool's import with the returned path.",
   inputSchema: {
     type: "object",

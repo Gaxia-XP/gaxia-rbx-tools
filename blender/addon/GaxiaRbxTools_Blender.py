@@ -47,6 +47,9 @@ BACKGROUND = bpy.app.background  # read here: the poll thread never touches bpy
 POLL_INTERVAL = 0.5
 ROBLOX_TRIANGLE_LIMIT = 20000
 ROBLOX_TEXTURE_LIMIT = 1024
+ROBLOX_INFLUENCE_LIMIT = 4  # bones per vertex
+EDITABLE_MESH_VERTEX_LIMIT = 60000  # what the import without Open Cloud builds; no limit is documented for files
+HEAVY_BONES = 64  # used by one mesh: our advice, Roblox documents no limit
 
 _work = queue.Queue()  # (request_id, command_dict) from the poll thread
 _running = False
@@ -1741,9 +1744,71 @@ def view_dummy(p):
 
 
 # -- blender_export ------------------------------------------------------------------
+def _used_images(mats):
+    """The images of texture nodes that are connected to something."""
+    return list(dict.fromkeys(
+        n.image for mat in mats if mat.node_tree for n in mat.node_tree.nodes
+        if n.type == "TEX_IMAGE" and n.image and any(out.is_linked for out in n.outputs)))
+
+
+def _split_vertices(me, uv):
+    """Vertices in the file: one for each vertex, UV and normal that occur together."""
+    corners = len(me.loops)
+    vertex, normal = np.empty(corners, np.int32), np.empty(corners * 3, np.float32)
+    me.loops.foreach_get("vertex_index", vertex)
+    me.corner_normals.foreach_get("vector", normal)
+    columns = list((normal.reshape(-1, 3) * 1e4).T)
+    if uv is not None:
+        columns += list((uv.astype(np.float64) * 1e6).T)
+    key = vertex.astype(np.uint64)  # a hash of the row: far faster than comparing rows
+    for column in columns:
+        key = key * np.uint64(0x9E3779B97F4A7C15) + np.rint(np.nan_to_num(column)).astype(np.int64).astype(np.uint64)
+    return len(np.unique(key))
+
+
+def _mesh_facts(o, bones, textured):
+    """Counts from the evaluated mesh (modifiers applied), as the exporters write it. `bones`: names, or None."""
+    if bones is not None:
+        o.update_tag(refresh={"DATA"})  # Blender 5.0 doesn't notice a vertex group that Python removed
+    ev = o.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    me = ev.to_mesh()
+    try:
+        me.calc_loop_triangles()
+        facts = {"triangles": len(me.loop_triangles), "vertices": 0, "uvs_outside": 0, "over": 0, "unweighted": 0, "bones": 0}
+        many = len(me.loops) > EDITABLE_MESH_VERTEX_LIMIT  # there are no more vertices than corners
+        layer = next((la for la in me.uv_layers if la.active_render), None) if textured or many else None
+        uv = None
+        if layer is not None:
+            uv = np.empty(len(me.loops) * 2, np.float32)
+            layer.uv.foreach_get("vector", uv)
+            uv = uv.reshape(-1, 2)
+            if textured:
+                facts["uvs_outside"] = int((~((uv >= -1e-4) & (uv <= 1 + 1e-4)).all(axis=1)).sum())
+        if many:
+            facts["vertices"] = _split_vertices(me, uv)
+        if bones is not None:
+            groups = {g.index for g in ev.vertex_groups if g.name in bones}
+            used = set()
+            for v in me.vertices:
+                on = [g.group for g in v.groups if g.weight > 0 and g.group in groups]
+                used.update(on)
+                if not on:
+                    facts["unweighted"] += 1
+                elif len(on) > ROBLOX_INFLUENCE_LIMIT:
+                    facts["over"] += 1
+            facts["bones"] = len(used)
+        return facts
+    finally:
+        ev.to_mesh_clear()
+
+
 def _readiness(o):
     issues, notes = [], []
-    tris = _tri_count(o)
+    mats = [s.material for s in o.material_slots if s.material]
+    used = _used_images(mats)
+    arm = o.find_armature()
+    facts = _mesh_facts(o, {b.name for b in arm.data.bones} if arm else None, bool(used))
+    tris = facts["triangles"]
     dims = o.dimensions
     if tris > ROBLOX_TRIANGLE_LIMIT:
         issues.append(f"{tris} triangles: over Roblox's {ROBLOX_TRIANGLE_LIMIT} limit (blender_model lowpoly, or split it)")
@@ -1755,7 +1820,6 @@ def _readiness(o):
         issues.append(f"{_r(max(dims))} studs is larger than Roblox's 2048-stud part limit")
     if min(dims) < 0.01:
         notes.append("flat in one axis; fine for a plane, otherwise check the scale")
-    mats = [s.material for s in o.material_slots if s.material]
     if len(mats) > 1:
         notes.append(f"{len(mats)} materials: each becomes its own MeshPart in Roblox; blender_material palette merges flat colors into one")
     imgs = [img for m in mats for img in _material_images(m)]
@@ -1764,6 +1828,26 @@ def _readiness(o):
             notes.append(f"texture {img.name} is {img.size[0]}x{img.size[1]}; Roblox downsizes above {ROBLOX_TEXTURE_LIMIT}")
     if imgs and not o.data.uv_layers:
         issues.append("has a texture but no UV map")
+    for img in used:
+        w, h = img.size
+        if not w or not h:
+            issues.append(f"texture {img.name} has no pixels: its file is missing; load it again (blender_material texture)")
+        elif w != h or w & (w - 1):
+            notes.append(f"texture {img.name} is {w}x{h}, not a square power of two; Roblox may resize it (a flat-color palette looks the same)")
+    if facts["uvs_outside"]:
+        notes.append(f"{facts['uvs_outside']} UVs are outside 0-1: fine for a texture that repeats, otherwise fit them in")
+    if facts["vertices"] > EDITABLE_MESH_VERTEX_LIMIT:
+        notes.append(f"{facts['vertices']} vertices once seams and hard edges are split: over the 60,000 an EditableMesh holds, which the import without Open Cloud builds")
+    if facts["over"]:
+        issues.append(f"{facts['over']} vertices have more than {ROBLOX_INFLUENCE_LIMIT} bones, which Studio doesn't support: make it the active, selected object, apply modifiers that blend weights, then bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit={ROBLOX_INFLUENCE_LIMIT})")
+    if facts["unweighted"]:
+        notes.append(f"{facts['unweighted']} vertices have no bone weight, so no bone moves them")
+    if facts["bones"] > HEAVY_BONES:
+        notes.append(f"{facts['bones']} bones move this mesh, which is heavy; aim for {HEAVY_BONES} or fewer")
+    if arm:
+        scale = arm.matrix_world.to_scale()
+        if min(scale) <= 0 or max(scale) - min(scale) > 1e-3 * max(scale):
+            issues.append(f"armature {arm.name} has an uneven scale {_vlist(scale)}, which bends the skin wrongly: blender_scene apply_transform on it")
     lo, hi = _world_bounds([o])
     origin = "other"
     if lo is not None:
