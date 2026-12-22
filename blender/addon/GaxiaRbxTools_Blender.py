@@ -47,8 +47,11 @@ BACKGROUND = bpy.app.background  # read here: the poll thread never touches bpy
 POLL_INTERVAL = 0.5
 ROBLOX_TRIANGLE_LIMIT = 20000
 ROBLOX_TEXTURE_LIMIT = 1024
+# create.roblox.com/docs/art/modeling/texture-specifications: "Resolution" says 4096, "UV mapping" and the PBR budget 1024
+TEXTURE_LIMIT_NOTE = "Roblox takes images up to 4096x4096, but its docs give 1024x1024 as the most for a mesh's texture map"
 ROBLOX_INFLUENCE_LIMIT = 4  # bones per vertex
 EDITABLE_MESH_VERTEX_LIMIT = 60000  # what the import without Open Cloud builds; no limit is documented for files
+MIN_WEIGHT = 0.001  # what counts as moved by a bone, in bind and check
 HEAVY_BONES = 64  # used by one mesh: our advice, Roblox documents no limit
 
 _work = queue.Queue()  # (request_id, command_dict) from the poll thread
@@ -1044,7 +1047,7 @@ def material_texture(p):
         poly.material_index = 0
     out = {"ok": True, "material": mat.name, "image": img.name, "size": list(img.size)}
     if max(img.size) > ROBLOX_TEXTURE_LIMIT:
-        out["warning"] = f"Roblox downsizes textures above {ROBLOX_TEXTURE_LIMIT}px"
+        out["warning"] = TEXTURE_LIMIT_NOTE
     if unwrap_note:
         out["note"] = unwrap_note
     return out
@@ -1161,7 +1164,7 @@ def anim_bind(p):
         groups = {g.index: g.name for g in m.vertex_groups}
         for v in m.data.vertices:
             for g in v.groups:
-                if g.weight > 0.001:
+                if g.weight > MIN_WEIGHT:
                     weighted.add(groups.get(g.group))
         unweighted = sorted(n for n in bone_names if n not in weighted)
         report.append({"mesh": m.name, "bones_without_weights": unweighted[:30] or None})
@@ -1744,11 +1747,32 @@ def view_dummy(p):
 
 
 # -- blender_export ------------------------------------------------------------------
-def _used_images(mats):
-    """The images of texture nodes that are connected to something."""
-    return list(dict.fromkeys(
-        n.image for mat in mats if mat.node_tree for n in mat.node_tree.nodes
-        if n.type == "TEX_IMAGE" and n.image and any(out.is_linked for out in n.outputs)))
+def _used_images(mat):
+    """The images that feed the material's active output, also through node groups."""
+    out = mat.node_tree and mat.node_tree.get_output_node("ALL")
+    if not out:
+        return []
+    images, seen, todo = {}, set(), [(socket, ()) for socket in out.inputs]  # an input, and the group nodes it is in
+    while todo:
+        socket, groups = todo.pop()
+        if (socket.as_pointer(), groups) in seen:
+            continue
+        seen.add((socket.as_pointer(), groups))
+        for link in socket.links:
+            node, name = link.from_node, link.from_socket.identifier
+            if link.is_muted:
+                continue
+            if node.type == "GROUP" and node.node_tree and not node.mute:
+                inside = [n for n in node.node_tree.nodes if n.type == "GROUP_OUTPUT" and n.is_active_output]
+                todo += [(i, (*groups, node)) for n in inside for i in n.inputs if i.identifier == name]
+            elif node.type == "GROUP_INPUT":
+                if groups:
+                    todo += [(i, groups[:-1]) for i in groups[-1].inputs if i.identifier == name]
+            else:
+                if node.type == "TEX_IMAGE" and node.image and not node.mute:
+                    images[node.image] = True
+                todo += [(i, groups) for i in node.inputs]
+    return list(images)
 
 
 def _split_vertices(me, uv):
@@ -1766,7 +1790,7 @@ def _split_vertices(me, uv):
     return len(np.unique(key))
 
 
-def _mesh_facts(o, bones, textured):
+def _mesh_facts(o, bones):
     """Counts from the evaluated mesh (modifiers applied), as the exporters write it. `bones`: names, or None."""
     if bones is not None:
         o.update_tag(refresh={"DATA"})  # Blender 5.0 doesn't notice a vertex group that Python removed
@@ -1775,6 +1799,10 @@ def _mesh_facts(o, bones, textured):
     try:
         me.calc_loop_triangles()
         facts = {"triangles": len(me.loop_triangles), "vertices": 0, "uvs_outside": 0, "over": 0, "unweighted": 0, "bones": 0}
+        slot = np.empty(len(me.polygons), np.int32)
+        me.polygons.foreach_get("material_index", slot)
+        mats = [ev.material_slots[i].material for i in np.unique(slot) if i < len(ev.material_slots)]
+        textured = facts["images"] = list(dict.fromkeys(img for mat in mats if mat for img in _used_images(mat.original)))
         many = len(me.loops) > EDITABLE_MESH_VERTEX_LIMIT  # there are no more vertices than corners
         layer = next((la for la in me.uv_layers if la.active_render), None) if textured or many else None
         uv = None
@@ -1790,7 +1818,7 @@ def _mesh_facts(o, bones, textured):
             groups = {g.index for g in ev.vertex_groups if g.name in bones}
             used = set()
             for v in me.vertices:
-                on = [g.group for g in v.groups if g.weight > 0 and g.group in groups]
+                on = [g.group for g in v.groups if g.weight > MIN_WEIGHT and g.group in groups]
                 used.update(on)
                 if not on:
                     facts["unweighted"] += 1
@@ -1802,12 +1830,18 @@ def _mesh_facts(o, bones, textured):
         ev.to_mesh_clear()
 
 
+def _bad_scale(matrix):
+    size = [abs(c) for c in matrix.to_scale()]
+    if matrix.is_negative:
+        return "a mirrored"
+    return "an uneven" if min(size) <= 0 or max(size) - min(size) > 1e-3 * max(size) else None
+
+
 def _readiness(o):
     issues, notes = [], []
     mats = [s.material for s in o.material_slots if s.material]
-    used = _used_images(mats)
     arm = o.find_armature()
-    facts = _mesh_facts(o, {b.name for b in arm.data.bones} if arm else None, bool(used))
+    facts = _mesh_facts(o, {b.name for b in arm.data.bones} if arm else None)
     tris = facts["triangles"]
     dims = o.dimensions
     if tris > ROBLOX_TRIANGLE_LIMIT:
@@ -1825,29 +1859,36 @@ def _readiness(o):
     imgs = [img for m in mats for img in _material_images(m)]
     for img in imgs:
         if max(img.size) > ROBLOX_TEXTURE_LIMIT:
-            notes.append(f"texture {img.name} is {img.size[0]}x{img.size[1]}; Roblox downsizes above {ROBLOX_TEXTURE_LIMIT}")
+            notes.append(f"texture {img.name} is {img.size[0]}x{img.size[1]}; {TEXTURE_LIMIT_NOTE}")
     if imgs and not o.data.uv_layers:
         issues.append("has a texture but no UV map")
-    for img in used:
+    for img in facts["images"]:
         w, h = img.size
         if not w or not h:
             issues.append(f"texture {img.name} has no pixels: its file is missing; load it again (blender_material texture)")
         elif w != h or w & (w - 1):
             notes.append(f"texture {img.name} is {w}x{h}, not a square power of two; Roblox may resize it (a flat-color palette looks the same)")
     if facts["uvs_outside"]:
-        notes.append(f"{facts['uvs_outside']} UVs are outside 0-1: fine for a texture that repeats, otherwise fit them in")
+        notes.append(f"{facts['uvs_outside']} UVs are outside 0-1: Roblox's docs ask for UVs within 0-1, though a texture that repeats works; otherwise fit them in")
     if facts["vertices"] > EDITABLE_MESH_VERTEX_LIMIT:
         notes.append(f"{facts['vertices']} vertices once seams and hard edges are split: over the 60,000 an EditableMesh holds, which the import without Open Cloud builds")
     if facts["over"]:
-        issues.append(f"{facts['over']} vertices have more than {ROBLOX_INFLUENCE_LIMIT} bones, which Studio doesn't support: make it the active, selected object, apply modifiers that blend weights, then bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit={ROBLOX_INFLUENCE_LIMIT})")
+        issues.append(
+            f"{facts['over']} vertices have more than {ROBLOX_INFLUENCE_LIMIT} bones, which Studio doesn't support. "
+            f"A glb export with animation: true keeps the {ROBLOX_INFLUENCE_LIMIT} strongest itself; fbx keeps them all. To fix the mesh: "
+            "apply modifiers that blend weights, make it the active, selected object and run in blender_python "
+            f"bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit={ROBLOX_INFLUENCE_LIMIT}); "
+            "a cloud session can't, that needs a session on the PC")
     if facts["unweighted"]:
         notes.append(f"{facts['unweighted']} vertices have no bone weight, so no bone moves them")
     if facts["bones"] > HEAVY_BONES:
         notes.append(f"{facts['bones']} bones move this mesh, which is heavy; aim for {HEAVY_BONES} or fewer")
     if arm:
-        scale = arm.matrix_world.to_scale()
-        if min(scale) <= 0 or max(scale) - min(scale) > 1e-3 * max(scale):
-            issues.append(f"armature {arm.name} has an uneven scale {_vlist(scale)}, which bends the skin wrongly: blender_scene apply_transform on it")
+        kind = _bad_scale(arm.matrix_world)
+        if kind and arm.parent and not _bad_scale(arm.matrix_basis):
+            issues.append(f"armature {arm.name} has {kind} scale {_vlist(arm.matrix_world.to_scale())} from its parent {arm.parent.name}, which bends the skin wrongly: give {arm.parent.name} an even scale, or clear the parent and run blender_scene apply_transform on {arm.name}")
+        elif kind:
+            issues.append(f"armature {arm.name} has {kind} scale {_vlist(arm.scale)}, which bends the skin wrongly: blender_scene apply_transform on it")
     lo, hi = _world_bounds([o])
     origin = "other"
     if lo is not None:
@@ -1859,7 +1900,12 @@ def _readiness(o):
         elif (loc - center).length < 0.01 * max(1.0, max(dims)):
             origin = "center"
     if o.parent and o.parent.type == "ARMATURE":
-        notes.append("skinned to an armature: export fbx with animation and import it with Studio's 3D Importer")
+        if arm:
+            notes.append("skinned to an armature: export fbx with animation and import it with Studio's 3D Importer")
+        elif o.parent_type == "BONE":
+            notes.append(f"not skinned: it follows bone {o.parent_bone} of {o.parent.name} as one rigid piece")
+        else:
+            notes.append(f"parented to armature {o.parent.name} but not skinned, so no bone moves it (blender_animation bind)")
     ngons = sum(1 for poly in o.data.polygons if len(poly.vertices) > 4)
     return {
         "name": o.name, "triangles": tris, "size": _vlist(dims), "origin": origin, "materials": len(mats),
@@ -1873,7 +1919,16 @@ def export_check(p):
     if not objs:
         raise UserError("no meshes to check")
     report = [_readiness(o) for o in objs]
-    return {"ready": all(r["ready"] for r in report), "objects": report}
+    counted = report
+    if not p.get("names"):
+        shown = {*_rendered_objects(), *(inst.object.original for inst in _instances())}
+        hidden = [not o.visible_get() and o not in shown for o in objs]
+        if not all(hidden):  # with nothing to see, the hidden ones are all there is to judge
+            counted = [r for r, out in zip(report, hidden) if not out]
+            for r, out in zip(report, hidden):
+                if out:
+                    r["hidden"] = True
+    return {"ready": all(r["ready"] for r in counted), "objects": report}
 
 
 def export_export(p):

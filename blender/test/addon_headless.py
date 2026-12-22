@@ -552,7 +552,7 @@ def skinned(bones=5, weights=None):
 
 s, rig = skinned(weights=lambda v: range(5) if v < 3 else range(4))
 found = says("five bones on a vertex", "issues", "more than 4 bones"); check("how many of them", found.startswith("3 vertices"), found)
-said = found.split("then ")[1]; bpy.context.view_layer.objects.active = s; s.select_set(True)
+said = found[found.index("bpy.ops"):found.index("; a cloud")]; bpy.context.view_layer.objects.active = s; s.select_set(True)
 s.location.x = 1; s.keyframe_insert("location", frame=1); s.location.x = 3; bpy.context.view_layer.update()
 r = D("blender_python", {"code": said}); says("what it says to do fixes it", "issues", "more than 4 bones", False); check("a check keeps a pose with no key", s.location.x == 3, s.location.x)
 s.animation_data_clear(); s.vertex_groups["B4"].add([0, 1, 2], 0.2, "REPLACE"); s.vertex_groups["B0"].add([0, 1, 2], 0.2, "REPLACE"); says("back to five", "issues", "more than 4 bones")
@@ -581,7 +581,7 @@ s.vertex_groups.remove(s.vertex_groups["B64"]); says("64 used", "notes", "bones 
 s, rig = skinned(); rig.scale = (1, 1, 2); bpy.context.view_layer.update(); found = says("an uneven armature", "issues", "uneven scale"); check("which one", "Rig" in found, found)
 D("blender_scene", {"action": "apply_transform", "names": ["Rig"]}); says("applied", "issues", "uneven scale", False)
 rig.scale = (2, 2, 2); bpy.context.view_layer.update(); says("an even one", "issues", "uneven scale", False)
-rig.scale = (-1, 1, 1); bpy.context.view_layer.update(); says("a mirrored one", "issues", "uneven scale")
+rig.scale = (-1, 1, 1); bpy.context.view_layer.update(); says("a mirrored one", "issues", "mirrored scale")
 
 def textured(image, linked=True):
     s = only("S", [2, 2, 2], [0, 0, 1]); mat = bpy.data.materials.new("Tex"); s.data.materials.append(mat); bsdf = m._principled(mat)
@@ -603,6 +603,85 @@ textured(img, linked=False); says("one no shader uses", "issues", "no pixels", F
 png(gone); textured(bpy.data.images.load(gone)); says("one on disk", "issues", "no pixels", False)
 img = bpy.data.images.load(png(os.path.join(TMP, "packed.png"))); img.pack(); os.remove(os.path.join(TMP, "packed.png")); textured(img); says("a packed one", "issues", "no pixels", False)
 textured(image(8, 8)); says("one made here", "issues", "no pixels", False)
+
+# only what reaches the file counts
+def gone_image():
+    png(gone); img = bpy.data.images.load(gone); os.remove(gone); return img
+lost = gone_image()
+def shader(build, output="Base Color"):
+    """Cube S whose material gets the lost image through what `build(tree, image node)` returns, a socket."""
+    s = textured(lost, linked=False); tree = s.data.materials[0].node_tree; node = next(n for n in tree.nodes if n.type == "TEX_IMAGE")
+    socket = build(tree, node)
+    if socket: tree.links.new(socket, m._principled(s.data.materials[0]).inputs[output])
+    bpy.context.view_layer.update(); return s, tree
+def mixed(tree, node): n = tree.nodes.new("ShaderNodeInvert"); tree.links.new(node.outputs["Color"], n.inputs["Color"]); return n.outputs["Color"]
+shader(mixed); says("an image behind another node", "issues", "no pixels")
+shader(lambda tree, node: mixed(tree, node) and None); says("connected, but to nothing that is output", "issues", "no pixels", False)
+def other_output(tree, node):
+    out = tree.nodes.new("ShaderNodeOutputMaterial"); out.is_active_output = False; e = tree.nodes.new("ShaderNodeEmission")
+    tree.links.new(node.outputs["Color"], e.inputs["Color"]); tree.links.new(e.outputs[0], out.inputs["Surface"])
+    next(n for n in tree.nodes if n.type == "OUTPUT_MATERIAL" and n != out).is_active_output = True
+shader(other_output); says("connected to an output that isn't the active one", "issues", "no pixels", False)
+def group(through):
+    g = bpy.data.node_groups.new("G", "ShaderNodeTree"); inp, out = g.nodes.new("NodeGroupInput"), g.nodes.new("NodeGroupOutput")
+    for name, way in (("Used", "INPUT"), ("Spare", "INPUT"), ("Color", "OUTPUT"), ("Other", "OUTPUT")): g.interface.new_socket(name, in_out=way, socket_type="NodeSocketColor")
+    if through: g.links.new(inp.outputs["Used"], out.inputs["Color"])
+    else: n = g.nodes.new("ShaderNodeTexImage"); n.image = lost; g.links.new(n.outputs["Color"], out.inputs["Color"])
+    return g
+def grouped(g, into=None, out="Color"):
+    def build(tree, node):
+        n = tree.nodes.new("ShaderNodeGroup"); n.node_tree = g
+        if into: tree.links.new(node.outputs["Color"], n.inputs[into])
+        return n.outputs[out]
+    return build
+shader(grouped(group(False))); says("an image inside a node group", "issues", "no pixels")
+shader(grouped(group(False), out="Other")); says("not when another output of the group is used", "issues", "no pixels", False)
+shader(grouped(group(True), "Used")); says("an image that goes through a group", "issues", "no pixels")
+shader(grouped(group(True), "Spare")); says("not into an input the group doesn't use", "issues", "no pixels", False)
+s, tree = shader(lambda tree, node: node.outputs["Color"]); s.data.materials.append(bpy.data.materials.new("Plain")); says("the slot faces use", "issues", "no pixels")
+for f in s.data.polygons: f.material_index = 1
+s.data.update_tag(); bpy.context.view_layer.update(); says("a slot no face uses", "issues", "no pixels", False)
+
+s = textured(lost); cube("Fine", [1, 1, 1], [5, 0, 0]); scene_check = lambda: D("blender_export", {"action": "check"})
+r = scene_check(); check("a visible bad mesh fails the scene", r["ready"] is False and all("hidden" not in o for o in r["objects"]), r)
+for what, view, rendered, counted in [("hidden in both", True, True, False), ("in the viewport only", True, False, True), ("in renders only", False, True, True)]:
+    s.hide_viewport, s.hide_render = view, rendered; bpy.context.view_layer.update(); r = scene_check(); bad = next(o for o in r["objects"] if o["name"] == "S")
+    check(f"hidden {what}", r["ready"] is not counted and bad["ready"] is False and bad.get("hidden") == (None if counted else True) and len(r["objects"]) == 2, r)
+s.hide_viewport = s.hide_render = True; bpy.context.view_layer.update(); r = D("blender_export", {"action": "check", "names": ["S", "Fine"]}); check("named, it is judged", r["ready"] is False and "hidden" not in r["objects"][0], r)
+fine = bpy.data.objects["Fine"]; fine.hide_viewport = fine.hide_render = True; bpy.context.view_layer.update(); r = scene_check(); check("with nothing visible at all, all are judged", r["ready"] is False, r)
+s.hide_viewport = s.hide_render = fine.hide_viewport = fine.hide_render = False
+parts = collection("Sources"); move(s, parts); layers["Sources"].exclude = True; bpy.context.view_layer.update()
+r = scene_check(); check("in an excluded collection", r["ready"] is True and next(o for o in r["objects"] if o["name"] == "S").get("hidden") is True, r)
+e = instance(parts, (9, 0, 0)); bpy.context.view_layer.update(); r = scene_check(); check("unless an instance shows it", r["ready"] is False and all("hidden" not in o for o in r["objects"]), r); bpy.data.objects.remove(e)
+
+s, rig = skinned(weights=lambda v: range(5)); s.vertex_groups["B4"].add(range(8), 0.0009, "REPLACE"); says("a weight under 0.001 isn't a bone", "issues", "more than 4 bones", False)
+s.vertex_groups["B4"].add(range(8), 0.002, "REPLACE"); found = says("one over it is", "issues", "more than 4 bones")
+check("it says what each format does, and who can fix it", all(t in found for t in ("glb export with animation: true keeps the 4 strongest", "fbx keeps them all", "a cloud session can't")), found)
+s.vertex_groups["B4"].add(range(8), 0.2, "REPLACE"); s.vertex_groups["B0"].add(range(8), 0.05, "REPLACE"); s.parent = rig
+r = D("blender_export", {"action": "export", "names": ["S"], "path": "four", "animation": True}); raw = open(r["path"], "rb").read()
+size = struct.unpack("<I", raw[12:16])[0]; gltf = json.loads(raw[20:20 + size]); at = gltf["meshes"][0]["primitives"][0]["attributes"]
+def values(name, form):
+    a = gltf["accessors"][at[name]]; v = gltf["bufferViews"][a["bufferView"]]; return struct.unpack_from(form, raw, 28 + size + v.get("byteOffset", 0) + a.get("byteOffset", 0))
+kept = {gltf["nodes"][gltf["skins"][0]["joints"][j]]["name"] for j in values("JOINTS_0", "<4B")}
+check("the glb does keep the 4 strongest", "JOINTS_1" not in at and kept == {"B1", "B2", "B3", "B4"} and near([sum(values("WEIGHTS_0", "<4f"))], [1]), [at, kept])
+r = D("blender_export", {"action": "export", "names": ["S"], "path": "five", "format": "fbx", "animation": True}); before = set(bpy.data.objects); bpy.ops.import_scene.fbx(filepath=r["path"])
+new = [o for o in bpy.data.objects if o not in before]; back = next(o for o in new if o.type == "MESH"); check("the fbx keeps all 5", all(len(v.groups) == 5 for v in back.data.vertices), [len(v.groups) for v in back.data.vertices])
+for o in new: bpy.data.objects.remove(o)
+
+s, rig = skinned(); pa = bpy.data.objects.new("Holder", None); scene.collection.objects.link(pa); rig.parent = pa; pa.scale = (1, 1, 2); bpy.context.view_layer.update()
+found = says("an armature uneven by its parent", "issues", "uneven scale"); check("the parent is named", "Holder" in found and "Rig" in found, found)
+D("blender_scene", {"action": "apply_transform", "names": ["Holder"]}); says("applying the parent's scale doesn't help", "issues", "uneven scale")
+D("blender_scene", {"action": "parent", "names": ["Rig"], "parent": ""}); D("blender_scene", {"action": "apply_transform", "names": ["Rig"]}); says("what it says to do does", "issues", "uneven scale", False)
+s, rig = skinned(); rig.scale = (-1, 1, 1); bpy.context.view_layer.update(); found = says("a negative scale is called mirrored", "issues", "mirrored scale"); check("as it is set", "-1.0, 1.0, 1.0" in found and "uneven" not in found, found)
+D("blender_scene", {"action": "apply_transform", "names": ["Rig"]}); says("and applied it is gone", "issues", "mirrored scale", False)
+
+s, rig = skinned(); s.parent = rig; says("skinned", "notes", "skinned to an armature")
+s.modifiers.clear(); s.parent_type = "BONE"; s.parent_bone = "B0"; bpy.context.view_layer.update()
+says("a part on a bone isn't", "notes", "skinned to an armature", False); found = says("it is rigid", "notes", "one rigid piece"); check("on which bone", "B0" in found and "Rig" in found, found)
+s.parent_type = "OBJECT"; bpy.context.view_layer.update(); says("a part only parented to the armature", "notes", "no bone moves it"); says("isn't skinned either", "notes", "skinned to an armature", False)
+
+s = textured(image(64, 64)); s.data.uv_layers[0].uv[0].vector = (1.5, 0); s.data.update(); bpy.context.view_layer.update(); found = says("the UV note", "notes", "outside 0-1"); check("says what Roblox asks", "Roblox's docs ask for UVs within 0-1" in found, found)
+textured(image(2048, 2048)); found = says("a texture of 2048", "notes", "2048x2048"); check("says what the docs say", "1024x1024" in found and "4096x4096" in found and "downsizes" not in found, found)
 
 def grid(n, split):
     """n x n quads, flat (4 vertices each once split) or smooth (shared)."""
