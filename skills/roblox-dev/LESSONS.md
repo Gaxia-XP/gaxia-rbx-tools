@@ -513,3 +513,7 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
 - Every Soft Facet mesh gets baked light edges, never a flat palette upload → why: the owner asked why the lobby had no rounded white edges, because 48 of 52 meshes had shipped flat; after an A/B/C sheet the owner made the baked edges the rule → how: `soft-facet.md` §0 (style flags, the 512 → 1024 → chunk ladder, texture budget).
 - Big meshes need chunks, not a bigger texture → why: Roblox caps MeshPart textures at 1024, and the 77-stud castle had 4 % of faces wide enough at 1024 → how: split into 6 chunk MeshParts, each with its own 1024 texture (70 %). Keep the old part as the invisible collider.
 - The default halo dotted thin tubes → why: with glow 0.8 the line caps stacked into ticks along candy canes → how: use `--glow 0.35 --spread 2`, with wider, whiter cores (`--ridge 0.55 --width 0.02 --max-width 0.22`).
+
+## R6 clips from scratch (tower defence), 2026-12-22
+- Write whole R6 clips as code and render contact sheets before Studio → why: the owner rejected the first hand-keyed set and asked for every clip to be remade → how: `animation/references/scripted-r6-clips.md` (foot targets, stride-matched walk, held prop, `.rbxmx` through `script sync`).
+- In a game with no character, `playtest run`'s `client_code` never reports → why: a 50 s smoke test came back with "no report from the client" and proved nothing → how: freeze copies of the model at several clip times in Edit mode instead, and don't spend the one smoke test on it.
