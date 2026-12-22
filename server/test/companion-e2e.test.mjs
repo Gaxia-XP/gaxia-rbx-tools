@@ -477,10 +477,22 @@ test("a cloud session drives Blender through the companion", { timeout: 60_000, 
   assert.deepEqual(old.content.map((c) => c.type), ["text", "image"]);
   assert.match(json(old).hint, /Blender add-on is older/);
 
+  // An empty parent clears it: the call goes through as it is.
+  const cleared = await session.call("blender_scene", { action: "parent", name: "Rig", parent: "" });
+  assert.notEqual(cleared.isError, true, JSON.stringify(cleared));
+  assert.equal(addon.received.at(-1).payload.parent, "");
+
+  // The machine token stays on the PC: in no result, status or log line.
+  const machineToken = readFileSync(BROKER_TOKEN_PATH, "utf8").trim();
+  assert.ok(machineToken);
+  const told = { list, about, cloudAnswer, exported, later, old, cleared, status: await status(), four: four.content[0], health: await (await fetch(`http://127.0.0.1:${bridgePort}/health`)).json() };
+  assert.ok(!JSON.stringify(told).includes(machineToken), "the machine token is in a result or a status");
+
   // 5. The cloud session ends: so does its Blender child.
   assert.equal((await status()).sessions, 1);
   await session.transport.terminateSession();
   await until(async () => (await status()).sessions === 0, "the Blender child to end", 15_000);
 
   assert.ok(!logs.some((line) => line.includes(device.token)), "the device token is in the log");
+  assert.ok(!logs.some((line) => line.includes(machineToken)), "the machine token is in the log");
 });

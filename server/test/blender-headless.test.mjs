@@ -141,6 +141,17 @@ test("the scene file: one per bridge port, handed to Blender, never told to a se
   assert.doesNotMatch(r.error + lines.join(), /blender-headless-test/);
 });
 
+test("a failed start hides the home folder", async (t) => {
+  const home = join("C:", "Users", "Some.One");
+  const exe = join(home, "blender", "blender.exe");
+  const spawn = () => { throw new Error(`spawn ${exe.toLowerCase()} and ${JSON.stringify(exe)} and ${exe.replaceAll("\\", "/")} ENOENT`); };
+  const b = await start(t, { headless: { command: { exe, args: [] }, spawn, env: { USERPROFILE: home } } });
+  const r = await b.bridge.submit("blender_scene", {}, 5000);
+  assert.equal(r.code, "BLENDER_START_FAILED");
+  assert.match(r.error, /blender\.exe\): spawn .*ENOENT/);
+  assert.doesNotMatch(r.error, /some\.one/i);
+});
+
 // ── starting and ending it ──
 
 test("a command with no add-on starts Blender and runs once it polls", async (t) => {
@@ -219,10 +230,27 @@ test("a window wins", async (t) => {
   await until(() => b.running() === 0, "the background to end", 2000);
   assert.ok(Date.now() - answered < 2000);
   assert.equal(b.started[0].child.exitCode, 0, "it ended by itself, not killed");
+  // Its scene is another one: the first result says so, once. A status takes no note away.
+  assert.deepEqual(await b.bridge.submit("__info", {}, 2000), { ok: true, mode: "window" });
+  assert.deepEqual(await b.bridge.submit("blender_scene", { action: "list" }, 2000), { ok: true, mode: "window", scene: "window" });
   assert.deepEqual(await b.bridge.submit("blender_scene", { action: "list" }, 2000), { ok: true, mode: "window" });
   assert.equal(b.bridge.getStatus().addonMode, "window");
-  assert.equal(addon.seen.length, 1, "the background's command never went to the window");
+  assert.equal(addon.seen.length, 3, "the background's command never went to the window");
   assert.equal(b.started.length, 1);
+});
+
+test("a web page can't take a command or answer one", async (t) => {
+  const b = await start(t, { headless: { command: fake("--never-polls") } });
+  const waiting = b.bridge.submit("blender_scene", { action: "list" }, 5000);
+  for (const headers of [{ origin: "https://evil.example" }, { "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "none" }]) {
+    assert.deepEqual(await request(b.port, "GET", "/poll", undefined, headers), { error: "forbidden origin" });
+    assert.deepEqual(await request(b.port, "POST", "/result/x", { ok: 1 }, headers), { error: "forbidden origin" });
+  }
+  assert.equal(b.bridge.getStatus().queued, 1);
+  assert.equal(b.bridge.getStatus().addonMode, null);
+  assert.equal(b.running(), 1, "the starting Blender isn't stopped");
+  windowAddon(t, b.port);
+  assert.deepEqual(await waiting, { ok: true, mode: "window" });
 });
 
 test("a window that opens while Blender starts gets the waiting command, once", async (t) => {
@@ -671,7 +699,7 @@ test("a limit that passes while a window takes over: it is stopped, the window r
   await until(() => b.bridge.getStatus().headless === "running" && b.bridge.getStatus().queued === 0, "it to take the command");
   const addon = windowAddon(t, b.port);
   await until(() => b.bridge.getStatus().addonMode === "window", "the window");
-  assert.deepEqual(await b.bridge.submit("blender_scene", { action: "list" }, 5000), { ok: true, mode: "window" });
+  assert.deepEqual(await b.bridge.submit("blender_scene", { action: "list" }, 5000), { ok: true, mode: "window", scene: "window" });
   assert.equal(b.running(), 1, "it still has its command");
   assert.match((await long).error, STOPPED(1));
   await until(() => b.running() === 0, "it to end", 2000);

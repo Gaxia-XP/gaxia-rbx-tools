@@ -101,16 +101,19 @@ export function createHeadless({
     return { ...Object.fromEntries(passed), BLENDER_MCP_PORT: String(port), ...(addonToken && { BLENDER_MCP_TOKEN: addonToken }) };
   }
 
-  // Text of the process for a result or the log: no token, not where the scene is kept (as
-  // it is, or quoted with doubled backslashes), no more than a line.
-  const hidden = [addonToken, dirname(scene), JSON.stringify(dirname(scene)).slice(1, -1)].filter(Boolean);
-  const said = (text) => hidden.reduce((t, h) => t.replaceAll(h, "***"), text).slice(0, REASON_CHARS).replace(/\.$/, "");
+  // Text for a result or the log: no token, not where the scene is kept and no home folder (as
+  // they are, quoted with doubled backslashes, or with slashes; in any case, as Windows takes them).
+  const home = env.USERPROFILE || homedir();
+  const hidden = [addonToken, ...[dirname(scene), home].flatMap((dir) => [dir, JSON.stringify(dir).slice(1, -1), dir.replaceAll("\\", "/")])]
+    .filter((h) => h.length > 1).map((h) => new RegExp(h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"));
+  const hide = (text) => hidden.reduce((t, h) => t.replace(h, "***"), text);
+  const said = (text) => hide(text).slice(0, REASON_CHARS).replace(/\.$/, ""); // no more than a line
 
   function failed(reason) {
     clearTimeout(timer);
     state = "failed";
     failedAt = Date.now();
-    error = `Blender didn't start without a window within ${startMs / 1000} s (${command.exe}): ${said(reason)}. Open Blender with the Gaxia RBX Tools add-on on, or set BLENDER_EXE.`;
+    error = `Blender didn't start without a window within ${startMs / 1000} s (${hide(command.exe)}): ${said(reason)}. Open Blender with the Gaxia RBX Tools add-on on, or set BLENDER_EXE.`;
     log(`[blender-mcp] ${error}`);
     headless.onChange();
   }

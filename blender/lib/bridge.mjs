@@ -76,13 +76,14 @@ export function createBlenderBridge({
   windowOwesMs = 10 * 60_000, // how long a window may still be busy with a command that timed out
 } = {}) {
   const queue = createCommandQueue();
-  // id -> { resolve, timeout, delivered: false | "window" | "background", startClock, waitForStart, runClock }
+  // id -> { type, resolve, timeout, delivered: false | "window" | "background", startClock, waitForStart, runClock }
   const inFlight = new Map();
   const lastPoll = { window: 0, background: 0 }; // by x-blender-mode; a poll without it is a window's
   // Commands that timed out here and may still run in a window: id -> when to give it up.
   const owedByWindow = new Map();
   const parkedBackground = new Set(); // answers each parked background poll with "no command"
   let hosts = makeHostSet(host, port);
+  let workedInOurs = false; // the windowless Blender ran a command; a window's scene is another one
   let openedAt = 0;
   let startTimer = null; // the next checkPending, when it isn't sure yet that no window is there
 
@@ -127,7 +128,12 @@ export function createBlenderBridge({
   // The Blender that ran `id` answered: one that was busy is there, and may take the next.
   function answered(id, mode, result) {
     owedByWindow.delete(id);
-    if (inFlight.has(id)) settle(id, result);
+    const h = inFlight.get(id);
+    if (mode === "window" && workedInOurs && h && h.type !== "__info" && result && typeof result === "object") {
+      workedInOurs = false;
+      result.scene = "window";
+    }
+    if (h) settle(id, result);
     else log(`late result for ${id}, op may have completed plugin-side`);
     // A long command may have kept the window from polling: it is there.
     if (mode === "window") lastPoll.window = Date.now();
@@ -227,7 +233,7 @@ export function createBlenderBridge({
       const queuedAt = Date.now();
       const lastMs = queuedAt + timeoutMs + startWaitMs;
       let limitMs = timeoutMs;
-      const h = { resolve, delivered: false, timeout: setTimeout(expire, timeoutMs), startClock: null };
+      const h = { type, resolve, delivered: false, timeout: setTimeout(expire, timeoutMs), startClock: null };
       const startClock = () => {
         clearTimeout(h.timeout);
         h.startClock = null;
@@ -266,6 +272,7 @@ export function createBlenderBridge({
     const h = inFlight.get(cmd.id);
     if (h) h.delivered = mode;
     if (mode === "background" && headless) {
+      if (h && h.type !== "__info") workedInOurs = true;
       h?.runClock();
       headless.worked();
     }
@@ -303,6 +310,13 @@ export function createBlenderBridge({
 
     if (addonToken && tokenGuarded(url.pathname) && req.headers["x-mcp-token"] !== addonToken) {
       sendJson(res, 401, '{"error":"unauthorized"}');
+      return;
+    }
+
+    // The add-on sends neither header; a web page's browser does. A poll takes a command and
+    // passes for a window, also when the page can't read the answer.
+    if ((url.pathname === "/poll" || url.pathname.startsWith("/result/")) && (req.headers.origin !== undefined || req.headers["sec-fetch-site"] !== undefined)) {
+      sendJson(res, 403, '{"error":"forbidden origin"}');
       return;
     }
 
