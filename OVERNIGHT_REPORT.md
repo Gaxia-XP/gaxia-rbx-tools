@@ -1,6 +1,6 @@
 # Overnight Report — shell ผ่านตัวกลาง (companion) สำหรับ session บน cloud
 Status: PARTIAL · ✅0 merged · ⏸1 parked · ❌0 tests fail
-2026-12-23 00:04 · branch: feat/companion-shell (4840145) · session: 20261222-232923-113383641
+2026-12-23 00:04 · branch: feat/companion-shell (fbd0837) · session: 20261222-232923-113383641
 Shutdown: handed to 20261222-232908-2879311160
 
 ## Scope
@@ -14,7 +14,7 @@ Shutdown: handed to 20261222-232908-2879311160
 - v8.12.2 ออกแล้ว (ยังไม่ deploy) และรวม main เข้า branch แล้วที่ fbd0837 ชนกันแค่เลขรุ่น คงไว้ที่ 8.13.0 หลังรวม: Windows เต็มชุด 1872 pass, 0 fail, 32 skipped
 
 ## Checks
-✅ CI ของ PR 230 ที่ 4840145: server tests (Linux, Node 22) และ Studio plugin (compile, unit tests, lint, types)
+✅ CI ของ PR 230 ที่ fbd0837 (หลังรวม main): server tests (Linux, Node 22) และ Studio plugin (compile, unit tests, lint, types)
 ✅ Windows เต็มชุดที่ commit ก่อนหน้า (ก่อนแก้ CI): 1872 pass, 0 fail, 32 skipped (`node --test --test-concurrency=5`) หลังแก้ CI รันบน Windows เฉพาะเทสต์ที่แก้ ผ่าน
 ✅ ตรวจอิสระ 3 รอบ ข้อที่ผู้ตรวจอีกคนยืนยันว่าจริงแก้หมดแล้ว (การแก้ของรอบที่ 3 มีเทสต์ แต่ไม่มีผู้ตรวจซ้ำอีกรอบ)
 ⚠️ รันเต็มชุดแบบขนานปกติบน Windows ตก 4 ข้อเพราะเวลา ระหว่างที่เครื่องมีงานหลาย session: asset-vet, blender-bridge QUEUE_TIMEOUT, broker-client C4 ("broker did not start"), companion-shell (timeout 60 วินาที) รันแยกไฟล์ผ่านหมด ขยาย timeout ของเทสต์ companion-shell เป็น 240 วินาทีแล้ว
