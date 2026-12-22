@@ -19,6 +19,7 @@ import { cloudTools, createCloudRunner, SERVER_VERSION } from "./cloud-tools.mjs
 import { authServerMetadata, createOAuthServer, mcpUrl, NO_STORE, protectedResourceMetadata } from "./oauth-server.mjs";
 import { SignInError } from "./roblox-login.mjs";
 import { TOOLS } from "../tools.mjs";
+import { BLENDER_TOOLS } from "../../blender/tools.mjs";
 import { consentPage, homePage, messagePage, pairDonePage, pairPage } from "./pages.mjs";
 
 const COOKIE = "rbx_s";
@@ -98,7 +99,7 @@ const cleanName = (s) => String(s ?? "").replace(/[\x00-\x1F\x7F]/g, "").trim().
 
 // A call as the audit names it: only words of our own, whatever the client sent.
 function callName({ name, arguments: args }) {
-  const tool = TOOLS.find((t) => t.name === name);
+  const tool = TOOLS.find((t) => t.name === name) ?? BLENDER_TOOLS.find((t) => t.name === name);
   if (!tool) return "unknown";
   const known = tool.inputSchema.properties.action?.enum?.includes(args?.action);
   return (known ? `${name} ${args.action}` : name).slice(0, 60);

@@ -35,7 +35,11 @@ local session's `studio lease` does not hold back a cloud client.
 
 From `server/lib/companion-policy.mjs`. Everything else runs as on the local server,
 including `studio` join, name, lease, release and who, `script typecheck`,
-`playtest input` and `view screenshot`/`diff`.
+`playtest input` and `view screenshot`/`diff`. The Blender tools run in the PC's
+Blender, `blender_view` screenshot and render included; `blender_model modifier` takes
+only the types its description lists for cloud sessions, with no setting that names a
+file. A companion older than this gets `COMPANION_OUTDATED` on a Blender call: run its
+install again.
 
 | Refused through the companion | Why |
 | --- | --- |
@@ -43,7 +47,8 @@ including `studio` join, name, lease, release and who, `script typecheck`,
 | `asset` upload, import | read files from the PC (`FILES_OFF`) |
 | `design` (all) | keeps its references on the PC (`FILES_OFF`) |
 | `monetize` create, update, settings | switched off for cloud sessions (`ACTION_OFF`) |
-| every `blender_*` tool | switched off for cloud sessions |
+| `blender_scene` save, `blender_material` texture, `blender_view` reference, `blender_export` export | read or write files on the PC (`FILES_OFF`) |
+| `blender_python` | switched off for cloud sessions (`ACTION_OFF`) |
 
 ## What works on the cloud (direct pairing, before the companion)
 

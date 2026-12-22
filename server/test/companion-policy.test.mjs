@@ -40,13 +40,20 @@ test("allowedTools for Blender", () => {
   assert.ok(scene.includes("status") && !scene.includes("save"));
   assert.deepEqual(tools.find((t) => t.name === "blender_export").inputSchema.properties.action.enum, ["check"]);
   assert.equal(JSON.stringify(tools).match(/"(oneOf|anyOf|allOf|\$ref)"/), null);
+  // The cloud's list says which modifier types it may use, before a refusal does.
+  const model = tools.find((t) => t.name === "blender_model");
+  const original = BLENDER_TOOLS.find((t) => t.name === "blender_model");
+  assert.ok(model.description.startsWith(original.description));
+  assert.match(model.description, /Cloud sessions: modifier `type` is one of BEVEL, SOLIDIFY, ARRAY, MIRROR, SUBSURF, DECIMATE, WELD, TRIANGULATE, REMESH, SCREW, WIREFRAME, DISPLACE, SMOOTH, WEIGHTED_NORMAL, BOOLEAN\b/);
+  for (const t of tools.filter((t) => t.name !== "blender_model")) assert.equal(t.description, BLENDER_TOOLS.find((b) => b.name === t.name).description);
+  assert.ok(!allowedTools(TOOLS, "roblox").some((t) => /Cloud sessions: modifier/.test(t.description)));
 });
 test("blender_model modifier: only modifier types that take no file, and no setting that names one", () => {
   const modifier = (type, settings) => checkCall("blender", "blender_model", { action: "modifier", name: "Body", type, ...(settings && { settings }) });
   assert.deepEqual(modifier("BEVEL", { width: 0.1, segments: 2, profile: 0.5 }), { ok: true });
   assert.deepEqual(modifier("mirror", { mirror_object: "Body", use_axis: [true, false, false] }), { ok: true });
   assert.deepEqual(modifier("DISPLACE", { strength: 0.2, direction: "NORMAL" }), { ok: true });
-  for (const type of ["MESH_CACHE", "MESH_SEQUENCE_CACHE", "OCEAN", "NODES", "nope", "", undefined, 7])
+  for (const type of ["MESH_CACHE", "MESH_SEQUENCE_CACHE", "OCEAN", "NODES", "nope", "", undefined, 7, ["BEVEL"], { toString: () => "BEVEL" }])
     assert.equal(modifier(type, type === "MESH_CACHE" ? { cache_format: "PC2", filepath: "C:/x.pc2" } : undefined).code, "ACTION_OFF", String(type));
   const refused = [
     { filepath: "x.pc2" }, { cache_file: "a" }, { image: "a" }, { font: "a" }, { output_dir: "a" }, { directory: "a" },

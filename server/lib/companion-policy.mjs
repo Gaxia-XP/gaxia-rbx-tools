@@ -84,9 +84,11 @@ function fileIn(value, depth = 0) {
 }
 
 function checkModifier(args) {
-  const type = String(args.type ?? "").toUpperCase();
+  // A string only, as the add-on takes: String(["BEVEL"]) would pass for "BEVEL".
+  const type = typeof args.type === "string" ? args.type.toUpperCase() : "";
   if (!CLOUD_MODIFIERS.has(type)) {
-    return { ok: false, code: "ACTION_OFF", message: `blender_model modifier type ${JSON.stringify(type.slice(0, 40))} is switched off for cloud sessions; they may use ${[...CLOUD_MODIFIERS].join(", ")}.` };
+    const named = typeof args.type === "string" ? JSON.stringify(type.slice(0, 40)) : "(not a string)";
+    return { ok: false, code: "ACTION_OFF", message: `blender_model modifier type ${named} is switched off for cloud sessions; they may use ${[...CLOUD_MODIFIERS].join(", ")}.` };
   }
   const found = fileIn(args.settings);
   if (found) return { ok: false, code: "FILES_OFF", message: `blender_model modifier: ${found} names a file on the PC, which cloud sessions can't use yet.` };
@@ -106,6 +108,9 @@ export function checkCall(server, name, args) {
   return { ok: false, code: "ACTION_UNKNOWN", message: `${name} ${label} is not a known action.` };
 }
 
+// What blender_model's description adds for cloud sessions, so the agent knows before a refusal.
+const CLOUD_MODIFIER_NOTE = `\nCloud sessions: modifier \`type\` is one of ${[...CLOUD_MODIFIERS].join(", ")}, and no setting may name a file.`;
+
 // The tool list a cloud session sees: each action enum cut to the "ok" ones,
 // a tool with none left (design) or with no actions to cut (blender_python,
 // refused whole) is left out.
@@ -118,6 +123,7 @@ export function allowedTools(tools, server) {
     if (!kept.length) continue;
     out.push({
       ...tool,
+      ...(server === "blender" && tool.name === "blender_model" && { description: tool.description + CLOUD_MODIFIER_NOTE }),
       inputSchema: {
         ...tool.inputSchema,
         properties: { ...tool.inputSchema.properties, action: { ...tool.inputSchema.properties.action, enum: kept } },
