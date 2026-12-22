@@ -1,7 +1,7 @@
 # Overnight Report — shell ผ่านตัวกลาง (companion) สำหรับ session บน cloud
 Status: PARTIAL · ✅0 merged · ⏸1 parked · ❌0 tests fail
 2026-12-23 00:04 · branch: feat/companion-shell (4840145) · session: 20261222-232923-113383641
-Shutdown: handed to 20261222-232908-2879311160 20261222-233352-2307026122
+Shutdown: handed to 20261222-232908-2879311160
 
 ## Scope
 "อนุมัติ รวมเพื่อน" และ "ทำให้ดีและไม่มีช่องโหว่ เพราะอนาคตผมอาจเอาไปเปิดเป็น product": ให้ claude.ai รันคำสั่ง PowerShell บนเครื่องที่จับคู่ไว้ได้ แล้วปิดงานคืนนี้ด้วย ship-it-and-shutdown ตามที่สั่งไว้กับทุก session
