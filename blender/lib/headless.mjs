@@ -59,9 +59,10 @@ export function headlessFromEnv({ env = process.env, platform, readdir, exists }
 
 /**
  * One windowless Blender at a time, started by ensure(). The bridge reports its polls
- * (polled) and the commands it gets (worked), and sets `onChange`, called when it starts
- * leaving, is gone, or failed to start. While `leaving` it must get no command: it
- * is quitting and would lose it. An ensure() meanwhile starts a new one once it is gone.
+ * (polled) and the commands it gets (worked), and sets `onChange(gone)`, called when it
+ * starts leaving, failed to start, or is gone: only then is `gone` set, to how it ended.
+ * While `leaving` it must get no command: it is quitting and would lose it. An ensure()
+ * meanwhile starts a new one once it is gone.
  */
 export function createHeadless({
   command, port, addonToken = "", env = process.env, spawn = nodeSpawn,
@@ -91,12 +92,14 @@ export function createHeadless({
     return { ...Object.fromEntries(passed), BLENDER_MCP_PORT: String(port), ...(addonToken && { BLENDER_MCP_TOKEN: addonToken }) };
   }
 
+  // Text of the process for a result or the log: no token, no more than a line.
+  const said = (text) => (addonToken ? text.replaceAll(addonToken, "***") : text).slice(0, REASON_CHARS).replace(/\.$/, "");
+
   function failed(reason) {
     clearTimeout(timer);
-    const said = (addonToken ? reason.replaceAll(addonToken, "***") : reason).slice(0, REASON_CHARS).replace(/\.$/, "");
     state = "failed";
     failedAt = Date.now();
-    error = `Blender didn't start without a window within ${startMs / 1000} s (${command.exe}): ${said}. Open Blender with the Gaxia RBX Tools add-on on, or set BLENDER_EXE.`;
+    error = `Blender didn't start without a window within ${startMs / 1000} s (${command.exe}): ${said(reason)}. Open Blender with the Gaxia RBX Tools add-on on, or set BLENDER_EXE.`;
     log(`[blender-mcp] ${error}`);
     headless.onChange();
   }
@@ -117,23 +120,27 @@ export function createHeadless({
     child.stderr?.setEncoding("utf8").on("data", (c) => { stderr = (stderr + c).slice(-STDERR_TAIL_CHARS); });
     child.stdin?.on("error", () => {}); // it ended: "close" tells
     child.on("error", (e) => { spawnError = e.message; }); // "close" follows
-    const reason = (otherwise) => spawnError ?? stderr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).at(-1) ?? otherwise;
+    const lastLine = () => spawnError ?? stderr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).at(-1);
     const gone = new Promise((resolve) => {
       child.on("close", (code, signal) => {
         clearTimeout(killTimer);
         current = null;
         const wasLeaving = leaving;
         leaving = false;
+        const ended = `it ended with code ${code ?? signal}`;
+        const line = lastLine();
+        const how = said(line ? `${ended}: ${line}` : ended);
         if (again) {
           again = false;
+          headless.onChange(how);
           launch();
         } else if (!wasLeaving && state === "starting") {
-          failed(reason(`it ended with code ${code ?? signal}`));
+          failed(line ?? ended);
         } else {
           clearTimeout(timer);
           if (state !== "failed") state = "stopped";
-          log("[blender-mcp] Blender without a window ended");
-          headless.onChange();
+          log(`[blender-mcp] Blender without a window is gone${wasLeaving ? "" : ` (${how})`}`);
+          headless.onChange(how);
         }
         resolve();
       });
@@ -141,7 +148,7 @@ export function createHeadless({
     current = { child, gone };
     timer = setTimeout(() => {
       leave(0);
-      failed(reason("it never asked for a command"));
+      failed(lastLine() ?? "it never asked for a command");
     }, startMs);
   }
 

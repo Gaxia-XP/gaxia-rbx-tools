@@ -907,6 +907,8 @@ def material_set(p):
     o = _mesh(p["name"])
     faces = _select_faces(o, p.get("faces", "all"))
     mname = p.get("material") or f"{o.name}_Mat"
+    if mname in [name for name, _ in SCALE_REF_MATERIALS]:
+        raise UserError(f"{mname} belongs to the scale reference: show or hide it with blender_view dummy")
     mat = bpy.data.materials.get(mname) or bpy.data.materials.new(mname)
     bsdf = _principled(mat)
     if p.get("color") is not None:

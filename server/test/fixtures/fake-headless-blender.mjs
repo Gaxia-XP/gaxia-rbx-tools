@@ -3,12 +3,15 @@
 //   --delay-ms N   wait before the first poll (Blender starting)
 //   --never-polls  start, print a line, and never poll
 //   --quit-ms N    after stdin's end, poll on for N ms and lose what it is given
-// A command's payload may have `hold_ms`: its answer comes that much later.
+//   --pause-ms N   wait N ms between polls (default 20)
+// A command's payload may have `hold_ms`: its answer comes that much later; with `crash`
+// the process dies then instead of answering.
 import http from "node:http";
 
 const args = process.argv.slice(2);
 const delayMs = args.includes("--delay-ms") ? Number(args[args.indexOf("--delay-ms") + 1]) : 0;
 const quitMs = args.includes("--quit-ms") ? Number(args[args.indexOf("--quit-ms") + 1]) : 0;
+const pauseMs = args.includes("--pause-ms") ? Number(args[args.indexOf("--pause-ms") + 1]) : 20;
 const port = Number(process.env.BLENDER_MCP_PORT);
 const headers = {
   "Content-Type": "application/json", "x-blender-mode": "background",
@@ -48,10 +51,11 @@ while (!ended) {
   if (cmd?.id && !losing) {
     busy = true;
     if (cmd.payload.hold_ms) await sleep(cmd.payload.hold_ms);
+    if (cmd.payload.crash) { console.error(`crashed with ${process.env.BLENDER_MCP_TOKEN ?? "no token"}`); process.exit(11); }
     try { await request("POST", `/result/${cmd.id}`, { ok: true, mode: "background" }); } catch {}
     busy = false;
     quit();
   }
-  await sleep(20);
+  await sleep(pauseMs);
 }
 quit();

@@ -375,6 +375,108 @@ test("the machine token and the device token stay out of its environment", async
   assert.doesNotMatch(lines.join("\n"), /secret/);
 });
 
+// ── one that dies, and windows that close ──
+
+const isUnknown = (r) => {
+  assert.equal(r.code, "OUTCOME_UNKNOWN", JSON.stringify(r));
+  assert.match(r.error, /may have run: blender_scene list before trying again/);
+  assert.match(r.error, /code 11/);
+  assert.match(r.error, /crashed with/);
+};
+
+test("it dies in a command: that caller hears at once, a queued command runs once in a new one", async (t) => {
+  const b = await start(t, { addonToken: "addon-secret", headless: { addonToken: "addon-secret" } });
+  const t0 = Date.now();
+  const crashed = b.bridge.submit("blender_model", { action: "boolean", hold_ms: 300, crash: true }, 20_000);
+  await until(() => b.bridge.getStatus().headless === "running" && b.bridge.getStatus().queued === 0, "it to take the command");
+  const queued = b.bridge.submit("blender_scene", { action: "list" }, 20_000);
+  const r = await crashed;
+  isUnknown(r);
+  assert.doesNotMatch(r.error, /addon-secret/);
+  assert.ok(Date.now() - t0 < 5000, `took ${Date.now() - t0} ms`);
+  assert.deepEqual(await queued, { ok: true, mode: "background" });
+  assert.equal(b.started.length, 2);
+  assert.equal(b.running(), 1);
+  assert.equal(b.bridge.getStatus().inFlight, 0);
+});
+
+test("each crash uses up a command: crashing commands end, one Blender each", async (t) => {
+  const b = await start(t);
+  const all = [1, 2, 3].map(() => b.bridge.submit("blender_model", { crash: true }, 20_000));
+  for (const r of await Promise.all(all)) isUnknown(r);
+  await delay(300);
+  assert.equal(b.started.length, 3);
+  assert.equal(b.running(), 0);
+  assert.equal(b.bridge.getStatus().headless, "stopped");
+});
+
+test("a restart that dies before its first poll is a failed start, with the wait before the next", async (t) => {
+  const s = spy();
+  const spawn = (exe, args, options) => s.spawn(exe, s.started.length === 0 ? args : ["-e", "console.error('boom'); process.exit(1)"], options);
+  const b = await start(t, { headless: { spawn } });
+  const crashed = b.bridge.submit("blender_model", { hold_ms: 200, crash: true }, 20_000);
+  await until(() => b.bridge.getStatus().headless === "running" && b.bridge.getStatus().queued === 0, "it to take the command");
+  const queued = b.bridge.submit("blender_scene", {}, 20_000);
+  isUnknown(await crashed);
+  assert.equal((await queued).code, "BLENDER_START_FAILED");
+  assert.equal((await b.bridge.submit("blender_scene", {}, 20_000)).code, "BLENDER_START_FAILED");
+  assert.equal(s.started.length, 2, "no start loop");
+});
+
+test("a command queued as the idle end fires still runs", async (t) => {
+  const b = await start(t, { headless: { command: fake("--pause-ms", "1000"), idleMs: 300 } });
+  await b.bridge.submit("blender_scene", {}, 5000);
+  const queued = b.bridge.submit("blender_scene", {}, 5000); // it asks again only after the idle end
+  assert.equal(b.bridge.getStatus().queued, 1);
+  assert.deepEqual(await queued, { ok: true, mode: "background" });
+  assert.equal(b.started.length, 2);
+});
+
+test("a window that closed: a command sent just after starts Blender once the window is stale", async (t) => {
+  const b = await start(t, { addonStaleMs: 600 });
+  assert.equal(await Promise.race([request(b.port, "GET", "/poll").catch(() => "cut"), delay(100).then(() => "parked")]), "parked");
+  await b.bridge.submit("blender_scene", {}, 50); // the parked poll takes it and never answers: the window died
+  const t0 = Date.now();
+  const answer = b.bridge.submit("blender_scene", { action: "list" }, 1000);
+  await delay(100);
+  assert.equal(b.started.length, 0, "the window may still come back");
+  assert.deepEqual(await answer, { ok: true, mode: "background" });
+  assert.ok(Date.now() - t0 >= 300);
+  assert.equal(b.started.length, 1);
+});
+
+test("a window that died in a command: the ones behind it start Blender when its limit is over", async (t) => {
+  const b = await start(t, { addonStaleMs: 200 });
+  const poll = request(b.port, "GET", "/poll"); // the window is there before the command
+  await until(() => b.bridge.getStatus().addonMode === "window", "the window");
+  const lost = b.bridge.submit("blender_view", { action: "render" }, 600);
+  assert.ok((await poll).id);
+  await delay(250);
+  const next = b.bridge.submit("blender_scene", { action: "list" }, 3000);
+  assert.match((await lost).error, /^timeout after 600ms/);
+  assert.deepEqual(await next, { ok: true, mode: "background" });
+  assert.equal(b.started.length, 1);
+});
+
+test("a background Blender that isn't ours gets no command; a bridge that starts none serves it", async (t) => {
+  const b = await start(t);
+  const stray = { "x-blender-mode": "background" };
+  assert.deepEqual(await request(b.port, "GET", "/poll", undefined, stray), {});
+  assert.equal(b.bridge.getStatus().pluginConnected, false);
+  assert.equal(b.bridge.getStatus().addonMode, null);
+  assert.deepEqual(await b.bridge.submit("blender_scene", {}, 5000), { ok: true, mode: "background" });
+  assert.equal(b.started.length, 1, "ours was started for it");
+
+  const port = await freePort();
+  const off = createBlenderBridge({ port, log: quiet }); // BLENDER_HEADLESS=off, or no Blender found
+  await off.listen();
+  t.after(() => off.close());
+  const child = nodeSpawn(process.execPath, [FAKE], { env: { ...process.env, BLENDER_MCP_PORT: String(port), BLENDER_MCP_TOKEN: "" }, stdio: ["pipe", "ignore", "ignore"], windowsHide: true });
+  t.after(() => child.kill("SIGKILL"));
+  assert.deepEqual(await off.submit("blender_scene", {}, 5000), { ok: true, mode: "background" });
+  assert.equal(off.getStatus().addonMode, "background");
+});
+
 // ── the server's end ──
 
 const BLENDER_SERVER = fileURLToPath(new URL("../../blender/server.mjs", import.meta.url));

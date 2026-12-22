@@ -191,6 +191,10 @@ for tool, args in [("blender_scene", {"action": "transform", "names": ["Scale re
                    ("blender_export", {"action": "export", "names": ["Heart", "Scale reference"], "path": "ref.glb"})]:
     r = D(tool, args)
     check(f"{tool} {args['action']} refuses the dummy", "scale reference: show or hide it with blender_view dummy" in r.get("error", ""), r)
+for name in ["ScaleRef_Grey", "ScaleRef_Face"]:
+    r = D("blender_material", {"action": "set", "name": "Heart", "material": name, "color": "#FF0000"})
+    check(f"material set refuses {name}", "scale reference: show or hide it with blender_view dummy" in r.get("error", ""), r)
+check("the dummy keeps its colors", [m._srgb_hex(m._material_srgb(s.material)) for s in dummy.material_slots] == ["#A3A2A5", "#1B2A35"])
 check("the dummy is unchanged", near(dummy.location, [-4, 0, 0]) and len(dummy.data.polygons) == 42, len(dummy.data.polygons))
 r = D("blender_export", {"action": "check"})
 check("check without names skips the dummy", r.get("objects") and all(o["name"] != "Scale reference" for o in r["objects"]), r)
