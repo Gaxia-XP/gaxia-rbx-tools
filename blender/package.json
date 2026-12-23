@@ -1,6 +1,6 @@
 {
   "name": "gaxia-rbx-tools-blender-server",
-  "version": "8.14.0",
+  "version": "8.14.1",
   "type": "module",
   "private": true,
   "main": "server.mjs",

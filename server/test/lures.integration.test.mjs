@@ -69,7 +69,7 @@ async function callTool(name, args) {
 before(async () => {
   PORT = await freePort();
   child = spawn(process.execPath, [SERVER_PATH], {
-    env: { ...process.env, ROBLOX_MCP_MODE: "inline", ROBLOX_MCP_ALLOW_TOKENLESS: "1", LOCALAPPDATA: APPDATA_DIR, ROBLOX_MCP_PORT: String(PORT) },
+    env: { ...process.env, ROBLOX_MCP_MODE: "inline", ROBLOX_MCP_ALLOW_TOKENLESS: "1", LOCALAPPDATA: APPDATA_DIR, ROBLOX_OPEN_CLOUD_API_KEY: "", ROBLOX_MCP_PORT: String(PORT) },
     stdio: ["pipe", "pipe", "pipe"],
   });
   let out = "";

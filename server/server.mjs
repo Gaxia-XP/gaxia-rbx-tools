@@ -22,7 +22,7 @@ import {
 import { createBridge } from "./lib/http-bridge.mjs";
 import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId, appendNotices, createNoticeCollector, mergeBrokerNotice } from "./lib/broker-client.mjs";
 import { routeCall, normTarget } from "./lib/dispatch-routing.mjs";
-import { credsForPlace, uploadAsset, pollOperation, openCloudCreds, takeImportCreds } from "./lib/open-cloud.mjs";
+import { credsForPlace, uploadAsset, pollOperation, openCloudCreds, fillOpenCloudEnv, takeImportCreds } from "./lib/open-cloud.mjs";
 import { modelName, modelFile, readModel } from "./lib/cloud-models.mjs";
 import { tmpdir } from "node:os";
 import { writeFileSync, unlinkSync, mkdirSync } from "node:fs";
@@ -52,7 +52,7 @@ import { runGaxiaInstall } from "./lib/gaxia.mjs";
 import { runSync, runSyncPull, runSyncRelease, runSyncStatus } from "./lib/studio-sync.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
-const SERVER_VERSION = "8.14.0";
+const SERVER_VERSION = "8.14.1";
 
 // ---------------------------------------------------------------------------
 // HTTP bridge (Roblox plugin talks to this)
@@ -386,7 +386,7 @@ async function opAssetUpload(a, studioTarget) {
   if (!creds) {
     return jsonResult({
       ok: false,
-      error: "Open Cloud isn't configured: set ROBLOX_OPEN_CLOUD_API_KEY and ROBLOX_OPEN_CLOUD_CREATOR_ID (and ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group for a group) in the environment that launches Claude Code.",
+      error: "Open Cloud isn't configured: set ROBLOX_OPEN_CLOUD_API_KEY and ROBLOX_OPEN_CLOUD_CREATOR_ID (and ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group for a group) in the Windows user environment (on another system, where this server is started), then restart the app that runs it.",
     });
   }
   const { operationId, assetType } = await uploadAsset({
@@ -453,7 +453,8 @@ async function importViaEditableMesh(args, send) {
 
 const cloudSession = process.env.ROBLOX_MCP_SESSION_KIND === "cloud";
 const cloudImportCreds = cloudSession ? takeImportCreds() : null;
-const NO_IMPORT_KEY = "The PC has no Open Cloud key, so only part of the model came in: the faces of the first mesh's first material, without colors, textures or other objects. For the whole model, the user sets ROBLOX_OPEN_CLOUD_API_KEY and ROBLOX_OPEN_CLOUD_CREATOR_ID in the Windows user environment, then signs out and in.";
+fillOpenCloudEnv();
+const NO_IMPORT_KEY = `${cloudSession ? "The PC has" : "This server found"} no Open Cloud key and creator id, so only part of the model came in: the faces of the first mesh's first material, without colors, textures or other objects. For the whole model, the user sets ROBLOX_OPEN_CLOUD_API_KEY and ROBLOX_OPEN_CLOUD_CREATOR_ID ${cloudSession ? "in the Windows user environment, then signs out and in" : "in the Windows user environment (on another system, where this server is started), then restarts the app that runs it"}.`;
 
 // A cloud session names a model it exported (lib/cloud-models.mjs), never a file.
 async function opAssetImport(a, studioTarget) {
@@ -489,7 +490,7 @@ async function opAssetImport(a, studioTarget) {
   const pin = await pinnedSubmitter(studioTarget);
   if (pin.error) return jsonResult({ ok: false, via: "editable_mesh", ...pin.error });
   const result = await importViaEditableMesh(a, pin.submit);
-  if (cloudSession && result.ok) result.note = [result.note, NO_IMPORT_KEY].filter(Boolean).join(" ");
+  if (result.ok) result.note = [result.note, NO_IMPORT_KEY].filter(Boolean).join(" ");
   return jsonResult(result);
 }
 

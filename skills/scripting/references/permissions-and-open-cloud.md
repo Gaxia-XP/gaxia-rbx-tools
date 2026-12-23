@@ -4,7 +4,7 @@ Load before any upload, publish, product or pass change, DataStore or MemoryStor
 
 ## What gaxia-rbx-tools does through Open Cloud
 
-gaxia-rbx-tools calls Open Cloud from its Node server with the user's own API key. The key comes from environment variables in the process that launches Claude Code. Only these actions use it:
+gaxia-rbx-tools calls Open Cloud from its Node server with the user's own API key. The key comes from environment variables in the process that launches the server, else from the Windows user environment. Only these actions use it:
 
 - **`asset upload`, `asset import`, `animation publish`.**
   - They call the Assets API: `POST /assets/v1/assets`, then poll `/assets/v1/operations/<id>` until done.
