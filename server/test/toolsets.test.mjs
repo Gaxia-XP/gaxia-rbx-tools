@@ -68,6 +68,7 @@ test("server lists only the selected tools and refuses hidden ones", async () =>
       ROBLOX_MCP_MODE: "inline",
       ROBLOX_MCP_ALLOW_TOKENLESS: "1",
       LOCALAPPDATA: appData,
+      ROBLOX_OPEN_CLOUD_API_KEY: "",
       ROBLOX_MCP_PORT: String(port),
       ROBLOX_MCP_TOOLSETS: "core,bogus",
     },

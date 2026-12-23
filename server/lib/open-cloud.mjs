@@ -7,6 +7,7 @@
  * operation until done:true, return response.assetId. The x-api-key never
  * reaches a log.
  */
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { redactHeaders } from "./http-bridge.mjs";
@@ -111,6 +112,32 @@ export async function pollOperation({ apiKey, operationId, baseUrl = "https://ap
     delay = Math.min(delay * 1.5, 8000);
   }
   throw new Error(`operation ${operationId} not done after ${maxAttempts} polls`);
+}
+
+const ENV_NAMES = ["ROBLOX_OPEN_CLOUD_API_KEY", "ROBLOX_OPEN_CLOUD_CREATOR_ID", "ROBLOX_OPEN_CLOUD_CREATOR_TYPE"];
+
+const queryUserEnv = () => execFileSync(`${process.env.SystemRoot || "C:\\Windows"}\\System32\\reg.exe`,
+  ["query", "HKCU\\Environment", "/f", "ROBLOX_OPEN_CLOUD_", "/v"],
+  { encoding: "utf8", windowsHide: true, timeout: 5_000, stdio: ["ignore", "pipe", "ignore"] });
+
+/**
+ * Some launchers (the Claude desktop app's own chats, Codex) start the server without the
+ * user's variables. When `env` has none of the three, they come from the Windows user
+ * environment. One that is set, even to "", keeps them all as given: a key is never paired
+ * with another source's creator. A cloud session gets none (see importCredsEnv).
+ */
+export function fillOpenCloudEnv(env = process.env, { platform = process.platform, query = queryUserEnv } = {}) {
+  if (platform !== "win32" || env.ROBLOX_MCP_SESSION_KIND === "cloud" || ENV_NAMES.some((name) => env[name] !== undefined)) return;
+  let listing;
+  try {
+    listing = query();
+  } catch {
+    return; // reg.exe exits 1 when no such variable is set
+  }
+  for (const line of listing.split(/\r?\n/)) {
+    const [, name, value] = /^\s+(\S+)\s+REG_(?:EXPAND_)?SZ\s+(\S.*)$/.exec(line) ?? [];
+    if (ENV_NAMES.includes(name?.toUpperCase())) env[name.toUpperCase()] = value.trim();
+  }
 }
 
 /** Open Cloud credentials from the environment, or null when not configured. */

@@ -66,7 +66,7 @@ before(async () => {
   PORT = await freePort();
   broker = fakeBroker();
   await new Promise((r) => broker.listen(PORT, "127.0.0.1", r));
-  const env = { ...process.env, ROBLOX_MCP_MODE: "broker", ROBLOX_MCP_ALLOW_TOKENLESS: "1", LOCALAPPDATA: APPDATA_DIR, ROBLOX_MCP_PORT: String(PORT) };
+  const env = { ...process.env, ROBLOX_MCP_MODE: "broker", ROBLOX_MCP_ALLOW_TOKENLESS: "1", LOCALAPPDATA: APPDATA_DIR, ROBLOX_OPEN_CLOUD_API_KEY: "", ROBLOX_MCP_PORT: String(PORT) };
   for (const k of ["ROBLOX_MCP_TOKEN", "ROBLOX_MCP_TARGET", "ROBLOX_MCP_TOOLSETS", "ROBLOX_MCP_SESSION_NAME"]) delete env[k];
   child = spawn(process.execPath, [SERVER_PATH], { env, stdio: ["pipe", "pipe", "pipe"] });
   child.stderr.resume();

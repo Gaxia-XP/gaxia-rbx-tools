@@ -104,7 +104,7 @@ test("a cloud session's server uploads with the key for asset import, and has no
 
   assert.match(await call("asset", { action: "import", file: join(dir, "..", "x.glb") }), /not a plain model name/);
   assert.match(await call("asset", { action: "upload", file }), /Open Cloud isn't configured/);
-  assert.match(await call("monetize", { action: "list", universe: 1 }), /needs an Open Cloud API key/);
+  assert.match(await call("monetize", { action: "list", universe: 1 }), /a cloud session gets none for it/);
   assert.doesNotMatch(await call("animation", { action: "publish", animation: "game.Workspace.A" }), /asset_id/);
   assert.deepEqual(requests(), []);
 

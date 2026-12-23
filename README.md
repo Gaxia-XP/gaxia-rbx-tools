@@ -283,7 +283,7 @@ Start the server through `launch.mjs`, which installs npm dependencies on first 
 | `ROBLOX_MCP_MODE` | `broker` | `inline` = single-session bridge, no broker |
 | `ROBLOX_MCP_TARGET` | — | Pin this session to a specific Studio |
 | `ROBLOX_MCP_TOOLSETS` | `all` | Expose only some tools. See [Toolsets](#toolsets). |
-| `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` / `ROBLOX_OPEN_CLOUD_CREATOR_TYPE` | — | Open Cloud uploads: `asset upload`/`import`, `animation publish`. `monetize` needs only the key, with scopes `developer-product:read`/`write`, `game-pass:read`/`write`, and `universe.place:write` for the experience. |
+| `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` / `ROBLOX_OPEN_CLOUD_CREATOR_TYPE` | — | Open Cloud uploads: `asset upload`/`import`, `animation publish`. `monetize` needs only the key, with scopes `developer-product:read`/`write`, `game-pass:read`/`write`, and `universe.place:write` for the experience. On Windows, when the server is started with none of the three, it reads them from the Windows user environment; setting one, even to an empty value, turns that off. |
 | `ROBLOX_MCP_REFS_DIR` | `%LOCALAPPDATA%\Roblox-MCP\refs` | Where `design` keeps references and concepts |
 | `OPENAI_API_KEY` / `GEMINI_API_KEY` | — | Enable `design generate` (`ROBLOX_MCP_IMAGE_PROVIDER` picks when both are set) |
 

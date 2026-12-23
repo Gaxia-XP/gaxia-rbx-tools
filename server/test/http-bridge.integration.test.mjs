@@ -14,7 +14,7 @@ import { freePort } from "./free-port.mjs";
 // single-session behavior these guards target, independent of the host box.
 const APPDATA_DIR = mkdtempSync(join(tmpdir(), "gaxia-rbx-tools-itest-"));
 // Env every spawned server.mjs inherits: inline (pre-broker) mode + no token.
-const INLINE_ENV = { ROBLOX_MCP_MODE: "inline", ROBLOX_MCP_ALLOW_TOKENLESS: "1", LOCALAPPDATA: APPDATA_DIR };
+const INLINE_ENV = { ROBLOX_MCP_MODE: "inline", ROBLOX_MCP_ALLOW_TOKENLESS: "1", LOCALAPPDATA: APPDATA_DIR, ROBLOX_OPEN_CLOUD_API_KEY: "" };
 
 // Integration tests for the inline HTTP bridge in server.mjs. We spawn the real
 // server.mjs on an isolated port (never 8765 — that's the live Studio bridge)
