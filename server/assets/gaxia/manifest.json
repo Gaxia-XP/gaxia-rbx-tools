@@ -1,11 +1,11 @@
 {
   "name": "Gaxia Packages",
   "version": "1.0.0",
-  "commit": "63f1a7cd30181cfeb7072bbc5c96f54ad9a2437c",
+  "commit": "d35c25aec4663424d48a01e858a3657d54c4a7b2",
   "ref": "HEAD",
-  "bundle": "1.0.0+63f1a7c",
-  "sha256": "e7fd57d984b0c064a3c3afea06ae7bba41a3e052136a1f30177586445064c5da",
-  "bytes": 751065,
+  "bundle": "1.0.0+d35c25a",
+  "sha256": "9a4695f70bc8f1dadc07f2f5f16c6e2ed6d9e2468d6dac3004249a07dad4e114",
+  "bytes": 761066,
   "roots": {
     "__GaxPkgs": "ReplicatedStorage",
     "__GaxPkgs_Server": "ServerStorage",
