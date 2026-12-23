@@ -19,6 +19,7 @@ local NOT_RUNNING = "The companion isn't reachable on this PC. To install it, ru
 local OLDER = "The companion isn't reachable: an older local server holds the port. Close or update the older Claude Code sessions."
 
 -- nil (no broker answers) or running = false: not reachable, and how to get it
+same("failed Disconnect", companionRow({ ok = true, running = true, state = "connected", message = "Still connected" }, false), "amber", "Still connected", "Disconnect", false)
 same("nil", companionRow(nil, false), "dim", NOT_RUNNING, nil, false)
 same("not running", companionRow({ ok = true, running = false }, false), "dim", NOT_RUNNING, nil, false)
 -- a 404: an older local server without the route has the broker port

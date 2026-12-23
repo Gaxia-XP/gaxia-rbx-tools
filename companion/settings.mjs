@@ -54,7 +54,7 @@ export function openSettings(file = defaultFile()) {
     get: () => ({ server: DEFAULT_SERVER, ...read() }),
     set: (patch) => write({ ...read(), ...patch }),
     clearPairing() {
-      const { token, device, ...rest } = read();
+      const { token, device, shell, ...rest } = read(); // shell access was for that pairing
       write(rest);
     },
   };

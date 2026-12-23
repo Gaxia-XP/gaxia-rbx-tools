@@ -39,7 +39,7 @@ end)
 
 -- Must match the MCP server's version (server/server.mjs SERVER_VERSION); the
 -- server's studio status reports a mismatch as "plugin outdated".
-local PLUGIN_VERSION = "8.12.2"
+local PLUGIN_VERSION = "8.13.0"
 
 local SERVER_URL = "http://localhost:8765" -- Studio refuses HttpService requests to private IPs such as 127.0.0.1 ("Request to private/reserved IP addresses is not allowed"); the name localhost still works
 local POLL_INTERVAL = 0.5
@@ -34399,19 +34399,21 @@ local function companionRow(reply: any?, direct: boolean): { hue: string, detail
     -- the default is buildCloudPairing's OUR_SERVER, repeated so this stays self-contained (tested on its own)
     local server = if state and type(reply.server) == "string" then reply.server else "https://rbx.gaxia-studio.com"
     local host = string.match(server, "^%a[%w+.-]*://([^/?#]+)") or string.match(server, "^([^/?#]+)") or server
+    local message = if state and type(reply.message) == "string" and reply.message ~= "" then reply.message else nil
     if state == "unpaired" then
-        local message = if type(reply.message) == "string" and reply.message ~= "" then reply.message else "Not connected"
-        return { hue = "dim", detail = message, action = "Connect", form = false }
+        return { hue = "dim", detail = message or "Not connected", action = "Connect", form = false }
     elseif state == "pairing" then
         return { hue = "amber", detail = "Waiting for you to enter the code", action = "Cancel", form = true }
+    elseif state == "revoked" then
+        return { hue = "red", detail = "This PC was disconnected on the website.", action = "Pair again", form = false }
+    elseif message then -- a Disconnect that failed
+        return { hue = "amber", detail = message, action = "Disconnect", form = false }
     elseif state == "connecting" then
         return { hue = "amber", detail = "Connecting", action = "Disconnect", form = false }
     elseif state == "offline" then
         return { hue = "amber", detail = `No connection to {host}. Trying again.`, action = "Disconnect", form = false }
     elseif state == "connected" then
         return { hue = "green", detail = `Connected \u{B7} {host}`, action = "Disconnect", form = false }
-    elseif state == "revoked" then
-        return { hue = "red", detail = "This PC was disconnected on the website.", action = "Pair again", form = false }
     end
     local detail = if type(reply) == "table" and reply.older == true
         then "The companion isn't reachable: an older local server holds the port. Close or update the older Claude Code sessions."

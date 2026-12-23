@@ -605,3 +605,12 @@ test("a companion that refuses what this cloud allows is older: COMPANION_OUTDAT
   assert.equal(json(await call("asset", { action: "import", file: "C:/chest.glb" })).code, "FILES_OFF");
   session.close();
 });
+
+test("the shell goes only to a companion that knows it", async (t) => {
+  const old = await paired(t, { version: "8.12.1" });
+  assert.equal(json(await (await connect(t, old.cloud)).call("shell", { action: "output" })).code, "COMPANION_OUTDATED");
+  assert.equal(old.children.length, 0, "no channel: it would be ignored and the caller left waiting");
+  const now = await paired(t, { version: "8.13.0" });
+  assert.deepEqual(json(await (await connect(t, now.cloud)).call("shell", { action: "output" })), { did: "shell" });
+  assert.equal(now.children[0].server, "shell");
+});

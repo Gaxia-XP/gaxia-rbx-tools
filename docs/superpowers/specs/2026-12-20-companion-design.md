@@ -21,14 +21,14 @@ the tools work on are within reach.
 
 ## Non-goals
 
-- General access to the PC: no file browsing, no shell, no reading files back to the chat. The pictures the tools show
+- General access to the PC (but see `2026-12-22-companion-shell-design.md`, off until switched on): no file browsing, no shell, no reading files back to the chat. The pictures the tools show
   today (screenshots, renders, design images) are the exception.
 - Working while the PC is off, or opening Studio or a Blender window by itself. Blender without a window is the
   exception (below).
 - More than one Blender window. macOS and Linux for the companion (Windows first, as for the plugin's setup).
 - Accounts other than those in `ALLOWED_ROBLOX_USER_IDS`.
 
-**It would be a failure if** a cloud session could touch a file outside the folders the owner chose, if a command ran
+**It would be a failure if**, with shell access off, a cloud session could touch a file outside the folders the owner chose, if a command ran
 twice, or if local-only users had to install or pair anything new.
 
 ## Approaches

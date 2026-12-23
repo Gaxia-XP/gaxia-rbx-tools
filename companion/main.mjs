@@ -7,8 +7,8 @@
  * broker every 2 s and takes the island's requests from the answer (pair, cancel,
  * unpair), and runs the link to the cloud while it is paired.
  *
- * The pipe answers lines: "status" gets one line of JSON, "stop" gets "ok" and ends the
- * program. The device token is in no report, log line or pipe answer; the log has no
+ * The pipe answers lines: "status" gets one line of JSON, "allow-shell" and "deny-shell"
+ * switch the shell tool (shell.mjs) and say so in JSON, "stop" gets "ok" and ends the program. The device token is in no report, log line or pipe answer; the log has no
  * pairing code either. Run as `node companion/main.mjs`.
  */
 import { createHash } from "node:crypto";
@@ -25,6 +25,7 @@ import { startChild } from "./child.mjs";
 import { createLink } from "./link.mjs";
 import { createPairing } from "./pairing.mjs";
 import { DEFAULT_SERVER, defaultFile, openSettings } from "./settings.mjs";
+import { createShell, shellLog } from "./shell.mjs";
 
 export const VERSION = JSON.parse(readFileSync(new URL("../server/package.json", import.meta.url), "utf8")).version;
 
@@ -36,6 +37,7 @@ const MAX_PIPE_LINE = 64;
 const SOCKET_END_MS = 1_000; // a pipe client that doesn't close is cut
 const TAKEOVER_LOCK_STALE_MS = 10_000; // a takeover lock this old was left by a crash
 const REVOKED = "This PC was disconnected on the web. Pair it again from the Cloud row.";
+const UNPAIR_FAILED = "Still paired: this PC couldn't change its settings file. Press Disconnect again. Shell access is off.";
 const BROKER_LINES = {
   ok: "broker: reporting",
   older: "broker: an older local server holds the port, without the companion's mailbox",
@@ -139,7 +141,7 @@ const answers = (pipeName) => new Promise((resolve) => {
  * Sends one line to the copy on `pipeName`; resolves with the first line of its answer,
  * or null when no copy answers within `timeoutMs`.
  */
-export function askPipe(pipeName, line, timeoutMs = 3_000) {
+export function askPipe(pipeName, line, timeoutMs = 3_000, late = null) {
   return new Promise((resolve) => {
     const socket = net.connect(pipeName);
     let text = "";
@@ -148,7 +150,7 @@ export function askPipe(pipeName, line, timeoutMs = 3_000) {
       socket.destroy();
       resolve(answer);
     };
-    const timer = setTimeout(() => done(null), timeoutMs);
+    const timer = setTimeout(() => done(late), timeoutMs);
     socket.setEncoding("utf8");
     socket.once("connect", () => socket.write(`${line}\n`));
     socket.on("data", (chunk) => {
@@ -202,7 +204,7 @@ async function takePipe(pipe, pipeName) {
  * `bridgePort` only when one is given, with `addonToken` guarding the add-on's routes.
  * `startChild` is for tests.
  */
-export async function runCompanion({ settings, brokerPort, bridgePort, addonToken = "", pipeName, fetch = globalThis.fetch, log: write, onStart = () => {}, startChild: start = startChild, idleMs }) {
+export async function runCompanion({ settings, brokerPort, bridgePort, addonToken = "", pipeName, shellLogFile, fetch = globalThis.fetch, log: write, onStart = () => {}, startChild: start = startChild, idleMs, lostMs }) {
   const log = (line) => {
     try { write(line); } catch {} // a full disk ends no program
   };
@@ -229,10 +231,18 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
     // The Open Cloud key goes to Studio's server only, for asset import only.
     env: { ...options.env, ...brokerEnv, ...(options.server === "roblox" && importCredsEnv()) },
   }));
+  // Without a file for its log the shell tool runs nothing.
+  const shell = createShell({
+    settings,
+    log: shellLogFile ? shellLog(shellLogFile) : () => { throw new Error("no log file"); },
+    offHint: ` In a PowerShell window there: node "$env:USERPROFILE\\.gaxia-rbx-tools\\${VERSION}\\companion\\install.mjs" allow-shell`,
+  });
+  const spawnChild = (options) => (options.server === "shell" ? shell.open(options) : children.spawnChild(options));
   let running = true;
   let link = null;
   let linkState = null;
   let revoked = false;
+  let unpairFailed = false; // Disconnect was pressed, but the token is still saved
   let loggedState = null;
   let brokerState = null;
   let settingsError = null;
@@ -261,7 +271,7 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
     const p = pairing.report();
     if (p.state === "pairing") return p;
     const { server, device } = saved();
-    if (link) return { state: linkState, server, device };
+    if (link) return { state: linkState, server, device, ...(unpairFailed && { message: UNPAIR_FAILED }) };
     if (settingsError) return { state: "unpaired", message: settingsError };
     if (revoked) return { state: "revoked", server, message: REVOKED };
     return { ...p, server };
@@ -278,17 +288,20 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
   function startLink() {
     link?.stop();
     link = null;
+    unpairFailed = false;
+    shell.endAll("off", { forget: true }); // they belong to the pairing before
     revoked = false;
     const { server, token } = saved();
     if (token) {
       const started = createLink({
-        server, token, version: VERSION, fetch, spawnChild: children.spawnChild, ...(idleMs !== undefined && { idleMs }), // idleMs: for tests
+        server, token, version: VERSION, fetch, spawnChild, onLost: () => shell.endAll("cloud"), ...(idleMs !== undefined && { idleMs }), ...(lostMs !== undefined && { lostMs }), // both for tests
         onState(state) {
           if (link !== started) return;
           linkState = state;
           if (state === "revoked") {
             link = null;
             revoked = true;
+            shell.off();
             try { settings.clearPairing(); } catch (e) { log(`couldn't forget the revoked token: ${e.message}`); }
           }
           changed();
@@ -302,13 +315,16 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
   }
 
   function unpair() {
+    shell.off(); // also when the token can't be forgotten
     let told;
     try {
       told = pairing.unpair();
     } catch (e) { // nothing changed: the token is saved, and its link runs on
       log(`unpair failed: ${e.message}`);
+      unpairFailed = true;
       return;
     }
+    unpairFailed = false;
     const old = link;
     link = null; // before the cloud revokes it: its "revoked" is no news
     revoked = false;
@@ -369,10 +385,24 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
 
   function status() {
     const { state, server } = current();
-    return { state, server, device: saved().device ?? null, version: VERSION, sessions: children.count(), holdingBroker: broker.holding, holdingBridge: bridge?.holding ?? false, pid: process.pid };
+    return { state, server, device: saved().device ?? null, version: VERSION, sessions: children.count(), shell: shell.isOn() ? "on" : "off", commands: shell.count(), holdingBroker: broker.holding, holdingBridge: bridge?.holding ?? false, pid: process.pid };
+  }
+
+  function switchShell(on) {
+    try {
+      if (on && !shell.allow()) return { error: "This PC isn't paired with the cloud. Pair it first, from the Cloud row in Studio." };
+      if (!on) shell.deny();
+      if (on) unpairFailed = false; // this pairing is wanted again
+    } catch (e) {
+      const why = `can't be saved (${e.code ?? e.message})`;
+      return { error: on ? `The setting ${why}.` : `Shell access is off now and its commands are ended, but that ${why}, so it would be on again after a restart. Run deny-shell again.` };
+    }
+    log(`shell access ${on ? "on" : "off"}`);
+    return { shell: on ? "on" : "off" };
   }
 
   function answer(line) {
+    if (line === "allow-shell" || line === "deny-shell") return switchShell(line === "allow-shell");
     if (line !== "status") return { error: "unknown command" };
     try { return status(); } catch (e) { return { error: `no status: ${e.message}` }; }
   }
@@ -410,7 +440,7 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
           socket.end();
           setTimeout(() => socket.destroy(), SOCKET_END_MS).unref();
         }
-        await Promise.allSettled([link?.stop(), broker.stop(), bridge?.stop(), pipeClosed]);
+        await Promise.allSettled([link?.stop(), shell.close(), broker.stop(), bridge?.stop(), pipeClosed]);
         log("stopped");
       } finally {
         link = null;
@@ -431,6 +461,7 @@ export function runMain({ folder, pipeName, brokerPort, bridgePort }) {
   return runCompanion({
     settings: openSettings(join(folder, "companion.json")), brokerPort, pipeName,
     bridgePort, addonToken: (process.env.BLENDER_MCP_TOKEN || "").trim(),
+    shellLogFile: join(folder, "shell.log"),
     log: appendLog(file), onStart: () => openLog(file),
   });
 }

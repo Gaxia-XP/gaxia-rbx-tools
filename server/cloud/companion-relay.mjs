@@ -5,7 +5,7 @@
  * server on the PC; the companion long-polls POST /companion/poll for the events
  * of all its channels and posts what its servers say to POST /companion/messages,
  * with its device token in x-mcp-token. Everything is in memory.
- *   poll      { boot, poll, ack, version } -> { relay, events }
+ *   poll      { boot, poll, ack, version, back? } -> { relay, events }
  *   messages  { boot, batch, items } -> { ok: true }
  *   unpair    (no body) -> { ok: true }: the device revokes itself
  *
@@ -354,7 +354,8 @@ export function createCompanionRelay({
     else changeBoot(link, body.boot);
     link.polls = body.poll;
     const entries = link.queue.pending.splice(0);
-    if (entries.length > 0) write(link, res, entries);
+    // `back`: the PC had lost us, and ends its shell commands unless it hears from us soon.
+    if (entries.length > 0 || body.back === true) write(link, res, entries);
     else park(link, res);
   }
 

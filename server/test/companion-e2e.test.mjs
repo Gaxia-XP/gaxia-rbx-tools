@@ -87,7 +87,7 @@ function askPipe(pipeName, line) {
 }
 
 /** The real cloud app with a memory store, on a free port. */
-async function startCloud() {
+async function startCloud(log = () => {}) {
   const store = createMemoryStore();
   await store.upsertUser({ id: OWNER, name: "Maker" }, Date.now());
   await store.addClient({ client_id: "test", secret_hash: "x", name: "Claude", redirect_uris: [] }, Date.now());
@@ -96,7 +96,7 @@ async function startCloud() {
   const base = `http://127.0.0.1:${server.address().port}`;
   const app = createCloudApp({
     store, publicUrl: base, cookieSecret: "c".repeat(40), roblox: {}, allowedUserIds: new Set([OWNER]),
-    now: Date.now, log: () => {},
+    now: Date.now, log,
     relayOptions: { pollHoldMs: 100, controlHoldMs: 100 },
     companionOptions: { pollHoldMs: 100 },
   });
@@ -585,4 +585,121 @@ test("a cloud session sends a model from Blender into Studio by name", { timeout
   const refused = json(await session.call("asset", { action: "import", file: "chest" }));
   assert.equal(refused.ok, false);
   assert.equal(refused.note, undefined);
+});
+
+test("the shell: off until the PC allows it, off again after a revoke, nothing of it in the cloud", { timeout: 90_000, skip: process.platform === "win32" ? false : "Windows PowerShell only" }, async (t) => {
+  const stops = [];
+  t.after(async () => {
+    for (const stop of stops.reverse()) await stop().catch(() => {});
+  });
+  const cloudLog = [];
+  const cloud = await startCloud((...line) => cloudLog.push(line));
+  stops.push(() => cloud.close());
+  const audited = [];
+  const { addAudit } = cloud.store;
+  cloud.store.addAudit = (row) => { audited.push(row); return addAudit.call(cloud.store, row); };
+  const device = await pairCompanion(cloud.store);
+  const settings = openSettings(join(SANDBOX, "shell-companion.json"));
+  settings.set({ server: cloud.base, token: device.token, device: "Home PC" });
+  const pipeName = newPipe();
+  const logs = [];
+  const shellLogFile = join(SANDBOX, "shell.log");
+  const companion = await runCompanion({ settings, brokerPort: await freePort(), pipeName, shellLogFile, log: (line) => logs.push(line) });
+  stops.push(() => companion.stop());
+  await until(() => logs.includes("state: connected"), "the companion's link");
+  const { client, call } = await connect(cloud, "Claude One");
+  stops.push(() => client.close());
+  const run = (command) => call("shell", { action: "run", command, cwd: SANDBOX });
+
+  const tool = (await client.listTools()).tools.find(({ name }) => name === "shell");
+  assert.equal(tool.annotations.destructiveHint, true);
+  const refused = json(await run("'x'"));
+  assert.equal(refused.code, "SHELL_OFF");
+  assert.match(refused.error, /node "\$env:USERPROFILE\\\.gaxia-rbx-tools\\\d+\.\d+\.\d+\\companion\\install\.mjs" allow-shell$/);
+  assert.equal(existsSync(shellLogFile), false);
+
+  assert.deepEqual(JSON.parse(await askPipe(pipeName, "allow-shell")), { shell: "on" });
+  assert.equal(JSON.parse(await askPipe(pipeName, "status")).shell, "on");
+  const ran = json(await run("Write-Output 'สวัสดี-only-here'"));
+  assert.deepEqual([ran.output, ran.exit_code, ran.pc], ["สวัสดี-only-here\r\n", 0, "Home PC"]);
+  assert.match(readFileSync(shellLogFile, "utf8"), /สวัสดี-only-here/);
+  assert.ok(audited.some(({ detail }) => detail.type === "shell run"));
+  assert.ok(!JSON.stringify([audited, logs, cloudLog]).includes("only-here"), "a command in a log that isn't the PC's shell log");
+
+  const cut = run("Start-Sleep 60");
+  await until(async () => JSON.parse(await askPipe(pipeName, "status")).commands === 1, "the command");
+  await cloud.store.revokeDevice(OWNER, device.id, Date.now());
+  cloud.app.companionRelay.forgetDevice(device.id);
+  await until(() => logs.includes("state: revoked"), "the revoke");
+  await until(async () => JSON.parse(await askPipe(pipeName, "status")).commands === 0, "the command's end");
+  assert.equal(JSON.parse(await askPipe(pipeName, "status")).shell, "off");
+  assert.match(JSON.parse(await askPipe(pipeName, "allow-shell")).error, /isn't paired/);
+  await cut.catch(() => {});
+});
+
+test("the shell in the running companion: Disconnect ends it even when that can't be saved, and so do a new pairing and a lost cloud", { timeout: 90_000, skip: process.platform === "win32" ? false : "Windows PowerShell only" }, async (t) => {
+  const stops = [];
+  t.after(async () => {
+    for (const stop of stops.reverse()) await stop().catch(() => {});
+  });
+  const requests = []; // what the island asks for, through the broker's mailbox
+  const calls = []; // what the cloud sends
+  const answers = new Map();
+  let offline = false;
+  const token = "device-token-e2e";
+  let seq = 0;
+  const reply = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+  const fetch = async (url, { body } = {}) => {
+    const { pathname } = new URL(url);
+    if (pathname === "/companion/report") return reply({ requests: requests.splice(0) });
+    if (offline) throw new Error("offline");
+    if (pathname === "/companion/poll") {
+      for (let i = 0; i < 10 && calls.length === 0; i++) await sleep(20);
+      return reply({ relay: "r", events: calls.splice(0).map((event) => ({ seq: ++seq, session: "session-one", server: "shell", ...event })) });
+    }
+    if (pathname === "/companion/messages") {
+      for (const { message } of JSON.parse(body).items) if (message) answers.set(message.id, JSON.parse(message.result.content[0].text));
+      return reply({ ok: true });
+    }
+    if (pathname === "/studio/pair/start") return reply({ code: "ABCD", token, expires_in: 600 });
+    if (pathname === "/studio/pair/status") return reply({ status: "paired", device: { name: "Home PC" } });
+    return reply({ ok: true });
+  };
+  const settings = openSettings(join(SANDBOX, "shell-main.json"));
+  settings.set({ server: "https://cloud.example", token, device: "Home PC" });
+  const pipeName = newPipe();
+  const logs = [];
+  const companion = await runCompanion({ settings, fetch, lostMs: 3_000, brokerPort: await freePort(), pipeName, shellLogFile: join(SANDBOX, "shell-main.log"), log: (line) => logs.push(line) });
+  stops.push(() => companion.stop());
+  const status = async () => JSON.parse(await askPipe(pipeName, "status"));
+  let ids = 0;
+  const start = async () => {
+    assert.deepEqual(JSON.parse(await askPipe(pipeName, "allow-shell")), { shell: "on" });
+    const id = ++ids;
+    calls.push({ type: "open", client: "Claude", identity: "identity-one" }, { type: "message", message: { jsonrpc: "2.0", id, method: "tools/call", params: { name: "shell", arguments: { action: "run", command: "Start-Sleep 80", cwd: SANDBOX } } } });
+    await until(async () => (await status()).commands === 1, "the command");
+    return id;
+  };
+  const ended = () => until(async () => (await status()).commands === 0, "the command's end");
+  await until(() => logs.includes("state: connected"), "the link");
+
+  const { clearPairing } = settings;
+  settings.clearPairing = () => { throw Object.assign(new Error("EACCES"), { code: "EACCES" }); };
+  await start();
+  requests.push({ action: "unpair" });
+  await ended();
+  assert.equal((await status()).shell, "off");
+  settings.clearPairing = clearPairing;
+
+  await start();
+  requests.push({ action: "pair", server: "https://cloud.example" });
+  await ended();
+  assert.equal((await status()).shell, "off", "a new pairing needs a new yes");
+  await until(async () => (await status()).state === "connected", "the new pairing's link");
+
+  await start();
+  offline = true;
+  await ended();
+  assert.equal((await status()).shell, "on", "access stays; only the commands end");
+  assert.match(readFileSync(join(SANDBOX, "shell-main.log"), "utf8").trim().split("\n").at(-1), /no contact with the cloud/);
 });

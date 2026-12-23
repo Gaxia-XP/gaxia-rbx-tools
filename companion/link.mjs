@@ -18,6 +18,7 @@
 import { randomUUID } from "node:crypto";
 import { forgetSessionId } from "../server/lib/broker-client.mjs";
 import { checkCall } from "../server/lib/companion-policy.mjs";
+import { steadyClock } from "./clock.mjs";
 import { cloudSessionId, startChild } from "./child.mjs";
 
 const HELD_MS = 2_000; // a poll open this long means the cloud is there
@@ -42,7 +43,7 @@ const SESSION_RE = /^[A-Za-z0-9_-]{8,80}$/;
 // Besides tools/call, which is checked, and responses to the child's own requests.
 const PASSED = new Set(["initialize", "notifications/initialized", "notifications/cancelled", "ping", "tools/list"]);
 
-const SERVERS = new Set(["roblox", "blender"]);
+const SERVERS = new Set(["roblox", "blender", "shell"]);
 const REFUSED = {
   TOO_MANY_SESSIONS: "This PC already runs as many cloud sessions as it can, and all are busy. Try again when one is done.",
 };
@@ -83,6 +84,8 @@ export function createLink({
   maxSessions = 6, // cloud sessions with children, however many channels (servers) each has
   idleMs = 30 * 60_000,
   onState = () => {},
+  onLost = () => {}, // once per loss: no contact with the cloud for lostMs, time asleep included
+  lostMs = 120_000,
   now = Date.now,
   pollTimeoutMs = 40_000,
 }) {
@@ -91,6 +94,10 @@ export function createLink({
   let ticker = null;
   let lastTick = 0;
   let wakes = 0; // times the PC woke up
+  const clock = steadyClock(now);
+  let contactAt = clock(); // when the cloud last answered a poll
+  let cut = false; // the last poll got no answer: ask for the next one's at once, which counts as contact
+  let lost = false;
   const cuts = new Set(); // each ends one request or wait at once
   const stopping = new Map(); // promise of a child that is ending -> its identity: processes still
   const stoppingIds = new Map(); // identity -> the promise of its Studio child that is ending (it holds the broker session)
@@ -164,6 +171,13 @@ export function createLink({
   }
 
   // ── to the cloud ──
+
+  /** Tell of a loss, on each tick and before an answered poll counts as contact again. */
+  function checkContact() {
+    if (lost || clock() - contactAt <= lostMs) return;
+    lost = true;
+    try { onLost(); } catch (e) { console.error(`[companion] onLost failed: ${e?.message}`); }
+  }
 
   const withoutKey = (key) => outbox.filter((entry) => entry.key !== key);
 
@@ -464,14 +478,18 @@ export function createLink({
 
   /** One poll. Returns whether it was answered. */
   async function poll() {
-    const body = JSON.stringify({ boot, poll: ++polls, ack, version });
+    const body = JSON.stringify({ boot, poll: ++polls, ack, version, ...(cut && { back: true }) });
     const held = setTimeout(() => setState("connected"), HELD_MS);
     const { status, answer } = await post("/companion/poll", body).catch(() => ({ status: 0 }));
     clearTimeout(held);
     if (!running) return false;
+    if (status === 0 || status >= 500) cut = true;
     if (status === 401) revoke();
     if (status === 409 && answer?.code === "OLD_POLL") restart(); // another poll took this boot's place
     if (status !== 200 || !isPollAnswer(answer)) return false;
+    checkContact();
+    contactAt = clock();
+    lost = cut = false;
     setState("connected");
     if (!running) return false; // onState stopped it
     // Not for a boot's first: after an OLD_POLL the wait must grow when the next boot goes the same way.
@@ -493,6 +511,7 @@ export function createLink({
 
   function tick() {
     checkClock();
+    checkContact();
     for (const s of [...sessions.values()]) {
       if (s.waiting.size === 0 && now() - s.usedAt > idleMs) end(s);
     }
@@ -515,6 +534,7 @@ export function createLink({
       running = true;
       newBoot();
       lastTick = now();
+      contactAt = clock();
       ticker = setInterval(tick, TICK_MS);
       setState("connecting");
       pollOn();

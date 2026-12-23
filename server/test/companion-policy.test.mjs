@@ -2,10 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TOOLS } from "../tools.mjs";
 import { BLENDER_TOOLS } from "../../blender/tools.mjs";
+import { SHELL_TOOLS } from "../shell-tool.mjs";
 import { POLICY, checkCall, allowedTools } from "../lib/companion-policy.mjs";
 
 test("every action of every tool is classified", () => {
-  for (const [server, tools] of [["roblox", TOOLS], ["blender", BLENDER_TOOLS]])
+  for (const [server, tools] of [["roblox", TOOLS], ["blender", BLENDER_TOOLS], ["shell", SHELL_TOOLS]])
     for (const t of tools)
       for (const a of t.inputSchema.properties.action?.enum ?? ["*"])
         assert.ok(["ok", "files", "off"].includes(POLICY[server][t.name]?.[a]), `${t.name} ${a} is not classified`);
