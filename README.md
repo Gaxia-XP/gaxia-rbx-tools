@@ -228,6 +228,8 @@ The companion is a small program on a Windows PC that lets a cloud session (clau
 
 Cloud sessions can use Blender on that PC too, and send the models into Studio: `blender_export export` and `asset import` take a model name instead of a path, and the import uploads to your Roblox account (or to the group that owns the open place) with the Open Cloud key set on the PC. Not available: `blender_scene save`, `blender_material texture`, `blender_view reference`, or `blender_python` (see [what works through the companion](server/cloud/README.md#what-works-through-the-companion)).
 
+Cloud sessions can also run PowerShell commands on that PC with the `shell` tool, but only after you turn it on there: run the installed copy's `companion\install.mjs allow-shell` and type yes. A cloud session can then do everything you can do on that PC, without asking before each command. Every command is written to `%LOCALAPPDATA%\Roblox-MCP\shell.log`; `deny-shell` or Disconnect ends what runs and turns it off. See the [design](docs/superpowers/specs/2026-12-22-companion-shell-design.md).
+
 Run the install in a PowerShell you open from the Start menu, outside the Claude desktop app: not in the app's Terminal tab, and not by Claude. Programs the app starts see a private copy of `%LOCALAPPDATA%` and of part of `HKCU`, so the companion installed from there may never start.
 
 ```powershell
