@@ -1,6 +1,17 @@
-# Gaxia RBX Tools (v8.14.0)
+# Gaxia RBX Tools (v8.14.1)
 
 🇬🇧 [English README](README.md)
+
+### v8.14.1 — แชตในแอป Claude และ Codex นำเข้าโมเดลแบบมีสีได้
+
+- **ปัญหาเดิม:** แชตในแอป Claude (ที่ไม่ใช่ Code tab) และ Codex เปิด server โดยไม่ส่ง Open Cloud key ที่ตั้งไว้ใน Windows มาให้ `asset import` จึงเอาเข้ามาได้แค่รูปทรงสีเทา และบอกว่าเครื่องไม่มี key (#235)
+- **ตอนนี้:** บน Windows ถ้า server ไม่ได้รับตัวแปร `ROBLOX_OPEN_CLOUD_*` มาเลย จะอ่านจากตัวแปรผู้ใช้ของ Windows เอง แชตในแอปและ Codex จึงใช้ `asset upload`, `animation publish` และ `monetize` ได้ด้วย
+- **ปิดได้:** ตั้ง `ROBLOX_OPEN_CLOUD_API_KEY` เป็นค่าว่างใน config ของ server
+- **session บน cloud เหมือนเดิม:** ใช้ key ได้แค่ตอน `asset import`
+- **ข้อความเตือน:** บอกว่าต้องตั้ง key ที่ไหน และถ้านำเข้าโดยไม่มี key จะบอกว่าโมเดลเข้ามาแค่ส่วนไหน
+- **ยังไม่ได้ทดสอบ:** แชตจริงในแอป และการอัปโหลดขึ้น Roblox จริงด้วยวิธีนี้
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วเปิดแอป Claude ใหม่ plugin ใน Studio, add-on ของ Blender และตัวกลางเปลี่ยนแค่เลขรุ่น
 
 ### v8.14.0 — ข้อความกิลด์ผ่านตัวกรอง และไข่ทำตามกฎของสุ่มของ Roblox
 
