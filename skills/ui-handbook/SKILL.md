@@ -1,6 +1,6 @@
 ---
 name: ui-handbook
-description: "Game-neutral Roblox UI kit: a field guide (screen sizes, safe areas, Roblox's top bar row, phone dead zones, the bugs you will hit and their fixes) plus drop-in Luau components to pick one by one (Theme with 3 ready looks, Panel, SafeArea, WindowStack, SideRail, CardGrid, Motion, Toast) with use cases for any genre. Use when building or fixing any Roblox GUI in code: a shop, inventory, collection, quest log, settings, HUD, toast; when UI breaks on phones (notch, cut off, under the thumbstick, floating above the bottom); or when windows must close on a game event. Thai triggers: ทำ UI, หน้าต่าง, ร้านค้า, กระเป๋า, inventory, แถบข้าง, การ์ด, แจ้งเตือน, UI บนมือถือพัง, จุดอับบนจอ."
+description: "Game-neutral Roblox UI kit: a field guide (screen sizes, safe areas, Roblox's top bar row, phone dead zones, the bugs you will hit and their fixes) plus drop-in Luau components to pick one by one (Theme with 3 ready looks, Panel, SafeArea, WindowStack, SideRail, CardGrid, Motion, Toast, studs-style StudNotify) with use cases for any genre. Use when building or fixing any Roblox GUI in code: a shop, inventory, collection, quest log, settings, HUD, toast; when UI breaks on phones (notch, cut off, under the thumbstick, floating above the bottom); or when windows must close on a game event. Thai triggers: ทำ UI, หน้าต่าง, ร้านค้า, กระเป๋า, inventory, แถบข้าง, การ์ด, แจ้งเตือน, UI บนมือถือพัง, จุดอับบนจอ."
 user-invocable: true
 ---
 
@@ -52,6 +52,7 @@ what you need; each component is one ModuleScript with its own README.
 | [CardGrid](components/card-grid/README.md) | Data-driven item cards: scrolling grid or pages with < > and dots; keys, filters (tabs), empty state | shop, inventory, collection, quest log, server list |
 | [Motion](components/motion/README.md) | Pop in/out, press squash, bump, count-up numbers, all on UIScale only | every window and button, coin counters |
 | [Toast](components/toast/README.md) | Stacking short messages by kind, de-duplicated, auto-expiring | rewards, errors, "saved", "inventory full" |
+| [StudNotify](components/studs/README.md) | Studs-style toasts and an edge-to-edge announcement band, with the stud tile and icons (PNG + SVG) | a game whose UI uses studs, instead of Toast; server-wide events |
 
 ## Rules that hold for every component
 

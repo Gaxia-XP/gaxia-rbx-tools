@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24">
+  <!-- One raised stud, lit from the top left. The face is almost clear, so the tile takes the colour under it. -->
+  <defs>
+    <mask id="light"><rect width="24" height="24" fill="white"/><rect x="5" y="5" width="16" height="16" rx="4" fill="black"/></mask>
+    <mask id="dark"><rect width="24" height="24" fill="white"/><rect x="3" y="3" width="16" height="16" rx="4" fill="black"/></mask>
+  </defs>
+  <rect x="5" y="5" width="14" height="14" rx="3" fill="white" fill-opacity=".10"/>
+  <rect x="3" y="3" width="17" height="17" rx="4" fill="white" fill-opacity=".40" mask="url(#light)"/>
+  <rect x="4" y="4" width="17" height="17" rx="4" fill="black" fill-opacity=".32" mask="url(#dark)"/>
+</svg>

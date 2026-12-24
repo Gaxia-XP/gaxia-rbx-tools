@@ -10,6 +10,7 @@ How to install and use the tools is in the repo's [README](../README.md) ([Thai]
 | `superpowers/notes/` | Measurements: pathfinding facts, `pathfinding-bench/` results, `pathfinding-probes/` scripts |
 | `launch/` | The DevForum post and the script that recorded the demo |
 | `media/` | The README's demo clips |
+| `ui-concepts/` | UI mockups the owner picked from, one folder per kit, with what was picked |
 | `BUGREPORT-multistudio-concurrent-routing.md` | How two Studio windows came to share one queue (fixed 2026-09-05) |
 
 Designs, plans, and bug reports are records of their date. Paths in them can be older than the code:
