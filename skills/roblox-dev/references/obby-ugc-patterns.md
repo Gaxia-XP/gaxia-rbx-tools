@@ -979,3 +979,71 @@ themselves is in `ugc-items.md`.
   which would have put every coil owner out mid-jump). Compute the bound from the pass, not from a plain jump.
 - Client-made glowing parts need `DayNightIgnore` on their lights, or the day/night lamp
   switch turns them off by day.
+
+## Badges (obby-for-robux, 2026-11-15)
+
+- **API** (docs, 2026-11):
+  - `BadgeService:AwardBadgeAsync(userId, badgeId)` yields and returns a boolean.
+  - `AwardBadge` and `UserHasBadge` are deprecated.
+  - `CheckUserBadgesAsync(userId, {ids})` returns the ids the user owns. That is one call per join, instead of one `UserHasBadgeAsync` per badge.
+  - The docs state no rate limits.
+  - A disabled badge can't be earned (`GetBadgeInfoAsync(id).IsEnabled`).
+- **Creating badges is the owner's job.**
+  - In the Creator Dashboard: hover the game → ⋯ → Create Badge.
+  - Each game gets 5 free badges "in a 24-hour period (GMT)"; each extra one costs 100 Robux.
+  - Open Cloud badge creation hit the transaction classifier (2026-10-18), so agents can't create them.
+  - Plan the creation order across days so nothing is paid.
+- **Check each id the owner sends before it goes into code:**
+  - GET `https://badges.roblox.com/v1/badges/<id>` (public, no key). Check:
+    - `awardingUniverse.id` is the game's universe;
+    - `enabled` is true;
+    - `name` matches the slot it goes into.
+  - The owner may type names differently from the plan. The 2026-11-15 set came in lowercase with empty descriptions.
+  - Say so, and point to the planned text so the owner can paste it in Creator Hub (Engagement → Badges).
+- **Awarder pattern:** one standalone server Script that only reads the save, so no other service changes.
+  - When it checks: every 10 s, plus once when `DataReady` flips.
+  - Each check calls `DataService.GetData(player)` and tests each rule, e.g. wins ≥ 1/10/50, daily streak ≥ 7, a counted tower climb, all hidden gifts found, any redeem.
+  - Per player and session it keeps:
+    - `given` (owned, awarded or in flight);
+    - a retry count, max 3 per failing badge;
+    - a busy flag;
+    - an `xpcall` around the check.
+  - Live servers skip ids of 0.
+  - Studio prints instead of awarding, ids of 0 included, so the rules can be checked before the badges exist.
+  - Log one line when the script starts (`running (live: awards badges)`) and one per live award (`<name> got <Key> (<id>)`); failures warn.
+    - Before these lines, a success printed nothing. After a publish, "no badge" then looked the same as "not running".
+- **Checking a live award (2026-11-16):**
+  - Have the owner read F9 → Log → Server in the live game, filtered on `BadgeAwarder`.
+  - The docs promise only that the badge shows at once in the player's Inventory → Badges, not a popup.
+  - Don't take the public numbers as proof. `statistics.awardedCount` and the games API `playing` read 0 for minutes while the owner said they were in the game.
+    - After the republish with the log lines, `welcome` went from 0 to 1.
+  - `badges.roblox.com/v1/users/<id>/badges/awarded-dates` answers 403 without a login.
+  - Cast the save to a local type that lists only the fields read (`DataService.GetData(player) :: Save?`). The script then type-checks even where the module's types don't resolve.
+- **Check what a stat really counts before a badge uses it.**
+  - obby-for-robux `data.wins` holds old obby finishes as well as mini game wins.
+  - So obby-era winners get the win badges on their next join.
+  - Fine, but say so to the owner and keep the badge text true for both.
+- **Testing without Studio:** load the Script's source in Lune with mocked services:
+
+  ```lua
+  local src = fs.readFile(path):gsub("\n(%s*)const ", "\n%1local ") -- Lune 0.10.5 predates `const`
+  local env = { game = mockGame, require = mockRequire, task = task, print = logPrint, warn = logWarn }
+  task.spawn(luau.load(src, { debugName = "BadgeAwarder", environment = env, injectGlobals = true }))
+  ```
+
+  - Patch the poll interval down.
+  - Let the test set every badge id itself:
+    - gsub each entry with `"\t" .. key .. " = %d+,"` and assert exactly one match.
+    - Patching only the `= 0` placeholders broke the test once the real ids went in.
+  - Assert award calls, owned badges skipped, retries, players who leave, and the Studio print path.
+  - Template: obby-for-robux `media/badges/BadgeAwarder.test.luau`, 14 checks.
+- **Art:**
+  - 512×512 PNG. Roblox "trims and crops the badge image into a circular icon", so draw a full disc frame and keep the symbol inside its inner disc.
+  - Render on a transparent page: headless Chrome `--default-background-color=00000000` plus a transparent html/body (`render_icons.sh` `TRANSPARENT=1`).
+  - Assert alpha 0 at the corners and at (256,2).
+  - Review the whole set in one sheet, and each badge at ~150 px on light and dark backgrounds.
+  - Put frame decoration (snow, bulbs) on the rim. A snow cap inside the disc sat behind tall symbols and read as torn paper.
+  - Give each tier its own silhouette, not just a new number: trophy "1", trophy "10" in a laurel, crown "50".
+  - Draw an in-game object from its approved mockup or model, never from its name.
+    - The first Tower Top (a thick striped column with clouds) read as a lighthouse, and the owner sent it back.
+    - The redraw from the tower mockup (look A: thin candy cane pole, disc platforms round it, gold star) passed.
