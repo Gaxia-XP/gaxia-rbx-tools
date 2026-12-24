@@ -6,6 +6,8 @@ user-invocable: true
 
 # UI handbook
 
+**Iron rule: phone first.** More than 90 % of players play on phones (the owner's rule, not a guess to revisit). Design every UI for a landscape phone first (iPhone 13 Pro 844×390, safe area 750×369; the smallest, `phone_small`, 640×360), then let it grow for tablet, desktop and VR. A UI that fails on a phone does not ship: no "fix it later", no exception, however good it looks on a desktop. It fails on a phone when text is under 14 px, a tap target is under 44 px, anything sits outside the safe area or under Roblox's top bar buttons, a control sits on the thumbstick or jump zone during play, text is cut off or overlaps, or content overflows with no visible way to scroll. Check the phone first in every round (mockup, `ui lint`, screenshot) and report the phone result first. The phone dead zones and safe areas are in `guide/screen-and-safe-area.md`.
+
 A kit, not a game: every rule and component here works for any genre, and one component serves many
 screens (the CardGrid that lists a shop also lists an inventory, pets, quests or badges). Pick only
 what you need; each component is one ModuleScript with its own README.
@@ -27,6 +29,8 @@ what you need; each component is one ModuleScript with its own README.
      Roblox's styling objects (`UIStroke`, `UIGradient`, `UIShadow`), never stacked Frames.
    - [guide/testing.md](guide/testing.md): the screens to test, the Device Simulator, and play tests
      that prove the change (not just "it looked fine").
+   - [guide/previews-and-feedback.md](guide/previews-and-feedback.md): 3D item previews, fly-to-counter
+     effects, and the order feedback should play in.
    - [guide/use-cases.md](guide/use-cases.md): whole screens assembled from the components
      (shop, inventory, collection, quest log, settings, HUD), and how one turns into another.
 2. **Copy the components you need** into one folder, e.g. `ReplicatedStorage.UI`, as ModuleScripts

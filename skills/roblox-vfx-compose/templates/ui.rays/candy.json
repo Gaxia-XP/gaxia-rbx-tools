@@ -1,0 +1,305 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "ui_rays_candy",
+  "type": "ui.rays",
+  "variant": "candy",
+  "chapter": "2.2 / 2.18 (UI)",
+  "kind": "ui",
+  "style": "candy",
+  "job": "reward (cinematic)",
+  "class": "cinematic",
+  "focal": "Icon",
+  "viewers": "owner_ui",
+  "event": {
+   "name": "Reveal",
+   "origin": "reveal"
+  },
+  "reduced_motion": "static",
+  "tag": "[I]",
+  "use": "UI stack on the reveal icon (ScreenGui)",
+  "tiers": [
+   "Legendary",
+   "Mythic"
+  ]
+ },
+ "anchor": {
+  "kind": "gui",
+  "ref": "RevealIcon",
+  "tag": "[M] ROLL-SPEC 4.2"
+ },
+ "camera": {
+  "name": "screen",
+  "note": "UI: judged on the 1377 x 775 reveal capture"
+ },
+ "host": {
+  "name": "FxRoot",
+  "class": "Frame",
+  "sizeH": [
+   4,
+   4
+  ],
+  "zindex": 1,
+  "displayOrder": 7,
+  "where": "a ScreenGui Frame centred on the reveal icon",
+  "tag": "[M] ROLL-SPEC 4.2"
+ },
+ "attachments": [],
+ "layers": [
+  {
+   "name": "Rays",
+   "role": "rays",
+   "class": "ImageLabel",
+   "parent": "FxRoot",
+   "props": {
+    "ZIndex": 2,
+    "ImageColor3": "#FFD27A"
+   },
+   "attributes": {
+    "Motion": "rays"
+   },
+   "fire": {
+    "mode": "ui"
+   },
+   "texture": {
+    "role": "kit.stripe_rays",
+    "kind": "12-bar candy-stripe ray sheet",
+    "bars": 12
+   },
+   "rank": "backdrop",
+   "ui": {
+    "lifetime_s": 3.0,
+    "delay_s": 0.03,
+    "hold": true,
+    "spin_dps": 14,
+    "sizeKeysH": [
+     [
+      0,
+      0.6
+     ],
+     [
+      0.16,
+      2.7
+     ],
+     [
+      0.3,
+      2.6
+     ],
+     [
+      1,
+      2.6
+     ]
+    ],
+    "transparencyKeys": [
+     [
+      0,
+      1
+     ],
+     [
+      0.02,
+      0.35
+     ],
+     [
+      1,
+      0.35
+     ]
+    ]
+   },
+   "tag": "[I] from PROPS 2.2 / 2.18 and ROLL-SPEC 4.2 (no UI layer is in the catalog)"
+  },
+  {
+   "name": "RaysCounter",
+   "role": "rays (counter layer)",
+   "class": "ImageLabel",
+   "parent": "FxRoot",
+   "props": {
+    "ZIndex": 3,
+    "ImageColor3": "#FF9BCB"
+   },
+   "attributes": {
+    "Motion": "rays"
+   },
+   "fire": {
+    "mode": "ui"
+   },
+   "texture": {
+    "role": "kit.stripe_rays",
+    "kind": "12-bar candy-stripe ray sheet",
+    "bars": 12
+   },
+   "rank": "backdrop",
+   "ui": {
+    "lifetime_s": 3.0,
+    "delay_s": 0.03,
+    "hold": true,
+    "spin_dps": -20,
+    "sizeKeysH": [
+     [
+      0,
+      0.5
+     ],
+     [
+      0.16,
+      2.3
+     ],
+     [
+      1,
+      2.2
+     ]
+    ],
+    "transparencyKeys": [
+     [
+      0,
+      1
+     ],
+     [
+      0.03,
+      0.55
+     ],
+     [
+      1,
+      0.55
+     ]
+    ]
+   },
+   "tag": "[I] from PROPS 2.2 / 2.18 and ROLL-SPEC 4.2 (no UI layer is in the catalog)",
+   "tiers": [
+    "Mythic"
+   ]
+  },
+  {
+   "name": "Icon",
+   "role": "the reward icon slot (the game's own image)",
+   "class": "ImageLabel",
+   "parent": "FxRoot",
+   "props": {
+    "ZIndex": 4,
+    "ImageColor3": "#FFFFFF"
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "ui"
+   },
+   "texture": {
+    "role": "kit.heart_sticker",
+    "kind": "the reward icon slot (the game's own image)"
+   },
+   "rank": "hero",
+   "ui": {
+    "lifetime_s": 3.0,
+    "hold": true,
+    "sizeKeysH": [
+     [
+      0,
+      0.6
+     ],
+     [
+      0.15,
+      1.15
+     ],
+     [
+      0.3,
+      1.0
+     ],
+     [
+      1,
+      1.0
+     ]
+    ],
+    "transparencyKeys": [
+     [
+      0,
+      1
+     ],
+     [
+      0.05,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "startRotation": [
+     -8,
+     8
+    ],
+    "pulse_hz": 0.5
+   },
+   "tag": "[I] from PROPS 2.2 / 2.18 and ROLL-SPEC 4.2 (no UI layer is in the catalog)"
+  }
+ ],
+ "firing": {
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: the template is a hidden Folder; FxPlayer clones it into the ScreenGui"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Icon",
+     "action": "play, held until the dismiss"
+    },
+    {
+     "t_ms": 30,
+     "layer": "Rays",
+     "action": "play, held until the dismiss"
+    }
+   ],
+   "cleanup_ms": 3200,
+   "preload": "FxPlayer.preload({ \"ui_rays_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "scale": {
+  "referenceStuds": 1,
+  "reference": "H = the reveal icon height (UNIT_PX 100 px)",
+  "s": "FxScale = H / 100 x popScale"
+ },
+ "unknowns": [],
+ "verify": {
+  "librarySheets": [
+   "PROPS 2.2 (p02u0055), 2.18 (p02u0201); ROLL-SPEC 4.2"
+  ],
+  "captureAngles": [
+   "the reveal capture"
+  ]
+ },
+ "provenance": {
+  "source": "PROPS 2.2 / 2.18, ROLL-SPEC 4.2 (no UI layer in recipes_all.json)",
+  "converted_by": "make_cards.py"
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {},
+  "movers": {},
+  "planes": {},
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [],
+  "emitTotals": {}
+ },
+ "budget": {
+  "computed": {
+   "Legendary": {
+    "layers": 2,
+    "burstParticles": 0.0,
+    "liveLoop": 0.0,
+    "cap": 150,
+    "layerMax": 8,
+    "which": "Legendary moment (U12.2)",
+    "pass": true
+   },
+   "Mythic": {
+    "layers": 3,
+    "burstParticles": 0.0,
+    "liveLoop": 0.0,
+    "cap": 250,
+    "layerMax": 10,
+    "which": "Mythic moment (U12.2)",
+    "pass": true
+   }
+  }
+ }
+}

@@ -12,13 +12,14 @@ Don't ask, just follow: approved physics, gap tables and platform tops are fixed
 ## Route deeper
 | The work is | Load | Read |
 |---|---|---|
-| New map, level or zone | `roblox-mcp:building` | `production-flow.md`, `race-level-design.md`, `templates/MAP-Design.md` |
-| Obby stages, gaps, pads, water stages | `roblox-mcp:building` | `obby-ugc-patterns.md` (gap table), `race-level-design.md` |
-| Islands, lobby hubs, cloud rings, boardwalks | `roblox-mcp:building` | `islands-and-hubs.md` |
-| Two-team or side-view layouts | `roblox-mcp:building` | `two-team-arena.md`, `side-view-games.md` |
-| Waterfalls, streams, splash | `roblox-mcp:audio-vfx` | `water-vfx.md` |
+| The owner wants to see or approve a place before it is built | `gaxia-rbx-tools:previewing-game-scenes` | — |
+| New map, level or zone | `gaxia-rbx-tools:building` | `production-flow.md`, `race-level-design.md`, `templates/MAP-Design.md` |
+| Obby stages, gaps, pads, water stages | `gaxia-rbx-tools:building` | `obby-ugc-patterns.md` (gap table), `race-level-design.md` |
+| Islands, lobby hubs, cloud rings, boardwalks | `gaxia-rbx-tools:building` | `islands-and-hubs.md` |
+| Two-team or side-view layouts | `gaxia-rbx-tools:building` | `two-team-arena.md`, `side-view-games.md` |
+| Waterfalls, streams, splash | `gaxia-rbx-tools:audio-vfx` | `water-vfx.md` |
 | A prop buried, floating, overlapping or tilted | — | `map-fixes.md`, `plausibility.md` |
-| Lighting or day/night | `roblox-mcp:building` | `race-level-design.md` (lighting, mobile budget) |
+| Lighting or day/night | `gaxia-rbx-tools:building` | `race-level-design.md` (lighting, mobile budget) |
 | Props that must be real meshes | the models lane | `models.md` |
 | Moving hazards or mechanics with code | the systems lane | `systems.md` |
 

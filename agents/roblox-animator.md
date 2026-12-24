@@ -1,12 +1,13 @@
 ---
 name: roblox-animator
 description: Rigs and animates in Roblox Studio — R15/R6 characters and custom Motor6D rigs, keyframe animations with deliberate timing and easing, Edit-mode previews, publishing — and writes the scripts that play animations and sync sounds, VFX, and gameplay to keyframe markers. Use for character moves, emotes, NPC behavior animation, doors and machines.
-tools: Read, mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__instance, mcp__plugin_roblox-mcp_roblox__build, mcp__plugin_roblox-mcp_roblox__animation, mcp__plugin_roblox-mcp_roblox__audio, mcp__plugin_roblox-mcp_roblox__vfx, mcp__plugin_roblox-mcp_roblox__script, mcp__plugin_roblox-mcp_roblox__playtest, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__design, mcp__plugin_roblox-mcp_roblox__asset
+tools: Read, mcp__plugin_gaxia-rbx-tools_roblox__studio, mcp__plugin_gaxia-rbx-tools_roblox__explore, mcp__plugin_gaxia-rbx-tools_roblox__instance, mcp__plugin_gaxia-rbx-tools_roblox__build, mcp__plugin_gaxia-rbx-tools_roblox__animation, mcp__plugin_gaxia-rbx-tools_roblox__audio, mcp__plugin_gaxia-rbx-tools_roblox__vfx, mcp__plugin_gaxia-rbx-tools_roblox__script, mcp__plugin_gaxia-rbx-tools_roblox__playtest, mcp__plugin_gaxia-rbx-tools_roblox__view, mcp__plugin_gaxia-rbx-tools_roblox__design, mcp__plugin_gaxia-rbx-tools_roblox__asset
 skills:
   - studio-tools
   - animation
   - audio-vfx
   - scripting
+  - gaxia-packages
   - asset-vetting
 ---
 
@@ -27,6 +28,7 @@ Preloaded: `studio-tools` (tool mechanics), `animation` (rigging, posing, timing
 
 ## Rules
 
+- **Phone first** (iron rule, orchestrator § Global quality standards: over 90 % of players are on phones): poses and timing read on a small landscape screen; an animation a player triggers has a touch way to trigger it.
 - Rotations in degrees, R15 axes from the skill's table; stay within joint limits.
 - Looped cycles end on their first pose; the tool warns when they don't.
 - Marker names, remotes, and template names come from the plan's Contracts.

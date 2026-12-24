@@ -15,7 +15,7 @@ A single session + single Studio **auto-pairs** with zero config. Read this only
 - `studio lease { paths, note? }` / `studio release { paths?, force? }` — reserve or free the subtrees you will change.
 - `studio who` — the owner, members, leases, running playtest, queue and the last changes in the Studio.
 
-Each Studio window gets a fresh `studio_id` per plugin load, so two windows on one machine are distinct studios. Each window's **Roblox MCP** panel (toolbar button) lets the user connect and disconnect the sessions that drive it. The first session connected owns the window; **Connect** on another one adds it beside the owner as a member (the same as that session calling `studio join`), so several can be connected at once and nobody is replaced. Every connected session shows as Connected. **Disconnect** on a session removes that session from the Studio entirely, and keeps it out until the user clicks Connect on it again (its calls there return `PANEL_DISCONNECTED`; `studio join`, `studio attach`, `studio_target` and auto-pair do not bring it back). When the owner leaves and members remain, the member who joined first becomes the owner (`PAIR_GIVEN`). Disconnect means: it is no longer owner or member, and its leases, claim and playtest ownership there are freed.
+Each Studio window gets a fresh `studio_id` per plugin load, so two windows on one machine are distinct studios. Each window's **Gaxia RBX Tools** panel (click the island over the viewport) lets the user connect and disconnect the sessions that drive it. The first session connected owns the window; **Connect** on another one adds it beside the owner as a member (the same as that session calling `studio join`), so several can be connected at once and nobody is replaced. Every connected session shows as Connected. **Disconnect** on a session removes that session from the Studio entirely, and keeps it out until the user clicks Connect on it again (its calls there return `PANEL_DISCONNECTED`; `studio join`, `studio attach`, `studio_target` and auto-pair do not bring it back). When the owner leaves and members remain, the member who joined first becomes the owner (`PAIR_GIVEN`). Disconnect means: it is no longer owner or member, and its leases, claim and playtest ownership there are freed.
 
 ## Route a single call
 
@@ -37,14 +37,14 @@ Without `studio_target`, a call goes to the studio pinned by `ROBLOX_MCP_TARGET`
 | `JOIN_TARGET_GONE` | The Studio you joined closed or stopped polling (`candidates` lists the live ones) | `studio join` one of them |
 | `STUDIO_BUSY` | `studio attach` hit a Studio paired to another session | `studio join` it to work alongside the owner (below), or pick another Studio. `studio detach` with a `studio` force-frees one; use it only when the user asks. |
 | `STUDIO_LOCKED` | Another session holds an exclusive claim | Wait for the claim's TTL (at most 10 min) or use another Studio |
-| `STUDIO_STALE` | That Studio hasn't polled for about 30 s (closed, frozen, or paused in its panel); nothing was sent. A shorter hitch only queues the call, and `playtest stop` is never refused this way | `studio status`; ask the user to check Studio or press **Resume** in the **Roblox MCP** panel |
+| `STUDIO_STALE` | That Studio hasn't polled for about 30 s (closed, frozen, or paused in its panel); nothing was sent. A shorter hitch only queues the call, and `playtest stop` is never refused this way | `studio status`; ask the user to check Studio or press **Resume** in the **Gaxia RBX Tools** panel |
 | `FANOUT_NOT_ALLOWED` | `studio_target: "all"` with a playtest start/run/stop or undo/redo | Send it to one Studio |
 | `QUEUE_TIMEOUT` (`delivered: false`) | It waited in the Studio's queue too long and never reached Studio; `busy_with` names what held the queue | Safe to send again once `studio who` shows the queue moving |
 | `TIMEOUT` with `delivered: true` | It reached Studio and may still finish | Check with `studio who` (`in_flight`, `recent`) or `explore` before you retry; never resend blindly. While Studio may still run it, `in_flight` keeps it with `timed_out: true`; `recent` shows its real outcome when it ends, or `outcome unknown` when Studio never answered. |
 | `BROKER_TIMEOUT` (`delivered: "unknown"`) | The MCP server stopped waiting for the broker; the command may or may not have run | `studio who` before you retry |
 | `NO_BROKER` | The broker connection dropped | `studio who` / `studio status` first; resend only if the change is absent |
 | `BROKER_RESTARTED` (`delivered: "unknown"`) | The broker went away after the command was sent; it may or may not have reached Studio | `studio who` / `explore` to check whether the change landed before you retry |
-| `BROKER_OUTDATED` | An older roblox-mcp broker holds the port and has no Shared Studio, so `studio join`/`name`/`lease`/`release`/`who` can't work (`studio status` shows a warning) | Tell the user: close the old sessions or restart Claude Code |
+| `BROKER_OUTDATED` | An older gaxia-rbx-tools broker holds the port and has no Shared Studio, so `studio join`/`name`/`lease`/`release`/`who` can't work (`studio status` shows a warning) | Tell the user: close the old sessions or restart Claude Code |
 
 Studio also loads the plugin into a running play test. If a Play-only action reports Edit mode while a test runs, check `studio list` for the play session's studio and pass it as `studio_target`.
 
@@ -54,7 +54,7 @@ Studio also loads the plugin into a running play test. If a Play-only action rep
 
 Two or more Claude Code sessions can work in the same Studio window. The session paired with it is the **owner**; the others `studio join` it as **members**. Reads are never blocked. A write is refused only when its path is at or under a subtree another session has leased (a delete, move or rename also when it is above one).
 
-**Who is who.** Every session shows as a label and a tag, for example `roblox-mcp · Otter #a1b2c3`: in `status`, `list`, `who`, notices, errors (`held_by`), Studio's undo history and the plugin panel. The default label is the Claude Code session's title (the name the app or `/rename` shows; the label follows it within about 10 s when it changes). A session with no title yet shows as `<folder> · <Handle>`, the Handle a word picked from your Claude Code session id; `studio name` or `ROBLOX_MCP_SESSION_NAME` replaces it, and a label another live session has gets ` 2`. The tag is the first 6 hex characters of the broker session id and never changes. The id is keyed by `CLAUDE_CODE_SESSION_ID` (Claude Code sets it), so two sessions in one folder are told apart and a resumed session keeps its id; without it, one per working folder. Subagents run through their parent's MCP server: they share its identity, leases and undo steps, so the orchestrator keeps them apart (separate roots, no undo or Play while siblings edit).
+**Who is who.** Every session shows as a label and a tag, for example `gaxia-rbx-tools · Otter #a1b2c3`: in `status`, `list`, `who`, notices, errors (`held_by`), Studio's undo history and the plugin panel. The default label is the Claude Code session's title (the name the app or `/rename` shows; the label follows it within about 10 s when it changes). A session with no title yet shows as `<folder> · <Handle>`, the Handle a word picked from your Claude Code session id; `studio name` or `ROBLOX_MCP_SESSION_NAME` replaces it, and a label another live session has gets ` 2`. The tag is the first 6 hex characters of the broker session id and never changes. The id is keyed by `CLAUDE_CODE_SESSION_ID` (Claude Code sets it), so two sessions in one folder are told apart and a resumed session keeps its id; without it, one per working folder. Subagents run through their parent's MCP server: they share its identity, leases and undo steps, so the orchestrator keeps them apart (separate roots, no undo or Play while siblings edit).
 
 **Flow.**
 1. `studio status`. When it shows `members` or `shared: true`, or `origin: "unpaired"` with an `owner` and a join `hint`, or `studio attach` returns `STUDIO_BUSY`, follow these steps. Not in that Studio yet: `studio join studio=<label or id>`.
@@ -87,7 +87,7 @@ Two or more Claude Code sessions can work in the same Studio window. The session
 
 ## Auth
 
-Auth is on by default: the broker auto-mints a machine token into `%LOCALAPPDATA%\Roblox-MCP\broker-token`, and `sync-plugin.ps1` (run by the `roblox-mcp:setup` skill) bakes it into the Studio plugin. If the plugin gets `401`, re-run setup and reload the plugin in Studio.
+Auth is on by default: the broker auto-mints a machine token into `%LOCALAPPDATA%\Roblox-MCP\broker-token`, and `sync-plugin.ps1` (run by the `gaxia-rbx-tools:setup` skill) bakes it into the Studio plugin. If the plugin gets `401`, re-run setup and reload the plugin in Studio.
 
 ## Configuration
 
@@ -100,18 +100,24 @@ These env vars are read when the MCP server starts, so set them in the shell tha
 | `ROBLOX_MCP_MODE` | `broker` (default, multi-session) or `inline` (single-session, binds 8765, fatal on port conflict) |
 | `ROBLOX_MCP_TARGET` | Pin one studio (by id/label) for ALL of this session's calls |
 | `ROBLOX_MCP_TOOLSETS` | Expose only some tools: tool names (`studio`, `explore`, `instance`, `build`, `terrain`, `environment`, `script`, `ui`, `animation`, `vfx`, `audio`, `asset`, `mesh`, `playtest`, `view`, `design`, `monetize`) or presets (`core` = studio, explore, instance, script, view, playtest; `world` = + build, terrain, environment, asset, mesh; `art` = + ui, animation, vfx, audio, asset, mesh, design), comma-separated. Default `all`; `studio` is always on. |
+| `LUAU_LSP` | A luau-lsp binary for `script typecheck` to use instead of the bundled one (Windows) or a download (macOS, Linux). |
 | `ROBLOX_MCP_SESSION_NAME` | Overrides this session's display label (default: the Claude Code session's title, else `<folder> · <Handle>`) |
+| `ROBLOX_MCP_SESSION_KIND` | `cloud` marks a session the companion runs for a cloud client; the companion sets it, so don't set it yourself. Such a session doesn't count toward the auto 1:1 pair, joins the only live Studio by itself (only the place it worked in before, if any), and as a Studio's owner makes way for a local session. It never hosts the broker: it only connects, and waits while the companion takes a freed port. Unset = a local session. |
 | `ROBLOX_MCP_LEASE_IDLE_MS` | A lease lapses after this long without a write under it (default `600000`, 10 min). Set it in the shell that starts Claude Code: any session may end up hosting the broker, and whichever hosts it applies it. |
 | `ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR` | `=1` disables auto-1:1 pairing; sessions must call `studio attach` |
 | `ROBLOX_MCP_BROKER_IDLE_MS` | Broker self-exits after this long fully idle (default `90000`) |
 | `ROBLOX_MCP_ALLOW_TOKENLESS` | `=1` opts out of the machine-token default |
 | `ROBLOX_MCP_ELICIT` | `=0` stops the security check (studio-tools §14) from asking the user in an MCP elicitation dialog; a flagged call then needs the call's `approve` list |
-| `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` / `ROBLOX_OPEN_CLOUD_CREATOR_TYPE` | Open Cloud uploads (`asset upload`/`import`, `animation publish`); creator type `User` or `Group`. `monetize` needs only the key, with scopes `developer-product:read`/`write`, `game-pass:read`/`write`, and `universe.place:write` for the experience. `asset search` needs no key, but retries with the key (scope `creator-store-product:read`) if Roblox refuses an anonymous search |
+| `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` / `ROBLOX_OPEN_CLOUD_CREATOR_TYPE` | Open Cloud uploads (`asset upload`/`import`, `animation publish`); creator type `User` or `Group`. `monetize` needs only the key, with scopes `developer-product:read`/`write`, `game-pass:read`/`write`, and `universe.place:write` for the experience. `asset search` needs no key, but retries with the key (scope `creator-store-product:read`) if Roblox refuses an anonymous search. On Windows, when the server is started with none of the three, it reads them from the Windows user environment; setting one, even to an empty value, turns that off. |
 | `ROBLOX_MCP_REFS_DIR` | Where `design` keeps references and concepts (default `%LOCALAPPDATA%/Roblox-MCP/refs`) |
 | `OPENAI_API_KEY` / `GEMINI_API_KEY` | Enable `design generate` (either one) |
 | `ROBLOX_MCP_IMAGE_PROVIDER` | `openai` or `gemini` when both keys are set |
 | `ROBLOX_MCP_OPENAI_IMAGE_MODEL` / `ROBLOX_MCP_GEMINI_IMAGE_MODEL` | Override the image models (default `gpt-image-1` / `gemini-2.5-flash-image`) |
 | `BLENDER_MCP_PORT` / `BLENDER_MCP_TOKEN` | Blender bridge port (default `8766`) and token |
+| `BLENDER_EXE` | The Blender started without a window when a Blender command finds none open (default: the newest under `C:\Program Files\Blender Foundation`) |
+| `BLENDER_HEADLESS` | `off` never starts a Blender without a window |
+
+When the companion runs, it holds the broker itself, so the broker settings (`ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR`, `ROBLOX_MCP_ALLOW_TOKENLESS`, `ROBLOX_MCP_LEASE_IDLE_MS`, `ROBLOX_MCP_BROKER_IDLE_MS`) and the `ROBLOX_OPEN_CLOUD_*` values that a cloud session's `asset import` uploads with come from the companion's environment: the Windows user environment it gets at sign-in (System Properties → Environment Variables → User variables, or `setx NAME value`), not the shell or MCP config that starts Claude Code. Restart the companion after changing one (`node companion/install.mjs install` again, or sign out and in). It passes them on to the sessions it runs for cloud clients. The companion holds the Blender bridge the same way, so `BLENDER_EXE` and `BLENDER_HEADLESS` go there too.
 
 `BLENDER_WORKSPACE_DIR` is read by the Blender add-on, not the MCP server, so set it in Blender's environment. It is the root for relative export paths (default `%LOCALAPPDATA%/Roblox-MCP/blender`).
 

@@ -151,7 +151,7 @@ do
     table.clear(activityLog)
     playTestsStartedHere, fakePlaying = 0, false
     net.polls = { { id = "c1", type = "probe", payload = {}, session = HUD }, { id = "c2", type = "probe", payload = {} } }
-    local stop = runLoop(loop)
+    local stop = runLoop(function() loop(LINKS.here) end)
     check("command loop ran until the queue emptied", stop == "STOP_LOOP", stop)
     check("command loop: two results posted", #net.posts == 2, #net.posts)
     check("command loop: the command runs as its session", net.posts[1] and net.posts[1].result.label == "HUD UI", net.posts[1] and net.posts[1].result.label)
@@ -161,43 +161,88 @@ do
     local first = net.gets[1]
     check("command poll goes to /poll", first and string.find(first.url, "/poll", 1, true) ~= nil, first and first.url)
     check("command poll: x-studio-play 0 with no test", first and first.headers["x-studio-play"] == "0", first and first.headers["x-studio-play"])
+    check("command poll: x-studio-place-id 0 for an unsaved place", first and first.headers["x-studio-place-id"] == "0", first and first.headers["x-studio-place-id"])
+    game.PlaceId = 91450160319739
+    check("x-studio-place-id follows a place saved to the cloud later", requestHeaders("", true)["x-studio-place-id"] == "91450160319739", requestHeaders("", true)["x-studio-place-id"])
+    game.PlaceId = 0
+    check("other requests carry no x-studio-place-id", requestHeaders("")["x-studio-place-id"] == nil)
+    check("every request carries x-studio-side", requestHeaders("")["x-studio-side"] == "edit", requestHeaders("")["x-studio-side"])
+    check("no x-studio-parent in the edit window", requestHeaders("", true)["x-studio-parent"] == nil)
 
     -- x-studio-play 1 while a test this plugin started runs, or the DataModel runs
     table.clear(net.gets)
     playTestsStartedHere = 1
     net.polls = { { id = "c3", type = "probe", payload = {} } }
-    runLoop(loop)
+    runLoop(function() loop(LINKS.here) end)
     check("command poll: x-studio-play 1 while a started test runs", net.gets[1].headers["x-studio-play"] == "1")
     table.clear(net.gets)
     playTestsStartedHere, fakePlaying = 0, true
     net.polls = { { id = "c4", type = "probe", payload = {} } }
-    runLoop(loop)
+    runLoop(function() loop(LINKS.here) end)
     check("command poll: x-studio-play 1 while running", net.gets[1].headers["x-studio-play"] == "1")
     fakePlaying = false
 
     -- a test the user started: the Server copy's fresh "<time>|<place>" in MultiAI_PlayRunning
     local here = "0:Place1"
     settings.MultiAI_PlayRunning = `{os.time() - 2}|{here}`
-    check("x-studio-play 1 while MultiAI_PlayRunning is fresh", requestHeaders(true)["x-studio-play"] == "1")
+    check("x-studio-play 1 while MultiAI_PlayRunning is fresh", requestHeaders("", true)["x-studio-play"] == "1")
     settings.MultiAI_PlayRunning = `{os.time() - 10}|{here}`
-    check("x-studio-play 1 at exactly 10 s old", requestHeaders(true)["x-studio-play"] == "1")
+    check("x-studio-play 1 at exactly 10 s old", requestHeaders("", true)["x-studio-play"] == "1")
     settings.MultiAI_PlayRunning = `{os.time() - 11}|{here}`
-    check("x-studio-play 0 once MultiAI_PlayRunning is older than 10 s", requestHeaders(true)["x-studio-play"] == "0")
+    check("x-studio-play 0 once MultiAI_PlayRunning is older than 10 s", requestHeaders("", true)["x-studio-play"] == "0")
     settings.MultiAI_PlayRunning = `{os.time() - 2}|0:OtherPlace`
-    check("x-studio-play 0 for a test in another window's place", requestHeaders(true)["x-studio-play"] == "0")
+    check("x-studio-play 0 for a test in another window's place", requestHeaders("", true)["x-studio-play"] == "0")
     settings.MultiAI_PlayRunning = false
-    check("x-studio-play 0 once MultiAI_PlayRunning is cleared", requestHeaders(true)["x-studio-play"] == "0")
+    check("x-studio-play 0 once MultiAI_PlayRunning is cleared", requestHeaders("", true)["x-studio-play"] == "0")
     settings.MultiAI_PlayRunning = "junk"
-    check("x-studio-play 0 for a malformed MultiAI_PlayRunning", requestHeaders(true)["x-studio-play"] == "0")
+    check("x-studio-play 0 for a malformed MultiAI_PlayRunning", requestHeaders("", true)["x-studio-play"] == "0")
     settings.MultiAI_PlayRunning = os.time()
-    check("x-studio-play 0 for the old bare-number form", requestHeaders(true)["x-studio-play"] == "0")
+    check("x-studio-play 0 for the old bare-number form", requestHeaders("", true)["x-studio-play"] == "0")
     settings.MultiAI_PlayRunning = nil
+
+    -- the cloud server: its own token and answers; with both connected, every command is a shared session's
+    local sharedSeen: { any } = {}
+    handlers.probe_shared = function(_payload)
+        local s = sessionByThread[coroutine.running()]
+        table.insert(sharedSeen, s and { tag = s.tag, shared = s.shared })
+        return { ok = true }
+    end
+    LINKS.cloud.server = { url = "https://cloud.test", token = "rbp_x" }
+    table.clear(net.gets)
+    table.clear(net.posts)
+    table.clear(activityLog)
+    net.polls = { { id = "d1", type = "probe_shared", payload = {} } }
+    runLoop(function() loop(LINKS.cloud) end)
+    check("cloud loop: polls the cloud server with its token", net.gets[1].url == "https://cloud.test/poll" and net.gets[1].headers["x-mcp-token"] == "rbp_x", net.gets[1].url)
+    check("cloud loop: answers the cloud server", net.posts[1] and net.posts[1].url == "https://cloud.test/result/d1", net.posts[1] and net.posts[1].url)
+    check("cloud loop: a shared session of its own", sharedSeen[1] and sharedSeen[1].tag == "cloud" and sharedSeen[1].shared == true)
+    check("cloud loop: activity says Cloud", activityLog[1] and activityLog[1].who == "Cloud", activityLog[1] and activityLog[1].who)
+    net.polls = { { id = "d2", type = "probe_shared", payload = {}, session = { id = "s9", label = "HUD UI", tag = "a1b2c3" } } }
+    runLoop(function() loop(LINKS.here) end)
+    check("local loop beside the cloud: shared too", sharedSeen[2] and sharedSeen[2].tag == "a1b2c3" and sharedSeen[2].shared == true)
+    LINKS.cloud.server = nil
+
+    -- a result Studio can't post is answered at once, not left to time out
+    table.clear(net.posts)
+    table.clear(activityLog)
+    net.polls = { { id = "big", type = "probe", payload = {} } }
+    net.postError = "Post data too large. Limit: 1024 KB. Post size: 1471 KB"
+    runLoop(function() loop(LINKS.here) end)
+    check("too large: the caller gets an error", net.posts[1] and net.posts[1].result.code == "RESULT_TOO_LARGE", net.posts[1] and net.posts[1].result.code)
+    check("too large: for the same command", net.posts[1] and string.find(net.posts[1].url, "/result/big", 1, true) ~= nil)
+    check("too large: it says the command ran", net.posts[1] and string.find(net.posts[1].result.error, "the command ran", 1, true) ~= nil)
+    check("too large: the activity list shows it", activityLog[1] and string.find(activityLog[1].err, "too large", 1, true) ~= nil)
+    table.clear(net.posts)
+    net.polls = { { id = "gone", type = "probe", payload = {} } }
+    net.postError = "HttpError: ConnectFail"
+    runLoop(function() loop(LINKS.here) end)
+    check("another post failure sends nothing more", #net.posts == 0, #net.posts)
 
     -- control loop: a session on a control command never reaches the handler
     table.clear(net.gets)
     table.clear(net.posts)
     net.polls = { { id = "k1", type = "probe", payload = {}, session = HUD } }
-    stop = runLoop(controlLoop)
+    stop = runLoop(function() controlLoop(LINKS.here) end)
     check("control loop ran until the queue emptied", stop == "STOP_LOOP", stop)
     check("control loop: posted to /studio/result/", net.posts[1] and string.find(net.posts[1].url, "/studio/result/k1", 1, true) ~= nil)
     check("control loop: the command runs with no session", net.posts[1] and net.posts[1].result.label == "none", net.posts[1] and net.posts[1].result.label)
@@ -228,7 +273,16 @@ do
 
     fakePlaying, fakeServer = true, true
     startServerCopy()
-    check("the Server copy starts its loops", #spawned == 2, #spawned)
+    check("the Server copy starts its loops", #spawned == 3, #spawned)
+    -- the edit window that started the test comes from the test args
+    StudioTestService.GetTestArgs = function(_self: any): any
+        return { gaxia_parent = "edit-window-7" }
+    end
+    coroutine.resume(spawned[2])
+    check("the Server copy learns its edit window from the test args", playLink.parent == "edit-window-7", playLink.parent)
+    check("requests then carry x-studio-parent", requestHeaders("")["x-studio-parent"] == "edit-window-7")
+    playLink.parent = nil
+    StudioTestService.GetTestArgs = nil
     coroutine.resume(spawned[1])
     local first = settings.MultiAI_PlayRunning
     local t0, place0 = string.match(if type(first) == "string" then first else "", "^(%d+)|(.*)$")

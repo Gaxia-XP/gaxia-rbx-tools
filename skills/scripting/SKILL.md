@@ -8,6 +8,26 @@ user-invocable: false
 
 Code is done when it runs where it should, trusts nothing from the client, follows the standards below, and a playtest proves it.
 
+**References, loaded only when the task needs them** (`references/`):
+
+| Load | When |
+|---|---|
+| `performance.md` | hot code, pools, buffers, Parallel Luau, measuring (§3.2) |
+| `strict-typing.md` | `--!strict` errors, typing a module's API, generics and type packs |
+| `architecture.md` | starting a project or a new system, where code should live, a new-system checklist |
+| `security.md` | auditing remotes and server trust (§4 is the short form) |
+| `server-authority.md` | the game uses or moves to Server Authority (`AuthorityMode = Server`); mispredictions, rollbacks, doubled effects |
+| `datastores.md` | data persistence beyond §5: session locking, migrations, ordered stores, limits |
+| `receipts.md` | auditing Developer Product receipts, "paid but got nothing" or "got it twice", before a launch |
+| `streaming.md` | StreamingEnabled is on or coming; client code touching Workspace; server code moving characters; pop-in or nil-on-client bugs |
+| `input-actions.md` | controls, keybinds, gamepad or touch support, remapping, or converting ContextActionService / UserInputService code |
+| `live-config-and-analytics.md` | values that change without a restart, A/B tests, adding or auditing analytics |
+| `permissions-and-open-cloud.md` | before an upload, publish, product change, DataStore, MemoryStore or HTTP call; on any 401, 403, scope or capability error |
+| `unit-tests.md` | unit tests asked for, or pure logic changed (economy math, curves, drop tables, validation) |
+| `debugging.md` | the code and console can't explain a bug (timing, fast-changing state, locals at an error: `playtest debug`), or memory grows over a long session |
+| `profiling.md` | a real frame-rate complaint, or hot code to measure before and after an optimization |
+| `engine-docs.md` | you need an exact API name, signature or limit, or Studio says "not a valid member" |
+
 ## 1. Where scripts run
 
 | Location | Type | Runs |
@@ -27,6 +47,7 @@ Code is done when it runs where it should, trusts nothing from the client, follo
 ## 2. Architecture
 
 - **The server decides.** Currency, damage, inventory, cooldowns, and win conditions live on the server. The client sends *intent* ("I pressed attack"), never results ("I dealt 50 damage").
+- **An attack deals its damage at the contact.** Anything that flies (arrow, bullet, spell, potion) hurts, slows or burns its target when it reaches it, never when it is fired; a sword, claw or punch when the swing touches, never at the click or on entering the attack range. The server waits out the flight, or the wind-up and swing, that the client draws: `audio-vfx/references/projectile-hits.md` parts 1 and 3.
 - **Contracts first.** RemoteEvent names, argument lists, tags, and attributes come from the plan's Contracts; create the Events folder and remotes before the code that uses them (`instance create`).
 - **Tags and attributes over hard-coded paths.** Builders tag gameplay objects (`Coin`, `KillBrick`); code does `CollectionService:GetTagged("Coin")` plus `GetInstanceAddedSignal` for ones that appear later. Tunables live in attributes (`part:GetAttribute("Damage")`).
 - **One bootstrap per side.** A single server Script requires the service modules and calls `init()`; a single client LocalScript does the same for controllers. No logic spread over dozens of tiny scripts.
@@ -60,7 +81,7 @@ Hot code (per frame, per projectile, per player per tick, loops over many instan
 - Share, don't copy: pass references to read-only data, `table.freeze` it so sharing is safe, and copy (`table.clone`) only data you mutate.
 - Nothing allocates in hot paths: no closures, varargs, temporary tables, string building, or `Instance.new`/`Clone` per frame. `Vector3` math allocates nothing; `CFrame` math does.
 - `buffer` for large or dense data: grids, voxel maps, replays, packed network messages, save blobs, sized exactly with `buffer.create(bytes)`. Many booleans (hundreds or more: visited cells, unlocked items, per-tile flags) pack one bit each, 0 = false and 1 = true, read and written with `bit32`; numbers go in the smallest type that holds their range (`writeu8`, `writei16`, `writef32`); strings go in with `buffer.writestring` behind a length. Not for single values or small records: one boolean, number, or string is cheapest as a plain value, and a buffer adds its own allocation and a read call per access.
-- Clean up: each `Connect` has a `Disconnect`, each created instance a `Destroy`, per-player and per-round state is cleared on leave and round end (Gaxia `Trove`/`Janitor` groups this). Caches keyed by instances use weak keys (`setmetatable({}, { __mode = "k" })`).
+- Clean up: each `Connect` has a `Disconnect`, each created instance a `Destroy`, per-player and per-round state is cleared on leave and round end (Gaxia `Trove` groups this). Caches keyed by instances use weak keys (`setmetatable({}, { __mode = "k" })`).
 - Build long strings with `table.concat` or a `buffer`, not `..` in a loop.
 
 **CPU**
@@ -78,16 +99,16 @@ Hot code (per frame, per projectile, per player per tick, loops over many instan
 
 Patterns with code for each rule: `references/performance.md` (sized tables, reuse, pools, one update loop, time slicing, buffers, network packing, Parallel Luau, measuring).
 
-### 3.3 Libraries: Gaxia packages first
+### 3.3 Libraries: Gaxia packages, always
 
-Don't hand-roll what a maintained library already does.
+Gaxia packages are the library of every game gaxia-rbx-tools builds (the `gaxia-packages` skill has the rules, playbooks and API).
 
-- **Gaxia packages**, when the place has `ReplicatedStorage.Gaxia_Packages` (`explore find name=Gaxia_Packages`):
-  - `const Gaxia = require(ReplicatedStorage.Gaxia_Packages.init)` (any side); `const GaxiaServer = require(ServerStorage.Gaxia_Packages_Server.init)` (server).
-  - Shared: `Signal`, `Trove` / `Janitor` (cleanup), `Promise`, `Pool` (object pooling), `Scheduler` (`After`, `Every`, `Debounce`, `Throttle`), `Spring`, `Raycaster`, `Net`, `Serializer`, `Bench` (benchmarks), `Perf` (runtime monitor).
-  - Server: `Data` (player data), `Economy`, `Cooldown`, `VFX` (pooled effects), `SFX`, and more. Check the package before writing your own.
-- **Well-known open source** otherwise, when one fits the job: zones with **ZonePlus**, player data with **ProfileStore** (Gaxia bundles both), and the other libraries Gaxia bundles (sleitnick's Signal, Trove, Comm and Component; evaera's Promise). Pin the version you add, check its license allows the use, and read its code before the first Play: free models and packages have hidden backdoors in the past. Say in your report which library you added, its version, and where.
-- If a feature would be much simpler or faster with Gaxia and the place doesn't have it, propose installing it (in your report) rather than rewriting it.
+- **Install before the first script:** `script install_gaxia`. It changes nothing when the place already has the bundled version; on `GAXIA_PRESENT` use the Gaxia that is there (old places may still have it as `Gaxia_Packages`) and replace it only when the user says so.
+- **Require exactly:** `const Gaxia = require(game:GetService("ReplicatedStorage").__GaxPkgs)` (any side); `const GaxiaServer = require(game:GetService("ServerStorage").__GaxPkgs_Server)` (server), or the same through a `const ReplicatedStorage = game:GetService("ReplicatedStorage")` alias declared above. No `.init`, no `:: any`.
+- **Gaxia for every job it covers:** `Signal`, `Trove` (cleanup), `Promise`, `Pool` (object pooling), `Scheduler` (`After`, `Every`, `Debounce`, `Throttle`), `Spring`, `Raycaster`, `Net` (remotes), `Serializer`, `Bench`, `Perf`; on the server `Data` (player data), `Economy`, `Cooldown`, `VFX` (pooled effects), `SFX`, `Monetization`, and the rest of `playbooks/api/INDEX.md`. Search the index before writing a helper; use only names it lists.
+- **No second library and no hand-rolled copy** of something Gaxia has: no other Signal, Promise, cleanup, pool, data store wrapper, or `ProcessReceipt`. Gaxia already bundles ZonePlus, ProfileStore and sleitnick's and evaera's libraries behind its own API.
+- **A job Gaxia doesn't cover:** a well-known open-source library. Pin the version you add, check its license allows the use, and read its code before the first Play: free models and packages have hidden backdoors in the past. Say in your report which library you added, its version, and where. If you write it yourself and another game could use it, name it in the report as a package candidate; for this owner it also goes to `roblox-dev/references/backlog-gaxia-packages.md`.
+- **Only when the user says not to use Gaxia** (or the project's own framework replaces it) do you write without it; say so in the report.
 
 ### 3.4 Improving the user's existing code
 
@@ -417,7 +438,7 @@ Its `receipt_map` lists the handlers and which prompted ids they handle, and `da
    - **`source_conflict`**: the script changed after you read it. The user may have typed in it (unsaved typing in an open tab counts), another agent may have written it, or a `script run` changed it. Nothing was written. `differing` lists the changed lines, or `around` shows the current text when the old one isn't cached. Run `explore read_script` again and redo your change on that text. `expected_hash_source` says whose hash it was: `argument` (yours), `session` (the server filled it in), `read` (the script changed while the call was writing it) or `snapshot` (a revert without a hash). To replace the user's copy anyway, only when they want that, pass the conflict's `current_hash` as `expected_hash`. `force: true` writes past syntax errors and skips the session's hash, but a hash you pass is always checked.
    - **A `find` that misses** returns `near`: the 3 closest lines (or blocks, for a multi-line `find`) with their line numbers. Fix the `find` from them. When the text differs from exactly one place only in spaces, tabs or indentation, the edit is applied there in the file's own indentation and the result says `matched: ["whitespace"]`.
    - **Going back**: `script revert path=… to_hash=…` puts back a text the plugin read or wrote this Studio session, such as the `previous_hash` of your last write. It is guarded like a write; with no hash from you or the session, the script must still hold a text the plugin read or wrote. On `source_conflict`, pass its `current_hash` as `expected_hash` to revert over the newer text. Use it rather than `instance undo`, which may not reach a script that is open in the editor.
-3. **Check** risky snippets first with `script check source=…`.
+3. **Check** risky snippets first with `script check source=…`. After writing, `script typecheck paths=[…]` on the folders you changed: fix its type errors (studio-tools §10 has what it can and can't see).
 4. **Run**: `playtest run code=…` with assertions that return a one-line summary:
 
 ```luau
@@ -446,7 +467,7 @@ return `coins {before} -> {coins.Value}`
 - [ ] Scripts sit where they run; no `script write` warnings left.
 - [ ] §3.1: `--!strict`, typed public API with `export type`s, a header, and `---` doc comments on public functions.
 - [ ] §3.2: `const` for never-reassigned bindings; sized tables; no allocation, polling, or per-object connections in hot paths; cleanup for every connection and created instance.
-- [ ] §3.3: Gaxia packages (or a known library) used where they fit; any library you added is named in the report.
+- [ ] §3.3: `script install_gaxia` run; Gaxia used for every job it covers, with names from its API index; any other library you added is named in the report.
 - [ ] §3.4: performance proposals for the user's existing code are in the report, not applied unasked.
 - [ ] Remotes, tags, and attributes match the Contracts exactly.
 - [ ] Every server handler validates types, ranges, state, and rate.

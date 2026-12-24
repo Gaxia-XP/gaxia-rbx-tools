@@ -1,11 +1,11 @@
 {
-  "name": "roblox-mcp-server",
-  "version": "7.18.1",
+  "name": "gaxia-rbx-tools-server",
+  "version": "8.16.0",
   "type": "module",
   "private": true,
   "main": "server.mjs",
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs test/*/*.test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.4"

@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
  * server/broker.mjs
- * Long-lived Roblox MCP broker. Owns 127.0.0.1:<port>, hosts the registry +
+ * Long-lived Gaxia RBX Tools broker. Owns 127.0.0.1:<port>, hosts the registry +
  * per-studio command/control queues + sweep/idle. Spawned detached by a losing
  * FE, or bound in-proc by the election winner. Zero MCP SDK; node builtins +
  * lib helpers only. EADDRINUSE (race loser) => exit 0; other errors => exit 1.
  */
-import { createRegistry, thresholdsFromEnv } from "./lib/registry.mjs";
-import { createBrokerCore } from "./lib/broker-core.mjs";
-import { loadOrMintMachineToken } from "./lib/broker-client.mjs";
+import { createRegistry, thresholdsFromEnv } from "./lib/broker/registry.mjs";
+import { createBrokerCore } from "./lib/broker/broker-core.mjs";
+import { loadOrMintMachineToken } from "./lib/broker/broker-client.mjs";
 
 const REAP_TICK_MS = 5_000;
 
@@ -37,16 +37,16 @@ const registry = createRegistry({
   requireExplicitPair: REQUIRE_EXPLICIT_PAIR,
 });
 const core = createBrokerCore({
-  registry, now: Date.now, authToken, brandPrefix: "[roblox-mcp:broker]", idleReapMs: IDLE_REAP_MS,
+  registry, now: Date.now, authToken, brandPrefix: "[gaxia-rbx-tools:broker]", idleReapMs: IDLE_REAP_MS,
 });
 
 core.httpServer.on("error", (err) => {
   if (err && err.code === "EADDRINUSE") {
     // Race loser: another broker already owns the port → exit 0, the client connects to it.
-    console.error(`[roblox-mcp:broker] ${HOST}:${PORT} already bound — yielding (exit 0).`);
+    console.error(`[gaxia-rbx-tools:broker] ${HOST}:${PORT} already bound — yielding (exit 0).`);
     process.exit(0);
   }
-  console.error(`[roblox-mcp:broker] FATAL: ${err.message}`);
+  console.error(`[gaxia-rbx-tools:broker] FATAL: ${err.message}`);
   process.exit(1);
 });
 
@@ -66,5 +66,5 @@ const reaper = setInterval(() => {
 reaper.unref?.();
 
 core.httpServer.listen(PORT, HOST, () => {
-  console.error(`[roblox-mcp:broker] listening ${HOST}:${PORT} ${authToken ? "(auth ON)" : "(no token)"}`);
+  console.error(`[gaxia-rbx-tools:broker] listening ${HOST}:${PORT} ${authToken ? "(auth ON)" : "(no token)"}`);
 });

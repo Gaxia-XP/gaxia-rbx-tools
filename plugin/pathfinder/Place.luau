@@ -18,16 +18,21 @@ export type PlanRequest = {
 	timeoutSeconds: number?,
 }
 
--- A route end: a BasePart's CFrame and Size or a Model's bounding box as its box, the instance as its ref, and its
--- ancestry; a Vector3 -> a point. nil when it is neither.
-function Place.target(value: Instance | Vector3): (Pathfinder.Target?, { string }?)
+-- A route end: a BasePart's extents or a Model's bounding box as its box, the instance as its ref, and its
+-- ancestry; a Vector3 -> a point. nil when it is neither. byPosition: a BasePart's CFrame and Size as its box
+-- (a union's extents can lie far from its Position).
+function Place.target(value: Instance | Vector3, byPosition: boolean?): (Pathfinder.Target?, { string }?)
 	if typeof(value) == "Vector3" then
 		return { point = value :: any }, nil
 	end
 	local inst = value :: Instance
 	local cf: CFrame, size: Vector3
 	if inst:IsA("BasePart") then
-		cf, size = inst.CFrame, inst.Size
+		if byPosition then
+			cf, size = inst.CFrame, inst.Size
+		else
+			cf, size = inst.ExtentsCFrame, inst.ExtentsSize
+		end
 	elseif inst:IsA("Model") then
 		local model = inst
 		local ok, c, s = pcall(function()
@@ -127,9 +132,9 @@ function Place.settings(agent: { [string]: any }?): (Mover.Settings, string)
 	return s :: any, group
 end
 
--- The plan-only route (Pathfinder.plan) or { error }. The start defaults to the first SpawnLocation; the course
+-- The plan-only route (Pathfinder.plan) or { error }, and the route's track when it is reachable. The start defaults to the first SpawnLocation; the course
 -- defaults to the goal's top-level Folder or Model under Workspace ("Workspace" = all of it).
-function Place.plan(req: PlanRequest): Pathfinder.Result | { error: string }
+function Place.plan(req: PlanRequest): (Pathfinder.Result | { error: string }, Pathfinder.Track?)
 	local goal, goalAncestry = Place.target(req.goal)
 	if not goal then
 		return { error = "route: goal is not a part, a model or a point" }

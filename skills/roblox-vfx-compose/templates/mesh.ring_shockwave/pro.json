@@ -1,0 +1,935 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "mesh_ring_shockwave_pro",
+  "type": "mesh.ring_shockwave",
+  "variant": "pro",
+  "chapter": "2.30",
+  "family": "mesh",
+  "kind": "burst",
+  "style": "pro",
+  "job": "reward",
+  "class": "reward",
+  "focal": "HeroRing",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "",
+  "about": "ground or wall shockwave ring made of flat strand-ring meshes"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Pivot",
+  "note": "P = the contact plane under the subject (ground: HRP - 3 for R6); ring centre 0.05 above it [I]",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Pivot",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "P = the contact plane under the subject (ground: HRP - 3 for R6); ring centre 0.05 above it [I]",
+  "tag": "[M] p13u0001 contact ring at host centre - 3.25",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Anchor",
+   "parent": "Pivot",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[M] thin axis Y on 63% of rings: identity lies flat",
+   "tag": "[I]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "HeroRing",
+   "role": "hero ring",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     8.8,
+     0.88,
+     8.8
+    ],
+    "Material": "Neon",
+    "Color": "#A3A2A5",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.0,
+    "Duration": 0.451,
+    "Size": 2.5,
+    "Transparency": 1,
+    "CFrame": 0,
+    "Rotation": 30,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": "p01u0176 (root part); p01u0001 spin",
+   "tag": "[M median] ring family 1.76 H, flatness 0.10 (Shock#1 p01u0176 is 6.1 x 0.6 x 6.1, skill2 spin 10.3); [S] Quint Out growth (anim1_ring); [I] two stages and the hold-then-cut exit",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "thin axis Y = lies flat; stand it up (thin axis X or Z) for a wall ring"
+   ],
+   "extra": {
+    "studyRule": {
+     "SizeH": 1.76,
+     "flatness": 0.1,
+     "mesh": "strand ring: 2-5 tapered strokes in a band 20-23% of the radius (own asset)"
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "strand ring: 2-5 tapered strokes in a band 20-23% of the radius (own asset); thin axis Y",
+    "size0": [
+     3.52,
+     0.352,
+     3.52
+    ],
+    "size1": [
+     8.8,
+     0.88,
+     8.8
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      30,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Neon",
+    "color": "#A3A2A5",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       6.16,
+       0.616,
+       6.16
+      ],
+      "time": 0.113,
+      "easing": "Quint Out",
+      "delay": 0.0
+     },
+     {
+      "prop": "Size",
+      "to": [
+       8.8,
+       0.88,
+       8.8
+      ],
+      "time": 0.338,
+      "easing": "Linear",
+      "delay": 0.113
+     },
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       30,
+       0
+      ],
+      "time": 0.45,
+      "easing": "Linear",
+      "delay": 0.0
+     },
+     {
+      "prop": "Size",
+      "to": [
+       8.8,
+       0.088,
+       8.8
+      ],
+      "time": 0.075,
+      "easing": "Linear",
+      "delay": 0.373
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.075,
+      "easing": "Linear",
+      "delay": 0.373
+     }
+    ],
+    "reset": "destroy at 0.50 s",
+    "tag": "[M median] ring family 1.76 H, flatness 0.10 (Shock#1 p01u0176 is 6.1 x 0.6 x 6.1, skill2 spin 10.3); [S] Quint Out growth (anim1_ring); [I] two stages and the hold-then-cut exit",
+    "src": [
+     {
+      "unit": "p01u0176",
+      "path": ""
+     },
+     {
+      "unit": "p01u0001",
+      "path": "spin"
+     }
+    ],
+    "attributes": {
+     "EmitDelay": 0.0,
+     "Duration": 0.451,
+     "Size": 2.5,
+     "Transparency": 1,
+     "CFrame": 0,
+     "Rotation": 30,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.strand_ring"
+   },
+   "src": [
+    {
+     "unit": "p01u0176",
+     "path": "(root part)",
+     "props": [
+      "Size",
+      "Color",
+      "Material",
+      "Transparency"
+     ]
+    },
+    {
+     "unit": "p01u0001",
+     "path": "spin",
+     "props": [
+      "Size",
+      "Color",
+      "Material",
+      "Transparency"
+     ]
+    }
+   ],
+   "basis": "median",
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '0.7 x size1' -> [6.16, 0.616, 6.16]; Size: 'size1' -> [8.8, 0.88, 8.8]; Size: 'size1 with Y x0.1' -> [8.8, 0.088, 8.8]"
+    }
+   ],
+   "rank": "hero"
+  },
+  {
+   "name": "InnerCopy",
+   "role": "inner copy",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     8.149,
+     0.815,
+     8.149
+    ],
+    "Material": "Neon",
+    "Color": "#6D6C6E",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.02,
+    "Duration": 0.451,
+    "Size": 2.5,
+    "Transparency": 1,
+    "CFrame": 0,
+    "Rotation": -30,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": "p01u0001 spin/e#1",
+   "tag": "[M] skill2 step 0.926 and a 45 deg in-plane turn, light/dark alternation (#6D6C6E = the hero at V 0.67); [I] 20 ms delay",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {
+    "studyRule": {
+     "SizeOfHero": 0.926,
+     "inPlaneTurnDeg": 45,
+     "sameplane": true
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "the same ring mesh",
+    "size0": [
+     3.26,
+     0.326,
+     3.26
+    ],
+    "size1": [
+     8.149,
+     0.815,
+     8.149
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      45,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      15,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Neon",
+    "color": "#6D6C6E",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       5.7043,
+       0.5705,
+       5.7043
+      ],
+      "time": 0.113,
+      "easing": "Quint Out",
+      "delay": 0.02
+     },
+     {
+      "prop": "Size",
+      "to": [
+       8.149,
+       0.815,
+       8.149
+      ],
+      "time": 0.338,
+      "easing": "Linear",
+      "delay": 0.133
+     },
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       15,
+       0
+      ],
+      "time": 0.45,
+      "easing": "Linear",
+      "delay": 0.02
+     },
+     {
+      "prop": "Size",
+      "to": [
+       8.149,
+       0.0815,
+       8.149
+      ],
+      "time": 0.075,
+      "easing": "Linear",
+      "delay": 0.394
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.075,
+      "easing": "Linear",
+      "delay": 0.394
+     }
+    ],
+    "reset": "destroy at 0.52 s",
+    "tag": "[M] skill2 step 0.926 and a 45 deg in-plane turn, light/dark alternation (#6D6C6E = the hero at V 0.67); [I] 20 ms delay",
+    "src": [
+     {
+      "unit": "p01u0001",
+      "path": "spin/e#1"
+     }
+    ],
+    "attributes": {
+     "EmitDelay": 0.02,
+     "Duration": 0.451,
+     "Size": 2.5,
+     "Transparency": 1,
+     "CFrame": 0,
+     "Rotation": -30,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.strand_ring"
+   },
+   "src": [
+    {
+     "unit": "p01u0001",
+     "path": "spin/e#1",
+     "props": [
+      "Size",
+      "Color",
+      "Material",
+      "Transparency"
+     ]
+    }
+   ],
+   "basis": "copy",
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '0.7 x size1' -> [5.7043, 0.5705, 5.7043]; Size: 'size1' -> [8.149, 0.815, 8.149]; Size: 'size1 with Y x0.1' -> [8.149, 0.0815, 8.149]"
+    }
+   ]
+  },
+  {
+   "name": "ContactRing",
+   "role": "contact ring (particle)",
+   "class": "ParticleEmitter",
+   "parent": "Anchor",
+   "texture": {
+    "kind": "own art: contact ring (particle)",
+    "grid": "Grid4x4",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.5: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.frosting_ring",
+    "frames": 16,
+    "mode": "OneShot"
+   },
+   "props": {
+    "Orientation": "VelocityPerpendicular",
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "EmissionDirection": "Top",
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Size": [
+     [
+      0,
+      0.1,
+      0
+     ],
+     [
+      0.35,
+      0.66,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1,
+      0,
+      0
+     ],
+     [
+      0.8,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Lifetime": [
+     0.3,
+     0.4
+    ],
+    "LightEmission": 0.5,
+    "LightInfluence": 0,
+    "Brightness": 3,
+    "ZOffset": 1,
+    "LockedToPart": false,
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p13u0001 shockwave/shockwave",
+   "tag": "[M median]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "parent, offset, ZOffset and orientation from spinjitzu; curves and counts from the ring role (semantics.md 5.10)"
+   ],
+   "extra": {},
+   "basis": "median",
+   "src": [
+    {
+     "unit": "p13u0001",
+     "path": "shockwave/shockwave",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "scaleFrom": 0.4,
+   "stage1": {
+    "to": 0.7,
+    "atLife": 0.25,
+    "easing": "Quint Out"
+   },
+   "stage2": {
+    "to": 1.0,
+    "easing": "Linear"
+   },
+   "life": [
+    0.35,
+    0.5
+   ],
+   "inPlaneSpinDeg": [
+    20,
+    40
+   ],
+   "exit": "hold Transparency 0 until 0.83 of life, then fade or flatten (Y x0.1) in 50-100 ms",
+   "tag": "S: anim1_ring (Quint Out x4 in 0.35 s was 96% grown at 126 ms, then frozen; muddy on dark 157-300 ms); I: pro particle ring curves grow 28-48% by 10% of life and 5-26% more in the second half"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2); clone each mesh part at size0 / cframe0 / transparency0 under its anchor"
+    },
+    {
+     "t_ms": 0,
+     "layer": "HeroRing",
+     "action": "tween Size -> 0.7 x size1 over 113 ms Quint Out"
+    },
+    {
+     "t_ms": 0,
+     "layer": "HeroRing",
+     "action": "tween Orientation -> [0, 30, 0] over 450 ms Linear"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ContactRing",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 20,
+     "layer": "InnerCopy",
+     "action": "tween Size -> 0.7 x size1 over 113 ms Quint Out"
+    },
+    {
+     "t_ms": 20,
+     "layer": "InnerCopy",
+     "action": "tween Orientation -> [0, 15, 0] over 450 ms Linear"
+    },
+    {
+     "t_ms": 113,
+     "layer": "HeroRing",
+     "action": "tween Size -> size1 over 338 ms Linear"
+    },
+    {
+     "t_ms": 133,
+     "layer": "InnerCopy",
+     "action": "tween Size -> size1 over 338 ms Linear"
+    },
+    {
+     "t_ms": 373,
+     "layer": "HeroRing",
+     "action": "tween Size -> size1 with Y x0.1 over 75 ms Linear"
+    },
+    {
+     "t_ms": 373,
+     "layer": "HeroRing",
+     "action": "tween Transparency -> 1 over 75 ms Linear"
+    },
+    {
+     "t_ms": 394,
+     "layer": "InnerCopy",
+     "action": "tween Size -> size1 with Y x0.1 over 75 ms Linear"
+    },
+    {
+     "t_ms": 394,
+     "layer": "InnerCopy",
+     "action": "tween Transparency -> 1 over 75 ms Linear"
+    }
+   ],
+   "cleanup_ms": 571
+  }
+ },
+ "beats_ms": [
+  0,
+  20,
+  113,
+  133,
+  373,
+  394
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 1,
+    "burstParticles": 1,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 8.8,
+  "reference": "the largest drawn layer: HeroRing at 8.8 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of HeroRing / 8.8",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E9",
+   "question": "OneShot fps = frames x TimeScale / Lifetime, FlipbookFramerate ignored?",
+   "layers": [
+    "ContactRing"
+   ],
+   "fallback": "set FlipbookFramerate to frames x TimeScale / Lifetime (30 at most): both readings then play alike (U10.5)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack13_spinjitzu/p13u0001_spinjitzu_sheet.png",
+   "booth/pack13_spinjitzu/p13u0001_spinjitzu_sky_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0,
+   20,
+   113,
+   133,
+   373,
+   394
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "extra": {
+  "variants": {
+   "rising_pair": {
+    "value": "2 copies of one flat ring, 0.95 H diameter, stacked 0.95 H apart on the same axis, Neon grey #9FA1AC at Transparency 0.25",
+    "tag": "M: growing wind #1/#2 at y 6.50 and 11.26, same x/z, Size 4.77 x 0.42 x 4.77"
+   },
+   "soft_ring": {
+    "value": "Plastic mesh with a TextureID whose alpha ramps from 0 at the inner edge to opaque at 60% of the band, Transparency 0.15",
+    "tag": "M: p01u0061 / p01u0063; the only soft-edged meshes in the library"
+   },
+   "wall_ring": {
+    "value": "thin axis X or Z (a standing ring facing the camera or the hit direction)",
+    "tag": "M: EyeRing 6.4 x 6.4 x 0.164, SemiShock 0.23 x 5 x 5"
+   }
+  }
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "mesh.ring_shockwave",
+  "variant": "pro",
+  "chapter": "2.30",
+  "family": "mesh",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "ContactRing: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "HeroRing": {
+    "size": [
+     8.8,
+     0.88,
+     8.8
+    ],
+    "H": 1.76
+   },
+   "InnerCopy": {
+    "size": [
+     8.149,
+     0.815,
+     8.149
+    ],
+    "H": 1.63
+   },
+   "ContactRing": {
+    "sizePeak": 1.0,
+    "studs1x": 1.0,
+    "studs2x": 2.0,
+    "H1x": 0.2,
+    "H2x": 0.4
+   }
+  },
+  "movers": {},
+  "planes": {
+   "ContactRing": {
+    "deg": 14.996,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {
+   "ContactRing": [
+    40.0,
+    53.333
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    1.0,
+    "ContactRing",
+    "ring"
+   ]
+  ],
+  "emitTotals": {
+   "ContactRing": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   }
+  }
+ }
+}

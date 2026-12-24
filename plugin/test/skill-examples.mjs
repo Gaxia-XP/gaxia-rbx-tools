@@ -5,24 +5,24 @@
 //   node plugin/test/skill-examples.mjs --defs <globalTypes.PluginSecurity.d.luau>
 //
 // Needs `luau-compile` and `luau-lsp` on PATH (or LUAU_COMPILE / LUAU_LSP).
-// Examples refer to place-specific children (ReplicatedStorage.Gaxia_Packages,
+// Examples refer to place-specific children (ReplicatedStorage.__GaxPkgs,
 // workspace.Map, ...) that Studio's type checker knows from the live place but
 // luau-lsp can't see without a sourcemap; those two diagnostics are ignored.
 // A kit (skills/<skill>/kit, installed by `script install`) is many scripts that require each
 // other: each file is compiled alone, then the kit is type-checked as one project, placed where
 // it installs, and nothing is ignored.
-// skillExamples() is the same corpus for other checks (server/test/script-guard.test.mjs).
+// skillExamples() is the same corpus for other checks (server/test/luau/script-guard.test.mjs).
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, readdirSync, statSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { kitTree, listKits } from "../../server/lib/kits.mjs";
+import { kitTree, listKits } from "../../server/lib/luau/kits.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 const PLACE_CHILD = /Key '[^']+' not found in (external type|class) '(Workspace|ReplicatedStorage|ServerStorage|ServerScriptService|StarterGui|StarterPlayer|StarterPlayerScripts|Folder|Model|Instance|Actor|Tool|Script|LocalScript|ModuleScript|Terrain)'/;
-const PLACE_REQUIRE = /Unknown require: game\/(ReplicatedStorage|ServerStorage)\/Gaxia_Packages/;
+const PLACE_REQUIRE = /Unknown require: game\/(ReplicatedStorage|ServerStorage)\/__GaxPkgs/;
 
 function skillFiles(dir) {
   const out = [];
@@ -101,7 +101,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
         if (/Error/.test(line)) found.push(line);
       }
       if (source.includes("--!strict") && !IN_KIT.test(where)) {
-        const out = run(process.env.LUAU_LSP || "luau-lsp", ["analyze", "--platform=roblox", `--definitions=@roblox=${defs}`, path]);
+        const out = run(process.env.LUAU_LSP || "luau-lsp", ["analyze", "--platform=roblox", "--flag:LuauSolverV2=false", `--definitions=@roblox=${defs}`, path]);
         for (const line of out.split("\n")) {
           if (/\(\d+,\d+\): \w+:/.test(line) && !PLACE_CHILD.test(line) && !PLACE_REQUIRE.test(line)) found.push(line);
         }
@@ -112,7 +112,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       const map = join(dir, `${kit.name}.sourcemap.json`);
       writeFileSync(map, JSON.stringify(kitSourcemap(kit)));
       checked++;
-      const out = run(process.env.LUAU_LSP || "luau-lsp", ["analyze", "--platform=roblox", `--definitions=@roblox=${defs}`, `--sourcemap=${map}`, relative(process.cwd(), join(kit.dir, kit.root))]);
+      const out = run(process.env.LUAU_LSP || "luau-lsp", ["analyze", "--platform=roblox", "--flag:LuauSolverV2=false", `--definitions=@roblox=${defs}`, `--sourcemap=${map}`, relative(process.cwd(), join(kit.dir, kit.root))]);
       for (const line of out.split("\n")) {
         if (/\(\d+,\d+\): \w+:/.test(line)) problems.push(`kit ${kit.name}: ${line.trim()}`);
       }

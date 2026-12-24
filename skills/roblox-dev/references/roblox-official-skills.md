@@ -1,11 +1,12 @@
-# Roblox's own Assistant skills (rbx-*) — when to load them, adapted to this owner
+# Roblox's own Assistant skills (rbx-*): where they live here, adapted to this owner
 
-Roblox Studio Assistant ships 15 skills. They live as StringValues inside Studio's `Assistant.rbxm`
+Roblox Studio Assistant ships built-in skills (25 in Studio `version-8d7a1009c17e4ff8`, 2026-11-24). They
+live as StringValues inside Studio's `Assistant.rbxm`
 (`%LOCALAPPDATA%\Roblox\Versions\<studio version>\BuiltInStandalonePlugins\Optimized_Embedded_Signature\`).
-They are ported locally as `~/.claude/skills/rbx-*`; each has a header mapping Studio tool names to
-roblox-mcp tools. Re-port them after a Studio update changes that folder. Their text is
-Roblox-authored: load them by name, never copy their text into this repo. This file holds our own
-summary: when each one applies, what we took from it, and how it bends to the owner's rules.
+Their facts are now in this plugin as references written in our own words (the table below says where);
+Roblox's text is not copied. Re-read the Studio folder after a Studio update and fold new facts into those
+references. This file keeps what is specific to this owner: when each applies in our workflow, the Edit-mode
+paths, the owner-rule adaptations, and baselines from the owner's games.
 
 **Verified in Edit mode (2026-10-17, Studio version 4f087c32, `script run`):**
 - Every service these skills need answers `GetService`: SceneAnalysis, ScriptDebugger, HeapProfiler,
@@ -31,24 +32,28 @@ summary: when each one applies, what we took from it, and how it bends to the ow
 - Never leave debug state behind: breakpoints, device simulation, MicroProfiler capture, marker
   parts or `ServerStorage` report values.
 
-## Which skill, when
-| Situation in our workflow | Load | Edit-mode path / adaptation | Priority |
+## Which reference, when
+| Situation in our workflow | Load (paths from the plugin's `skills/`) | Edit-mode path / adaptation | Priority |
 |---|---|---|---|
-| Mobile perf pass, "lag on phone", big decor pass (Step 5) | rbx-scene-analysis | `scripts/scene_health.luau` (all Edit) | high |
-| Any Developer Product / pass code change, "paid but got nothing", before launch | rbx-process-receipt-misuse | read-only grep + read (gate 9 in `quality-gates.md`) | high |
-| `StreamingEnabled` is on, or a LocalScript touches Workspace, or server code moves a character | rbx-convert-to-streaming | checklist below; no auto-wrapping of loose parts | high when streaming is on |
-| Pure logic changed (economy math, anti-cheat zones, redeem-lock decision, schedules) | rbx-unit-test | Edit harness via `script run` (below) | high |
-| HUD / shop / overlay layout change, `ui lint` broken | rbx-device-simulator-lua | Edit only, always `StopSimulationAsync` | high |
-| Tuning economy numbers, new reward or sink, live-ops questions | rbx-instrument-analytics | plan → owner OK → server code; events only fire in the published game | high |
-| Live-tunable values, A/B tests | rbx-configs-experimentation | read-with-fallback wrapper; publish/experiments = owner OK | medium |
-| A timing bug the code reading can't explain | rbx-debug | logpoints only, with mandatory cleanup | medium |
-| Memory grows on long AFK servers | rbx-luau-heap-profiling | memory categories now; snapshots inside the one smoke run | medium |
-| New controls/keybinds, modal input lock | rbx-input-action-system | structure checks in Edit; behaviour = owner's playtest | medium |
-| Unfamiliar API or "not a valid member" | rbx-docs-search | WebFetch the class `.md` page | medium |
-| Frame spikes / "stutters at X" | rbx-perf-profiling | named `debug.profilebegin` scopes; full capture only on a real complaint | low |
-| Read live products/passes without an API key | rbx-open-cloud-usage | read scopes only; never print the token | low |
-| Unit tests via TestService | rbx-unit-test-testservice | needs Play: only on request | low |
-| Inject mouse/keys in Play | rbx-virtual-input | mouse only, no touch: use `playtest input` instead | low |
+| Mobile perf pass, "lag on phone", big decor pass (Step 5) | `building/references/scene-health.md` | `scripts/scene_health.luau` (all Edit) | high |
+| Any Developer Product / pass code change, "paid but got nothing", before launch | `scripting/references/receipts.md` | read-only grep + read (gate 9 in `quality-gates.md`) | high |
+| `StreamingEnabled` is on, or a LocalScript touches Workspace, or server code moves a character | `scripting/references/streaming.md` | checklist below; no auto-wrapping of loose parts | high when streaming is on |
+| Pure logic changed (economy math, anti-cheat zones, redeem-lock decision, schedules) | `scripting/references/unit-tests.md` | its Edit runner via `script run` | high |
+| HUD / shop / overlay layout change, `ui lint` broken | `ui-design/references/device-testing.md` | Edit only, always `StopSimulationAsync` | high |
+| Tuning economy numbers, new reward or sink, live-ops questions | `scripting/references/live-config-and-analytics.md` | plan → owner OK → server code; events only fire in the published game | high |
+| Live-tunable values, A/B tests | `scripting/references/live-config-and-analytics.md` | read-with-fallback wrapper; publish/experiments = owner OK | medium |
+| Server Authority / client prediction | `scripting/references/server-authority.md` | design and audit; owner OK before switching `AuthorityMode` | medium |
+| A timing bug the code reading can't explain | `scripting/references/debugging.md` | `playtest debug` (stops, records, resumes by itself; cleans up after itself) | medium |
+| Memory grows on long AFK servers | `scripting/references/debugging.md` (memory) | memory categories now; snapshots inside the one smoke run | medium |
+| New controls/keybinds, modal input lock | `scripting/references/input-actions.md` | structure checks in Edit; behaviour = owner's playtest | medium |
+| Unfamiliar API or "not a valid member" | `scripting/references/engine-docs.md` | WebFetch the class `.md` page | medium |
+| Frame spikes / "stutters at X" | `scripting/references/profiling.md` | named `debug.profilebegin` scopes; full capture only on a real complaint | low |
+| Scopes, Open Cloud, permission errors | `scripting/references/permissions-and-open-cloud.md` | read scopes only; never print the token | low |
+| Latency, "simulate 4G" | `studio-tools/references/network-simulator.md` | inside the one smoke run; restore settings after | low |
+| Typing text, wheel, hover, click a GUI by path in Play | `studio-tools/references/virtual-input.md` | `playtest input` first; this only for what it can't do | low |
+| Finding or importing assets beyond the vetting defaults | `asset-vetting/references/finding-and-importing.md` | vetting gates still apply | low |
+| A UGC item fails upload validation | `roblox-dev/references/ugc-validation.md` | work on a copy | low |
+| Generators (procedural model, animation), skill authoring | not brought over | gaxia-rbx-tools has no generator tools; build with `build` / `mesh`, animate with `animation` | — |
 
 ## Scene health (from rbx-scene-analysis)
 - Run `scripts/scene_health.luau`. Set `SPOTS` to the busy places, each a ground point; the camera
@@ -147,25 +152,8 @@ summary: when each one applies, what we took from it, and how it bends to the ow
 - `Workspace` streaming properties may be refused from `script run`. If so, the owner sets them in
   Properties.
 
-## Unit tests in Edit (from rbx-unit-test)
-- **Detect first.** Grep for `JestGlobals`, `TestEZ`, `.spec`, `describe(`. If none, use a small
-  harness: `ServerStorage.UnitTest.RunUnitTest` plus one `Cases.<Module>_Test` each, printing PASS,
-  FAIL and SUMMARY lines. Never install packages.
-- **Write expectations from the contract**: types, doc comments, names, callers, the owner's intent.
-  Never write them from the current output.
-  - A failing case is a "suspected bug: input / expected / actual". Report it.
-  - Never weaken a test to pass.
-- **Case rules:**
-  - one behaviour per case, Arrange-Act-Assert;
-  - fresh state each case;
-  - boundaries: nil, 0, negative, huge, duplicates;
-  - no `os.time`, `math.random` or waits: inject or seed them;
-  - stub services with tables that record calls.
-- **Running in Edit:**
-  - `script run` with `require(module:Clone())`. For modules that require their siblings, clone the
-    parent folder.
-  - Stay under 30 s.
-  - DataStore and ProfileStore code only ever runs in the one `playtest run`.
+## Unit tests in Edit
+- The runner, case rules and framework detection are in `scripting/references/unit-tests.md`.
 - **Targets in this game:**
   - CheckpointByStage 5→25 sums to 750;
   - the bonus-fraction carry (+10% on 1/min gives +1 every 10 min);
@@ -223,12 +211,11 @@ summary: when each one applies, what we took from it, and how it bends to the ow
   - Publishing a config or starting an experiment changes the live economy: owner OK each time.
 
 ## Debugging, memory, profiling, docs
-- **Logpoints, not pauses:**
-  - Use `AddBreakpoint` with a `LogMessage` (comma-separated Luau expressions) and
-    `ContinueExecution = true`. Add `Condition` to narrow it.
-  - Breakpoints set in Edit carry into Play, the owner's included. So call `ClearBreakpoints()`
-    before and after, and set the exception break mode back to Never.
-  - Use them for server scripts only.
+- **Breakpoints through `playtest debug`, never from `script run`:**
+  - It sets them inside its own test after its handler, records stack, locals and watch values,
+    steps, resumes, and removes them when the test ends. Logpoints: a breakpoint with `log`.
+  - A pausing breakpoint set from Edit carries into Play with no handler and freezes the test,
+    the owner's own Play included.
 - **Memory hygiene for long AFK servers:**
   - `debug.setmemorycategory("<System>")` at the top of each system script;
   - `Destroy`, never `Parent = nil`;

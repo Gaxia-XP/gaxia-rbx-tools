@@ -1,0 +1,1014 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "mesh_swirl_pillar_candy",
+  "type": "mesh.swirl_pillar",
+  "variant": "candy",
+  "chapter": "2.31",
+  "family": "mesh",
+  "kind": "burst",
+  "style": "candy",
+  "job": "reward (cinematic)",
+  "class": "cinematic",
+  "focal": "RibbonCone",
+  "viewers": "spectators",
+  "event": {
+   "name": "Rolled",
+   "origin": "R"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "Mythic spectator build-up, the alternative to candy_poof (never both): it runs during the last 800 ms of the Mythic reel and is gone at R, before the dice hop [Choice]",
+  "about": "tornado cone or energy pillar: a solid core inside a striped or strand sleeve, a crown at the base and a contact ring at the tip",
+  "dim": false,
+  "tiers": [
+   "Mythic"
+  ],
+  "momentRow": {
+   "source": "PROPS 5.2 C15 (the moment composition at R)",
+   "tiers": {
+    "Mythic": "before R: ribbon tornado (never with candy_poof)"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.glowring_centre",
+  "pos": [
+   -16.0,
+   5.48,
+   -8.0
+  ],
+  "tag": "[M] U9.4 altar anchor"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "Pivot",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "world position (-16, 5.48, -8); Anchored = the GlowRing centre; narrow end here, wide end at O + (0, 14.5, 0)",
+  "tag": "[Choice] ROLL-SPEC 5.2",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Anchor",
+   "parent": "Pivot",
+   "pos": [
+    0.0,
+    4.8,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[Choice] upright",
+   "tag": "[Choice] cone centre half-way up the 9.6-stud swirl"
+  },
+  {
+   "name": "ContactAtt",
+   "parent": "Pivot",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] the cone tip on the GlowRing"
+  }
+ ],
+ "layers": [
+  {
+   "name": "RibbonCone",
+   "role": "ribbon cone",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     11,
+     9.6,
+     11
+    ],
+    "Material": "Neon",
+    "Color": "#F6F3FF",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": -0.8,
+    "Duration": 0.8,
+    "Size": 1.0,
+    "Transparency": 0,
+    "CFrame": 0,
+    "Rotation": 0,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice] (meshes.md rule 16: Mythic tornado <= 180 deg/s); times relative to the reveal R",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "our truncated ribbon swirl: 6.4 wide at the bottom (the GlowRing), 11 at the top, 9.6 tall; 2-4 fat ribbons",
+    "size0": [
+     11,
+     1.92,
+     11
+    ],
+    "size1": [
+     11,
+     9.6,
+     11
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 0,
+    "material": "Neon",
+    "color": "#F6F3FF",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       11,
+       9.6,
+       11
+      ],
+      "time": 0.2,
+      "easing": "Back Out",
+      "delay": -0.8
+     },
+     {
+      "prop": "Orientation",
+      "to": [
+       0.0,
+       144.0,
+       0.0
+      ],
+      "time": 0.8,
+      "easing": "Linear",
+      "delay": -0.8
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0,
+       0,
+       0
+      ],
+      "time": 0.15,
+      "easing": "Back In",
+      "delay": -0.15
+     }
+    ],
+    "reset": "destroy at R",
+    "tag": "[Choice] (meshes.md rule 16: Mythic tornado <= 180 deg/s); times relative to the reveal R",
+    "attributes": {
+     "EmitDelay": -0.8,
+     "Duration": 0.8,
+     "Size": 1.0,
+     "Transparency": 0,
+     "CFrame": 0,
+     "Rotation": 0,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.strand_ring"
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: 'size1' -> [11, 9.6, 11]; Orientation: '+180 deg/s about Y' -> [0.0, 144.0, 0.0] over 0.8 s"
+    }
+   ],
+   "rank": "hero"
+  },
+  {
+   "name": "CoreCone",
+   "role": "core cone",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     10.23,
+     9.6,
+     10.23
+    ],
+    "Material": "Neon",
+    "Color": "#33297A",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": -0.8,
+    "Duration": 0.8,
+    "Size": 1.0,
+    "Transparency": 0,
+    "CFrame": 0,
+    "Rotation": 0,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice]; [I] the core is the darker tone in 4 of 5 library core + shell pairs",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {
+    "studyRule": {
+     "widthOfRibbons": 0.93
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "our solid inner cone (0.93 x the ribbons)",
+    "size0": [
+     10.23,
+     1.92,
+     10.23
+    ],
+    "size1": [
+     10.23,
+     9.6,
+     10.23
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 0,
+    "material": "Neon",
+    "color": "#33297A",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       10.23,
+       9.6,
+       10.23
+      ],
+      "time": 0.2,
+      "easing": "Back Out",
+      "delay": -0.8
+     },
+     {
+      "prop": "Orientation",
+      "to": [
+       0.0,
+       -48.0,
+       0.0
+      ],
+      "time": 0.8,
+      "easing": "Linear",
+      "delay": -0.8
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0,
+       0,
+       0
+      ],
+      "time": 0.15,
+      "easing": "Back In",
+      "delay": -0.15
+     }
+    ],
+    "reset": "destroy at R",
+    "tag": "[Choice]; [I] the core is the darker tone in 4 of 5 library core + shell pairs",
+    "attributes": {
+     "EmitDelay": -0.8,
+     "Duration": 0.8,
+     "Size": 1.0,
+     "Transparency": 0,
+     "CFrame": 0,
+     "Rotation": 0,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.solid_cone"
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: 'size1' -> [10.23, 9.6, 10.23]; Orientation: '-60 deg/s about Y' -> [0.0, -48.0, 0.0] over 0.8 s"
+    }
+   ]
+  },
+  {
+   "name": "ContactRing",
+   "role": "contact ring (particle)",
+   "class": "ParticleEmitter",
+   "parent": "ContactAtt",
+   "texture": {
+    "kind": "own art: own our kit texture (Candy pack)",
+    "grid": "Grid4x4",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.frosting_ring",
+    "frames": 16,
+    "mode": "OneShot"
+   },
+   "props": {
+    "Orientation": "VelocityPerpendicular",
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "ZOffset": 1,
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0.0,
+      0.0,
+      0
+     ],
+     [
+      0.88,
+      0.0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "Brightness": 1,
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     30.0,
+     30.0
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.4,
+     0.4
+    ],
+    "Size": [
+     [
+      0,
+      1.6,
+      0
+     ],
+     [
+      0.25,
+      2.8,
+      0
+     ],
+     [
+      1,
+      3.2,
+      0
+     ]
+    ]
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "Choice",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "missing": [
+    "Lifetime",
+    "Size"
+   ],
+   "defaults_filled": [
+    "Enabled",
+    "Rate",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "EmissionDirection",
+    "SpreadAngle",
+    "Acceleration",
+    "Drag",
+    "Squash",
+    "Transparency",
+    "Color",
+    "Brightness",
+    "Rotation",
+    "RotSpeed",
+    "LockedToPart",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "the source left Lifetime and Size out: a 0.4 s ring (U1.4 ring band) growing fast-start to Size 3.2 (drawn 6.4 = the GlowRing diameter)"
+   ],
+   "waivers": [
+    {
+     "rule": "U2.3-birth",
+     "why": "U2.3 exception (flash and ink cards that must hit on frame 1): the contact ring marks the frame the pillar lands [Choice]"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "own fb_ring_pink.png (Candy pack)",
+     "to": "kit.frosting_ring",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid4x4 sheet)"
+    },
+    {
+     "prop": "props.FlipbookFramerate",
+     "from": [
+      1,
+      1
+     ],
+     "to": [
+      30.0,
+      30.0
+     ],
+     "rule": "U10.5",
+     "why": "frames x TimeScale / Lifetime (the engine caps it at 30): the same play whether OneShot reads it or not (E9)"
+    },
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       0.8,
+       0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0.0,
+       0.0,
+       0
+      ],
+      [
+       0.88,
+       0.0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "rule": "C5",
+     "why": "the sheet's own frames end the shape: opaque to 88 % of the life, then one cut (an engine fade over eroding frames leaves grey ghosts of the ink)"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "spin_deg_per_s": {
+    "ribbons": 180,
+    "core": -60
+   },
+   "rise": "scale Y 0.2 -> 1 in 200 ms Back Out, starting at R - 800 ms",
+   "exit": "scale -> 0 Back In 150 ms, ending at R",
+   "tag": "Choice (meshes.md rule 16: Mythic tornado <= 180 deg/s)"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": -800,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2); clone each mesh part at size0 / cframe0 / transparency0 under its anchor; t_ms is relative to the reveal R (negative = before it)"
+    },
+    {
+     "t_ms": -800,
+     "layer": "RibbonCone",
+     "action": "tween Size -> size1 over 200 ms Back Out"
+    },
+    {
+     "t_ms": -800,
+     "layer": "RibbonCone",
+     "action": "tween Orientation -> +180 deg/s about Y over 800 ms Linear"
+    },
+    {
+     "t_ms": -800,
+     "layer": "CoreCone",
+     "action": "tween Size -> size1 over 200 ms Back Out"
+    },
+    {
+     "t_ms": -800,
+     "layer": "CoreCone",
+     "action": "tween Orientation -> -60 deg/s about Y over 800 ms Linear"
+    },
+    {
+     "t_ms": -150,
+     "layer": "RibbonCone",
+     "action": "tween Size -> [0, 0, 0] over 150 ms Back In"
+    },
+    {
+     "t_ms": -150,
+     "layer": "CoreCone",
+     "action": "tween Size -> [0, 0, 0] over 150 ms Back In"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ContactRing",
+     "action": "Emit(1)"
+    }
+   ],
+   "cleanup_ms": 500,
+   "preload": "FxPlayer.preload({ \"mesh_swirl_pillar_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  -800,
+  -150,
+  0
+ ],
+ "budget": {
+  "computed": {
+   "Mythic": {
+    "layers": 3,
+    "burstParticles": 1.0,
+    "liveLoop": 0.0,
+    "cap": 250,
+    "layerMax": 10,
+    "which": "Mythic moment (U12.2)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 11,
+  "reference": "the largest drawn layer: RibbonCone at 11 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of RibbonCone / 11",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E14",
+   "question": "Neon swatch",
+   "layers": [
+    "CoreCone",
+    "RibbonCone"
+   ],
+   "fallback": "capture a swatch in Candy lighting before shipping the colour"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps = frames x TimeScale / Lifetime, FlipbookFramerate ignored?",
+   "layers": [
+    "ContactRing"
+   ],
+   "fallback": "set FlipbookFramerate to frames x TimeScale / Lifetime (30 at most): both readings then play alike (U10.5)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   -800,
+   -150,
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {},
+ "referenceTier": "Mythic",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {
+  "name": "ribbon_tornado"
+ },
+ "waivers": [
+  {
+   "rule": "U11",
+   "why": "the contact ring circles the pillar's foot, seen 4.8 deg from CameraRoll (< 25): a band at the base by design; the pillar's mesh carries the read",
+   "layers": [
+    "ContactRing"
+   ]
+  }
+ ],
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "mesh.swirl_pillar",
+  "variant": "candy",
+  "chapter": "2.31",
+  "family": "mesh",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "ContactRing: v1 texture -> kit.frosting_ring",
+   "ContactRing: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "ContactRing: props.FlipbookFramerate [1, 1] -> [30.0, 30.0] (U10.5)",
+   "ContactRing: props.Transparency [[0, 0, 0], [0.8, 0, 0], [1, 1, 0]] -> [[0.0, 0.0, 0], [0.88, 0.0, 0], [1, 1, 0]] (C5)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "RibbonCone": {
+    "size": [
+     11.0,
+     9.6,
+     11.0
+    ],
+    "H": 2.2
+   },
+   "CoreCone": {
+    "size": [
+     10.23,
+     9.6,
+     10.23
+    ],
+    "H": 2.046
+   },
+   "ContactRing": {
+    "sizePeak": 3.2,
+    "studs1x": 3.2,
+    "studs2x": 6.4,
+    "H1x": 0.64,
+    "H2x": 1.28
+   }
+  },
+  "movers": {},
+  "planes": {
+   "ContactRing": {
+    "deg": 4.791,
+    "camera": "CameraRoll"
+   }
+  },
+  "fps": {
+   "ContactRing": [
+    40.0,
+    40.0
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    1.0,
+    "ContactRing",
+    "ring"
+   ]
+  ],
+  "emitTotals": {
+   "ContactRing": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   }
+  }
+ }
+}

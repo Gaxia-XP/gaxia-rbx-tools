@@ -1,0 +1,762 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "ground_T2_candy",
+  "type": "ground.T2",
+  "variant": "candy",
+  "chapter": "2.19",
+  "family": "ground",
+  "kind": "loop",
+  "style": "candy",
+  "job": "reward (cinematic)",
+  "class": "cinematic",
+  "focal": "TeaseRing",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "build-up tease ring on the altar stage during the Legendary (2600 ms) and Mythic (3200 ms) reels",
+  "about": "A ring or sigil that stays on the floor while something is active: held (constant size), breathing (grows and fades) or spinning.",
+  "dim": false,
+  "tiers": [
+   "Legendary",
+   "Mythic"
+  ],
+  "momentRow": {
+   "source": "PROPS 5.2 C15 (the moment composition at R)",
+   "tiers": {
+    "Legendary": "before R: tease ring",
+    "Mythic": "before R: tease ring"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.stage_anchor",
+  "pos": [
+   -16.0,
+   1.76,
+   -8.0
+  ],
+  "tag": "[M] U9.4 altar anchor"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "FxHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "world position (-16, 1.76, -8); Anchored (stage centre)",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Tease",
+   "parent": "FxHost",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     0.951,
+     0,
+     -0.309
+    ],
+    "SecondaryAxis": [
+     0.054,
+     0.985,
+     0.165
+    ]
+   },
+   "front": [
+    -0.304,
+    0.174,
+    -0.937
+   ],
+   "up": [
+    0.054,
+    0.985,
+    0.165
+   ],
+   "axis_tag": "[Choice] 10 deg tilt; [needs Studio check] that it does not look like it floats",
+   "tag": "[Choice]",
+   "note": "tilted 10 deg about a horizontal axis at right angles to the CameraRoll view, top edge toward the camera"
+  }
+ ],
+ "layers": [
+  {
+   "name": "TeaseRing",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "Tease",
+   "texture": {
+    "kind": "NEW TEXTURE: static candy ring band with sprinkle ticks and thin #0B0820 rims",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.x.ring_band"
+   },
+   "props": {
+    "Orientation": "VelocityPerpendicular",
+    "EmissionDirection": "Top",
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 0,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 1.5,
+    "Size": [
+     [
+      0,
+      4.2,
+      0
+     ],
+     [
+      1,
+      4.8,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.2,
+      0.1,
+      0
+     ],
+     [
+      0.8,
+      0.1,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF9F1C"
+     ],
+     [
+      1,
+      "#FF9F1C"
+     ]
+    ],
+    "LightEmission": 0.2,
+    "LightInfluence": 0,
+    "Brightness": 1.5,
+    "ZOffset": 0.5,
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     20,
+     30
+    ],
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "texture_kind": "no Candy ring texture is static; fb_ring_* are burst flipbooks",
+    "Rate": "1.5 (PLAYBOOK hold), library 5: slow breath, not a pulse",
+    "Size": "4.2 to 4.8 (drawn 8.4-9.6) stays on the 9.6 stage and outside the 5-wide column; library held sigil 10",
+    "LightEmission": "0.2 with Br 1.5 from the PLAYBOOK Mythic hold; library 1",
+    "RotSpeed": "20-30 from the PLAYBOOK altar idle template"
+   },
+   "notes": [],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "Acceleration",
+    "Squash",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: {\"Legendary\": [[0, \"#FF9F1C\"], [1, \"#FF9F1C\"]], \"Mythic\": [[0, \"#FF7AB6\"], [1, \" -> per-tier hex (rule hue)"
+   ],
+   "tierProps": {
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FF9F1C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF7AB6"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    }
+   },
+   "rank": "hero",
+   "fixes": [
+    {
+     "prop": "texture.role",
+     "from": "kit.frosting_ring",
+     "to": "kit.x.ring_band",
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('NEW TEXTURE: static candy ring band with sprinkle ticks and '), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ]
+  },
+  {
+   "name": "InkTwin",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "Tease",
+   "copy_of": "TeaseRing",
+   "size_scale": 1.08,
+   "texture": {
+    "kind": "NEW TEXTURE: static candy ring band with sprinkle ticks and thin #0B0820 rims",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.x.ring_band"
+   },
+   "props": {
+    "Orientation": "VelocityPerpendicular",
+    "EmissionDirection": "Top",
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 0,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 1.5,
+    "Size": [
+     [
+      0,
+      4.536,
+      0.0
+     ],
+     [
+      1,
+      5.184,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.2,
+      0.5,
+      0
+     ],
+     [
+      0.8,
+      0.5,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0.4,
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     20,
+     30
+    ],
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Size_scale": "1.08; the PLAYBOOK sigil twin is x1.25, but on a thin band x1.25 draws a second dark ring",
+    "Transparency": "peak opacity 0.5, the library black twin peaks at 0.36-1"
+   },
+   "notes": [
+    "twinOf TeaseRing: inferred from the study's role text 'None' (same texture role)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "Acceleration",
+    "Squash",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "twinOf": "TeaseRing",
+   "fixes": [
+    {
+     "prop": "texture.role",
+     "from": "kit.frosting_ring",
+     "to": "kit.x.ring_band",
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('NEW TEXTURE: static candy ring band with sprinkle ticks and '), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "beats_ms": {
+    "0": "Enabled = true at reel start",
+    "T_reveal - 600": "Enabled = false (Legendary 2000, Mythic 2600)"
+   },
+   "ends_ms": "T_reveal + 400 (the last particles fade under the reward ring)",
+   "live": 3
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "TeaseRing",
+     "action": "Enabled = true (loop, Rate 1.5)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "InkTwin",
+     "action": "Enabled = true (loop, Rate 1.5)"
+    }
+   ],
+   "cleanup_ms": "on stop + 1100",
+   "loop": {
+    "layers": [
+     "TeaseRing",
+     "InkTwin"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 1100 ms later (the longest loop Lifetime + 100 ms)"
+   },
+   "preload": "FxPlayer.preload({ \"ground_T2_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "Legendary": {
+    "layers": 1,
+    "burstParticles": 0.0,
+    "liveLoop": 3.0,
+    "cap": 60,
+    "layerMax": null,
+    "which": "altar idle (U12.2 standing cap)",
+    "pass": true
+   },
+   "Mythic": {
+    "layers": 1,
+    "burstParticles": 0.0,
+    "liveLoop": 3.0,
+    "cap": 60,
+    "layerMax": null,
+    "which": "altar idle (U12.2 standing cap)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 10.368,
+  "reference": "the largest drawn layer: InkTwin at 10.368 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of InkTwin / 10.368",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame: the attachment's axes or the parent's?",
+   "layers": [
+    "InkTwin",
+    "TeaseRing"
+   ],
+   "fallback": "aim by turning the attachment"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "Common": {
+   "layers": []
+  },
+  "Rare": {
+   "layers": []
+  },
+  "Epic": {
+   "layers": []
+  },
+  "Legendary": {
+   "layers": [
+    "TeaseRing",
+    "InkTwin"
+   ]
+  },
+  "Mythic": {
+   "layers": [
+    "TeaseRing",
+    "InkTwin"
+   ]
+  }
+ },
+ "referenceTier": "Legendary",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "ground.T2",
+  "variant": "candy",
+  "chapter": "2.19",
+  "family": "ground",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "InkTwin: twinOf TeaseRing (inferred)",
+   "TeaseRing: texture.role 'kit.frosting_ring' -> 'kit.x.ring_band' (G13)",
+   "InkTwin: texture.role 'kit.frosting_ring' -> 'kit.x.ring_band' (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "TeaseRing": {
+    "sizePeak": 4.8,
+    "studs1x": 4.8,
+    "studs2x": 9.6,
+    "H1x": 0.96,
+    "H2x": 1.92
+   },
+   "InkTwin": {
+    "sizePeak": 5.184,
+    "studs1x": 5.184,
+    "studs2x": 10.368,
+    "H1x": 1.037,
+    "H2x": 2.074
+   }
+  },
+  "movers": {},
+  "planes": {
+   "TeaseRing": {
+    "deg": 25.377,
+    "camera": "CameraRoll"
+   },
+   "InkTwin": {
+    "deg": 25.377,
+    "camera": "CameraRoll"
+   }
+  },
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [
+   [
+    0.5,
+    "TeaseRing",
+    "ring"
+   ],
+   [
+    0.4,
+    "InkTwin",
+    "twin"
+   ]
+  ],
+  "emitTotals": {}
+ }
+}

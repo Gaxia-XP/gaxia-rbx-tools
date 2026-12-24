@@ -10,7 +10,7 @@ A world is done when it plays right (reachable, readable paths, correct metrics)
 
 ## 1. References and moodboard first
 
-- Collect 3–6 images for the look (`design fetch`): games in the same genre, concept art, real places. Or generate a concept (`design generate` "top-down layout of a pirate cove, stylized") or sketch the layout (`design sketch shapes=[…]` as a top-down map with labeled zones).
+- Collect 3–6 images for the look (`design fetch`): games in the same genre, concept art, real places. Or generate a concept (`design generate` "top-down layout of a pirate cove, stylized") or sketch the layout (`design sketch shapes=[…]` as a top-down map with labeled zones). When the user wants to see the place itself before it is built, the session that talks to them renders it first with the `previewing-game-scenes` skill.
 - Agree with the user on: **style** (classic stud / blocky, low-poly, cartoon / stylized, pixel / voxel, realistic), **palette** (3–5 main colors + accents), **time of day / mood** (→ an environment preset), **layout** (zones and the path through them).
 - Note the choices on the approved references so every later step can point to them.
 - Read `references/scene-principles.md` (composition, color and value, naturalness, lighting, genre fit, amateur tells) and the chosen style's guide: `references/style-classic-stud.md`, `references/style-low-poly.md`, `references/style-cartoon.md` or `references/style-pixel.md`. They set grid, edges, palette, materials and the lighting recipe. Realistic has no guide yet; use the principles alone.
@@ -48,7 +48,7 @@ Obbies: first jumps 4–6 studs across, the hardest ~7–8; never beyond 8 witho
 | Pixel art, voxel props | `build voxels` |
 | A prototype-grid look on blocks, walls and floors (part colours stay) | `build texture paths=[…] tile=4`; `tile=8` on surfaces 40+ studs long; `layout=fit` puts tile lines on every block edge |
 | Trees, rocks, grass tufts, debris | `build scatter templates=[…] surfaces=["Grass"] spacing max_slope scale_range` |
-| Custom meshes | the modeling skill (Blender) |
+| Custom meshes, and every production prop or cosmetic players own, equip, or win | the modeling skill (Blender); parts only for a greybox the report calls one (modeling §2) |
 | Ground | `terrain generate` (hills, bands, water), `terrain fill` (shapes; `Air` carves), `terrain replace` (paint paths and beaches) |
 | Mood | `environment apply preset=…` then overrides |
 
@@ -82,7 +82,8 @@ ServerStorage/Assets/{Props, Templates}
 
 - Parts: aim under ~5,000 in a small map, ~20,000 in a large one. Merge repeated detail (unions, meshes, voxels) and prefer fewer bigger parts.
 - Unanchored parts cost physics; keep them to what must move.
-- Big maps: enable `Workspace.StreamingEnabled` and keep gameplay-critical objects close to where they're used.
+- Big maps: enable `Workspace.StreamingEnabled` and keep gameplay-critical objects close to where they're used (the scripting skill's `references/streaming.md` has the conversion checklist).
+- Draw calls, triangles, scene memory, "lag on phone", a pass before launch: `references/scene-health.md`.
 - Lights with shadows and particle emitters add up; see the audio-vfx skill budgets.
 - `build lint` counts every part in Workspace against these budgets (even when `paths` checks one zone) and flags spots where more than 4 shadow-casting lights reach, including the middle of a ring of lights.
 - `floating` names anchored structures (parts joined by touch or a constraint) that never reach the ground: a surface lies below, they don't rest on it, and they touch no terrain. Lowest gap first, with the move down. A structure named like sky decor or flying things (cloud, bird, balloon, ...) or an obby course (stage, platform, checkpoint, ...) is left out and listed in `notes`. Anything else that floats on purpose gets the attribute `FloatsOnPurpose = true` on its part, model or folder (`hover_gap` honours it too).

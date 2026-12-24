@@ -1,0 +1,15 @@
+{
+  "description": "agent-board: sessions on one repo coordinate through a shared board instead of waking each other with SendMessage",
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/agent-board.mjs\" hook session", "timeout": 5 } ] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/agent-board.mjs\" hook prompt", "timeout": 5 } ] }
+    ],
+    "PreToolUse": [
+      { "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell",
+        "hooks": [ { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/agent-board.mjs\" hook pretool", "timeout": 5 } ] }
+    ]
+  }
+}

@@ -19,7 +19,9 @@ local CollectionService = game:GetService("CollectionService")
 
 local RobloxWorld = {}
 
-export type Options = { group: string, hazards: { BasePart }? }
+-- hazards: more hazard parts than the scan finds (a Play client can't read the scripts that reveal some);
+-- ignore: instances no cast sees (the player's own character); yieldAfter: seconds of work between yields.
+export type Options = { group: string, hazards: { BasePart }?, ignore: { Instance }?, yieldAfter: number? }
 
 local CELL = 16 -- the hazard hash's cell, studs
 local YIELD_AFTER = 0.03 -- seconds of work between task.wait()s
@@ -27,7 +29,7 @@ local MOVING = 0.01 -- an anchored part moves what stands on it above this speed
 local VOXEL = 4 -- the ReadVoxels resolution
 local SOLID = 0.5 -- a voxel at least this full blocks the body
 local MAX_UNJUDGED = 20 -- items listed by name; the rest are counted
-
+local BACK = 0.01 -- a long sweep is cast again from this far behind its start (F21)
 type Hazard = { part: BasePart, box: Box, lo: vector, hi: vector }
 type Item = { text: string, pos: vector }
 
@@ -93,6 +95,11 @@ local function factsOf(part: BasePart): Hazards.Facts
 	}
 end
 
+-- Is this part a hazard by what the place says of it (as the world's own scan judges)?
+function RobloxWorld.isHazard(part: BasePart): boolean
+	return Hazards.isHazard(factsOf(part))
+end
+
 -- Where a prompt or a click detector sits: its parent part, attachment or model.
 local function placeOf(inst: Instance): vector?
 	local parent = inst.Parent
@@ -112,8 +119,10 @@ end
 
 function RobloxWorld.new(opts: Options): World
 	local lastYield = os.clock()
+	local yieldAfter = opts.yieldAfter or YIELD_AFTER
+	local unseen: { Instance } = opts.ignore or {}
 	local function pause()
-		if os.clock() - lastYield > YIELD_AFTER then
+		if os.clock() - lastYield > yieldAfter then
 			task.wait()
 			lastYield = os.clock()
 		end
@@ -123,7 +132,7 @@ function RobloxWorld.new(opts: Options): World
 	local cells: { [number]: { Hazard } } = {}
 	local items: { Item } = {}
 	local function addHazard(part: BasePart)
-		local box = boxOf(part.CFrame, part.Size)
+		local box = boxOf(part.ExtentsCFrame, part.ExtentsSize)
 		local e = extent(box)
 		local h: Hazard = { part = part, box = box, lo = box.center - e, hi = box.center + e }
 		for cx = math.floor(h.lo.x / CELL), math.floor(h.hi.x / CELL) do
@@ -138,6 +147,7 @@ function RobloxWorld.new(opts: Options): World
 			end
 		end
 	end
+	local climbables: { World.Climbable } = {}
 	local function addItem(inst: Instance, pos: vector?, what: string)
 		if pos then
 			table.insert(items, { text = string.format("%s (%s isn't planned yet)", nameOf(inst), what), pos = pos })
@@ -145,11 +155,21 @@ function RobloxWorld.new(opts: Options): World
 	end
 	for i, d in workspace:GetDescendants() do
 		if d:IsA("BasePart") then
-			if not opts.hazards and Hazards.isHazard(factsOf(d)) then
+			if Hazards.isHazard(factsOf(d)) then
 				addHazard(d)
 			end
 			if d:IsA("TrussPart") then
-				addItem(d, d.Position :: any, "climbing")
+				-- an upright truss turned by right angles is climbed (Climb); any other is only listed
+				local up, look = d.CFrame.UpVector, d.CFrame.LookVector
+				local alongZ = math.abs(look.Z) > 0.999
+				if not d.CanCollide then
+					addItem(d, d.Position :: any, "climbing a truss with collisions off")
+				elseif math.abs(up.Y) > 0.999 and (alongZ or math.abs(look.X) > 0.999) then
+					local half = (if alongZ then d.Size else Vector3.new(d.Size.Z, d.Size.Y, d.Size.X)) / 2
+					table.insert(climbables, { ref = d, min = (d.Position - half) :: any, max = (d.Position + half) :: any })
+				else
+					addItem(d, d.Position :: any, "climbing a truss that leans")
+				end
 			elseif
 				d.Anchored
 				and (d.AssemblyLinearVelocity.Magnitude > MOVING or d.AssemblyAngularVelocity.Magnitude > MOVING)
@@ -194,6 +214,7 @@ function RobloxWorld.new(opts: Options): World
 	down.CollisionGroup = opts.group
 	down.RespectCanCollide = true
 	down.IgnoreWater = false
+	down.FilterDescendantsInstances = unseen
 	local swept = RaycastParams.new()
 	swept.CollisionGroup = opts.group
 	swept.RespectCanCollide = true
@@ -213,6 +234,16 @@ function RobloxWorld.new(opts: Options): World
 	local seen: { [Hazard]: number } = {}
 	local stamp = 0
 
+	-- a call's own ignore list with the world's `unseen` added
+	local function without(ignore: { Ref }?): { Instance }
+		if not ignore or #ignore == 0 then
+			return unseen
+		end
+		local list = table.clone(unseen)
+		table.move(ignore :: any, 1, #ignore, #list + 1, list)
+		return list
+	end
+
 	local function castDown(_: World, origin: vector, depth: number): Hit?
 		local r = workspace:Raycast(origin :: any, vector.create(0, -depth, 0) :: any, down)
 		if not r then
@@ -221,17 +252,36 @@ function RobloxWorld.new(opts: Options): World
 		return { position = r.Position :: any, normal = r.Normal :: any, ref = r.Instance, water = r.Material == Enum.Material.Water }
 	end
 
-	-- A Blockcast misses what it starts inside (F10); Arc sweeps only from boxes it found clear.
+	-- A Blockcast misses what it starts inside (F10); Arc sweeps only from boxes it found clear. It also misses
+	-- a face its box starts within 0.0001 of, where GetPartsInPart still calls the box clear (F21): a body flush
+	-- against a wall would go into it unseen, and every later step would start inside. A step of a flight can
+	-- also end that near a face without touching it, and the next one then misses it the same way. So a cast
+	-- that met nothing is checked where it ends: a part its box is in there was passed into unseen. A cast longer
+	-- than half the box is thick could pass a thin part whole that way (a climb's column through a slab), so it
+	-- is cast again from BACK behind its start: begun that far from a face, a cast sees it (F21: 0.005 on).
 	local function sweep(_: World, center: vector, size: vector, travel: vector, ignore: { Ref }?): Hit?
-		if vector.magnitude(travel) < 1e-6 then
+		local length = vector.magnitude(travel)
+		if length < 1e-6 then
 			return nil
 		end
-		swept.FilterDescendantsInstances = (ignore or {}) :: any
+		local list = without(ignore)
+		swept.FilterDescendantsInstances = list
 		local r = workspace:Blockcast(CFrame.new(center :: any), size :: any, travel :: any, swept)
-		if not r then
-			return nil
+		if not r and length > 0.5 * math.min(size.x, size.y, size.z) then
+			local back = travel * (BACK / length)
+			r = workspace:Blockcast(CFrame.new((center - back) :: any), size :: any, (travel + back) :: any, swept)
 		end
-		return { position = r.Position :: any, normal = r.Normal :: any, ref = r.Instance, water = false }
+		if r then
+			return { position = r.Position :: any, normal = r.Normal :: any, ref = r.Instance, water = false }
+		end
+		template.Size = size :: any
+		template.CFrame = CFrame.new((center + travel) :: any)
+		overlap.FilterDescendantsInstances = list
+		local inside = workspace:GetPartsInPart(template, overlap)[1]
+		if inside then
+			return { position = center + travel, normal = travel / -length, ref = inside, water = false }
+		end
+		return nil
 	end
 
 	-- GetPartsInPart is exact on turned boxes, wedges and balls (F10); Terrain needs ReadVoxels: a voxel the box
@@ -239,7 +289,7 @@ function RobloxWorld.new(opts: Options): World
 	local function clear(_: World, center: vector, size: vector, ignore: { Ref }?): Ref?
 		template.Size = size :: any
 		template.CFrame = CFrame.new(center :: any)
-		overlap.FilterDescendantsInstances = (ignore or {}) :: any
+		overlap.FilterDescendantsInstances = without(ignore)
 		local parts = workspace:GetPartsInPart(template, overlap)
 		if parts[1] then
 			return parts[1]
@@ -319,7 +369,7 @@ function RobloxWorld.new(opts: Options): World
 		local out = {}
 		local parts = workspace:GetPartBoundsInBox(CFrame.new(((min + max) * 0.5) :: any), (max - min) :: any, thin)
 		for _, p in parts do
-			local cf, s = p.CFrame, p.Size
+			local cf, s = p.ExtentsCFrame, p.ExtentsSize
 			local up = cf.UpVector
 			if math.abs(up.Y) >= 0.9 and math.min(s.X, s.Z) < width then
 				local axis, long = cf.RightVector, s.X
@@ -366,6 +416,9 @@ function RobloxWorld.new(opts: Options): World
 		info = info,
 		isBox = isBox,
 		unjudged = unjudged,
+		climbs = function(_: World): { World.Climbable }
+			return climbables
+		end,
 		now = function(_: World): number
 			return os.clock()
 		end,

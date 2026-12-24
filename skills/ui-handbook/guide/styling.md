@@ -30,6 +30,22 @@ order (only negative values matter: all shadows sit under the element, except `I
 children (a CanvasGroup's gradient does tint its children). For text in a different colour from a
 graded fill, put the text in a child TextLabel.
 
+## Clipping to a rounded shape: the parent is a CanvasGroup
+
+A Frame cannot clip to its rounded corners: `ClipsDescendants` cuts to the rectangle and ignores
+`UICorner`. So whenever a frame sits inside a rounded frame and must stay inside it (a progress
+fill in a pill track, a coloured header strip in a rounded card, an image in a rounded tile), or a
+border is drawn inside a rounded shape, **the parent is a `CanvasGroup`, never a Frame**. Check
+it at a low value: a fill at 2-5 % is where a Frame parent shows the fill poking out of the corner.
+
+- A `UIStroke` on the CanvasGroup still draws around it.
+- A `UIGradient` on a CanvasGroup tints everything inside it. Give the CanvasGroup
+  `BackgroundTransparency = 1` and draw the track colour or gradient on a child frame at `ZIndex` 0.
+- A CanvasGroup also clips hover lifts and shadows of its children: pad the inside, or keep the
+  lifted element outside it.
+- It renders its children to a texture: use it for the pieces that need the clip, not as the
+  parent of a whole screen of text (text gets soft when the group is scaled).
+
 ## A chunky cartoon button by hand
 
 ```lua

@@ -1,7 +1,7 @@
 // Unit tests for the Studio plugin's pure helpers (paths, value coercion,
 // script lint, base64, voxel merging, contrast, the mesh kit), run under the
 // `luau` CLI with the Roblox datatype mocks in mocks.luau. The code under test
-// is cut from plugin/RobloxMCP.lua itself, so the tests always see the
+// is cut from plugin/GaxiaRbxTools.lua itself, so the tests always see the
 // shipped source.
 //
 //   node plugin/test/run.mjs          (needs `luau` on PATH, or LUAU=<path>)
@@ -12,10 +12,17 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { staleness } from "../build.mjs";
+
+const stale = staleness();
+if (stale) {
+  console.error(stale);
+  process.exit(1);
+}
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (p) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
-const src = read(join(here, "..", "RobloxMCP.lua"));
+const src = read(join(here, "..", "GaxiaRbxTools.lua"));
 
 // Everything from the banner titled `from` up to the banner titled `to`.
 function section(from, to) {
@@ -50,6 +57,18 @@ function grab(name) {
   const close = /^\}\)?\n/m.exec(rest);
   if (!close) throw new Error(`end of ${name} not found`);
   return line + rest.slice(0, close.index + close[0].length);
+}
+
+// One declaration indented inside a section's `do ... end` block: a `local
+// function` up to its `end` at the same indent, or a one-line `local` value;
+// dedented to column 0.
+function nested(name) {
+  const m = new RegExp(`^( +)local function ${escape(name)}\\b[\\s\\S]*?^\\1end\\n`, "m").exec(src)
+    // a table over several lines, up to its closing brace at the same indent
+    ?? new RegExp(`^( +)local ${escape(name)}\\b[^\\n]*\\{\\n[\\s\\S]*?^\\1\\}\\n`, "m").exec(src)
+    ?? new RegExp(`^( +)local ${escape(name)}\\b[^\\n]*\\n`, "m").exec(src);
+  if (!m) throw new Error(`${name} not found in the plugin`);
+  return m[0].replace(new RegExp(`^${m[1]}`, "gm"), "");
 }
 
 // One of the mesh tool's ops, MESH_OPS[name], up to its closing `end`.
@@ -113,6 +132,7 @@ export const chunks = {
     section("Path resolution", "Undo recording helper"),
     ...["syntaxCheck", "LINT_RULES", "lintSource", "plainReplace", "countPlain"].map(grab), // script
     ...["B64", "B64_BYTES", "base64"].map(grab), // animation
+    ...["FRAME_BUDGET", "fitWidth"].map(grab), // view
     ...["planVoxels", "voxelBox"].map(grab), // build
     ...["distinctTargets"].map(grab), // instance
     ...["luminance", "contrastRatio", "TOKEN_REF", "tokenValue", "SPACING", "rectGap", "rectContains", "crowdedGap", "nearEdge", "paddingIssues", "strokeSpan", "siblingGap"].map(grab), // ui
@@ -138,7 +158,7 @@ export const chunks = {
     ...["pathOf", "listOf", "lineCount", "readProp", "lfText", "readScriptSource", "openInEditor", "fnv1a", "newSnapshotCache", "scriptSnapshots"].map(grab), // shared helpers
     ...["syntaxCheck", "contextLines", "SCRIPT_CLASSES", "plainReplace", "countPlain", "WRITE_SECONDS", "RETRY_DELAYS", "PERMISSION_HINT", "CONFLICT_HINT",
       "NEAR_SECONDS", "differingLines", "clip", "linesAround", "conflictResult", "unsavedConflict", "expectedOf", "squash", "indentOf", "blockLines",
-      "whitespaceMatches", "reindent", "boundedDistance", "nearLines", "applyEdits", "editTarget", "writeScriptSource", "recordWrite", "newScriptEntry"].map(grab), // script
+      "whitespaceMatches", "reindent", "boundedDistance", "nearLines", "applyEdits", "editTarget", "writeScriptSource", "setNewSource", "recordWrite", "newScriptEntry", "splitPath"].map(grab), // script
     ...["script_write", "script_edit", "script_edit_preview", "script_revert"].map(handler),
     read(join(here, "script-writer.test.luau")),
   ].join("\n"),
@@ -167,7 +187,7 @@ export const chunks = {
     read(join(here, "lintfeed.mocks.luau")),
     ...["pathOf", "readProp", "lfText", "readScriptSource"].map(grab), // shared helpers
     ...["VET_BUDGET", "VET_MAX_NODES", "VET_SOURCE_CAP", "vetCut", "vetEscape", "vetString", "vetPath", "newVetCollect", "vetAddNode",
-      "LINT_ROOTS", "scriptRuns", "siblingOrdinal", "lintNode", "lintTargets", "collectScripts"].map(grab), // asset
+      "LINT_ROOTS", "scriptRuns", "siblingOrdinal", "bracketPath", "lintNode", "lintTargets", "collectScripts"].map(grab), // asset
     "local collectScriptsOnly = collectScripts",
     handler("asset_collect"),
     read(join(here, "lintfeed.test.luau")),
@@ -195,13 +215,25 @@ export const chunks = {
     handler("start_stop_play"),
     ...["SAFE_TEXT_SOURCE", "SERVER_RUNNER_SOURCE", "CLIENT_RUNNER_SOURCE", "fillTemplate", "buildTestRunner", "buildClientRunner"].map(grab),
     handler("run_script_in_play_mode"),
+    // route_walk (the followed run): two tiny libraries stand in for the embedded sources, and the place's paths
+    // for resolvePath
+    'local PATHFINDER_SOURCES: { [string]: string } = { A = \'return require("./B")\', B = "return 1" }',
+    'local FOLLOWER_SOURCES: { [string]: string } = { Client = \'local P = require("../pathfinder/A")\\nlocal F = require("./Follow")\\nreturn 1\', Follow = "return 2" }',
+    "local walkPlace: { [string]: any } = {}",
+    "local walkHazards: { any } = {}",
+    "local workspace: any = { GetDescendants = function() return walkHazards end }",
+    "local function loadPathfinder(): any return { Hazards = { isHazard = function(facts: any): boolean return #facts.scripts > 0 and facts.scripts[1] == 'kill' end } } end",
+    "local function resolvePath(path: string): any return walkPlace[path] end",
+    "local function vec3FromList3(t: any): any return if type(t) == 'table' and #t == 3 then { X = t[1], Y = t[2], Z = t[3] } else nil end",
+    ...["WALK_SERVER_SOURCE", "walkPackage"].map(grab),
+    handler("route_walk"),
     read(join(here, "client-run.test.luau")),
   ].join("\n"),
   // Shared Studio: the session a command runs as (command loop only), its undo
   // step prefix, undo/redo over own steps only, and the x-studio-play header.
   session: () => [
     read(join(here, "session.mocks.luau")),
-    ...["playTestsStartedHere", "requestHeaders", "sessionByThread", "openRecordings", "withRecording"].map(grab),
+    ...["playTestsStartedHere", "playLink", "requestHeaders", "sessionByThread", "openRecordings", "withRecording"].map(grab),
     // the play-mode Server copy's top-level block, run on demand
     grab("MCP_STOP_SIGNAL_KEY"),
     "local function startServerCopy()",
@@ -209,11 +241,39 @@ export const chunks = {
     "end",
     "local handlers: { [string]: (any) -> any } = {}",
     ...["undo", "redo"].map(handler),
-    ...["HANDLER_TIMEOUT_S", "WATCHDOG_POLL_S", "executeWithTimeout", "executeCommand", "postResult", "loop", "controlLoop"].map(grab),
+    ...["HANDLER_TIMEOUT_S", "WATCHDOG_POLL_S", "executeWithTimeout", "executeCommand", "postResult", "commandThread", "takeTurn", "serveCommand", "loop", "controlLoop"].map(grab),
     read(join(here, "session.test.luau")),
+  ].join("\n"),
+  // the island's Cloud row: what a GET /studio/companion reply shows, plain Luau.
+  companionrow: () => [grab("companionRow"), read(join(here, "companion-row.test.luau"))].join("\n"),
+  // script sync's watch: which signals count as a Studio edit, against fake instances and ReflectionService.
+  syncwatch: () => [read(join(here, "sync-watch.mocks.luau")), ...["syncEngineSet", "syncEngineProps", "syncWatch"].map(nested), read(join(here, "sync-watch.test.luau"))].join("\n"),
+  // script sync's apply checks: which reference a rebuild may re-point, which scripts hold unsaved editor text.
+  syncapply: () => [
+    read(join(here, "sync-watch.mocks.luau")),
+    "local ScriptEditorService: any = nil",
+    ...["readProp", "lfText"].map(grab),
+    ...["SYNC_REF_PROPS", "syncRefFits", "syncUnsavedScript"].map(nested),
+    read(join(here, "sync-apply.test.luau")),
+  ].join("\n"),
+  // playtest debug: the server's and the client's copy of one run, against a fake debugger and shared plugin settings.
+  playdebug: () => [
+    read(join(here, "play-debug.mocks.luau")),
+    ...["splitPath", "resolvePath", "DEBUG_OUT_KEY", "clip", "namesOf", "findByNames", "isLogpoint", "readVars", "armPlayDebugger", "debugConfig", "collectDebug"].map(grab),
+    read(join(here, "play-debug.test.luau")),
   ].join("\n"),
   // build lint: the scene checks' geometry, plain Luau.
   scene: () => [read(join(here, "mocks.luau")), ...SCENE_HELPERS.map(grab), read(join(here, "scene.test.luau"))].join("\n"),
+  // the box a part fills (inspect, align, drop, view framing, mesh conversion): unions lie off their Position.
+  bounds: () => [
+    read(join(here, "mocks.luau")),
+    ...["r3", "v3list", "computeBounds", "boundsTable", "dupKind", "dupKey"].map(grab),
+    section("Mesh kit", "Mesh handlers"),
+    "local function pathOf(i: any): string return i.Name end",
+    "local workspace: any, game: any = {}, {}",
+    ...["partMesh", "aroundParts"].map(grab),
+    read(join(here, "bounds.test.luau")),
+  ].join("\n"),
   // build texture: the built-in grid tile's pixels and the tile layout, plain Luau.
   texture: () => [
     read(join(here, "mocks.luau")),
@@ -253,17 +313,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       process.stderr.write(r.stderr);
       if (r.status !== 0) status = r.status ?? 1;
     }
-    // The pathfinder core (plugin/pathfinder) is plain Luau modules: its tests require them directly.
-    const pfTests = join(here, "pathfinder");
-    for (const name of readdirSync(pfTests).filter((n) => n.endsWith(".test.luau")).sort()) {
-      const r = spawnSync(process.env.LUAU || "luau", [join(pfTests, name)], { encoding: "utf8" });
-      if (r.error) {
-        console.error(`couldn't run luau (${r.error.message}); install it or set LUAU=<path>`);
-        process.exit(1);
+    // The pathfinder core (plugin/pathfinder), the follower (plugin/follower) and pixel-fx's sprite runtime
+    // (skills/pixel-fx/runtime) are plain Luau modules: their tests require them directly.
+    for (const lib of ["pathfinder", "follower", "pixel-fx"]) {
+      const tests = join(here, lib);
+      for (const name of readdirSync(tests).filter((n) => n.endsWith(".test.luau")).sort()) {
+        const r = spawnSync(process.env.LUAU || "luau", [join(tests, name)], { encoding: "utf8" });
+        if (r.error) {
+          console.error(`couldn't run luau (${r.error.message}); install it or set LUAU=<path>`);
+          process.exit(1);
+        }
+        process.stdout.write(`${lib}/${name}: ${r.stdout}`);
+        process.stderr.write(r.stderr);
+        if (r.status !== 0) status = r.status ?? 1;
       }
-      process.stdout.write(`pathfinder/${name}: ${r.stdout}`);
-      process.stderr.write(r.stderr);
-      if (r.status !== 0) status = r.status ?? 1;
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

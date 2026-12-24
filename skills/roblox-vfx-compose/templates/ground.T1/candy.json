@@ -1,0 +1,1946 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "ground_T1_candy",
+  "type": "ground.T1",
+  "variant": "candy",
+  "chapter": "2.6",
+  "family": "ground",
+  "kind": "burst",
+  "style": "candy",
+  "job": "reward",
+  "class": "reward",
+  "focal": "Ring",
+  "viewers": "all",
+  "event": {
+   "name": "Rolled",
+   "origin": "R"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "reward ground ring at the reveal, Epic and above",
+  "about": "A one-off ring that opens flat on the ground, with an optional crack or scorch decal and a radial dust fan along the floor.",
+  "dim": false,
+  "tiers": [
+   "Epic",
+   "Legendary",
+   "Mythic"
+  ],
+  "momentRow": {
+   "source": "PROPS 5.2 C15 (the moment composition at R)",
+   "tiers": {
+    "Epic": "support ring",
+    "Legendary": "support ring + Ring2",
+    "Mythic": "support ring"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.ground_fx",
+  "pos": [
+   -16.0,
+   0.16,
+   -8.0
+  ],
+  "tag": "[M] U9.4 altar anchor"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "FxHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "world position (-16, 0.16, -8); Anchored (the ground in front of the altar)",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "GroundFx",
+   "parent": "FxHost",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]",
+   "note": "decision: the v1 reward_epic ring Offset (0, -5.5, 0) is retired with the v1 pack; ground rings anchor at altar.ground_fx (-16, 0.16, -8)"
+  },
+  {
+   "name": "SugarDustSlot1",
+   "parent": "FxHost",
+   "pos": [
+    -0.447,
+    4.059,
+    -1.38
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] U9.5 slot",
+   "note": "slot 1 of 8 for SugarDust: 90 deg round GroundFx at 4.31 studs in the view plane, 0.00 studs toward the camera (the draw order)"
+  },
+  {
+   "name": "SugarDustSlot2",
+   "parent": "FxHost",
+   "pos": [
+    -3.195,
+    2.893,
+    0.027
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] U9.5 slot",
+   "note": "slot 2 of 8 for SugarDust: 135 deg round GroundFx at 4.31 studs in the view plane, 0.07 studs toward the camera (the draw order)"
+  },
+  {
+   "name": "SugarDustSlot3",
+   "parent": "FxHost",
+   "pos": [
+    -4.059,
+    0.047,
+    1.455
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] U9.5 slot",
+   "note": "slot 3 of 8 for SugarDust: 180 deg round GroundFx at 4.31 studs in the view plane, 0.14 studs toward the camera (the draw order)"
+  },
+  {
+   "name": "SugarDustSlot4",
+   "parent": "FxHost",
+   "pos": [
+    -2.522,
+    -2.799,
+    2.104
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] U9.5 slot",
+   "note": "slot 4 of 8 for SugarDust: 225 deg round GroundFx at 4.31 studs in the view plane, 0.21 studs toward the camera (the draw order)"
+  },
+  {
+   "name": "SugarDustSlot5",
+   "parent": "FxHost",
+   "pos": [
+    0.529,
+    -3.964,
+    1.63
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] U9.5 slot",
+   "note": "slot 5 of 8 for SugarDust: 270 deg round GroundFx at 4.31 studs in the view plane, 0.28 studs toward the camera (the draw order)"
+  },
+  {
+   "name": "SugarDustSlot6",
+   "parent": "FxHost",
+   "pos": [
+    3.317,
+    -2.752,
+    0.349
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] U9.5 slot",
+   "note": "slot 6 of 8 for SugarDust: 315 deg round GroundFx at 4.31 studs in the view plane, 0.35 studs toward the camera (the draw order)"
+  },
+  {
+   "name": "SugarDustSlot7",
+   "parent": "FxHost",
+   "pos": [
+    4.222,
+    0.141,
+    -0.953
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] U9.5 slot",
+   "note": "slot 7 of 8 for SugarDust: 360 deg round GroundFx at 4.31 studs in the view plane, 0.42 studs toward the camera (the draw order)"
+  },
+  {
+   "name": "SugarDustSlot8",
+   "parent": "FxHost",
+   "pos": [
+    2.725,
+    3.035,
+    -1.477
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] U9.5 slot",
+   "note": "slot 8 of 8 for SugarDust: 405 deg round GroundFx at 4.31 studs in the view plane, 0.49 studs toward the camera (the draw order)"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Ring",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "GroundFx",
+   "texture": {
+    "kind": "own art: our kit texture (our own, 2x2 OneShot)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.frosting_ring"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "Orientation": "VelocityPerpendicular",
+    "EmissionDirection": "Top",
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 0,
+    "Lifetime": [
+     0.6,
+     0.6
+    ],
+    "Size": [
+     [
+      0,
+      4.6345,
+      0.0
+     ],
+     [
+      0.12,
+      7.1115,
+      0.0
+     ],
+     [
+      0.4,
+      8.0704,
+      0.0
+     ],
+     [
+      1,
+      8.39,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.85,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0.1,
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "FlipbookFramerate": [
+     26.7,
+     26.7
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "EmitCount": "1, library 2-3: the texture already draws a double rim",
+    "Size": "starts at 5.8 so it clears the altar base rim (11.4 wide); peak 10.5 is the library median 10.4; start fraction 0.55 sits inside the library range (max 0.66)",
+    "Transparency": "opaque until 0.85 (Candy rule from reward_epic); the library hides the birth, but the flipbook opens from a thin ring",
+    "LightEmission": "0 on the pastel ground; library median 0.4"
+   },
+   "notes": [
+    "FlipbookBlendFrames moved to extra: not a verified property (PLAYBOOK 7.3)"
+   ],
+   "extra": {
+    "FlipbookBlendFrames_unverified": false
+   },
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "Rate",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "Acceleration",
+    "Squash",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "waivers": [
+    {
+     "rule": "U2.3-birth",
+     "why": "U2.3 exception (flash and ink cards that must hit on frame 1): the rarity ring is the reveal frame [Choice]"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "fb_ring_<tier>.png (our own, 2x2 OneShot)",
+     "to": "kit.frosting_ring",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid2x2",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid2x2, the texture is a Grid4x4 sheet)"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 10.5,
+     "to": 8.39,
+     "rule": "U4.1",
+     "why": "to the edge of the role ladder 2.4-5.6 (ring, burst) (the smallest change; the curve's shape kept)"
+    },
+    {
+     "prop": "props.FlipbookFramerate",
+     "from": [
+      1,
+      1
+     ],
+     "to": [
+      26.7,
+      26.7
+     ],
+     "rule": "U10.5",
+     "why": "frames x TimeScale / Lifetime (the engine caps it at 30): the same play whether OneShot reads it or not (E9)"
+    },
+    {
+     "prop": "tierProps.Epic.Size (peak)",
+     "from": 8.39,
+     "to": 5.0,
+     "rule": "U4.5",
+     "why": "the Candy Epic cap; the higher tiers keep their own caps"
+    },
+    {
+     "prop": "tierProps.Legendary.Size (peak)",
+     "from": 8.39,
+     "to": 7.5,
+     "rule": "U4.5",
+     "why": "the Candy Legendary cap; the higher tiers keep their own caps"
+    }
+   ],
+   "rank": "hero",
+   "tierProps": {
+    "Epic": {
+     "Size": [
+      [
+       0,
+       2.7619,
+       0.0
+      ],
+      [
+       0.12,
+       4.2381,
+       0.0
+      ],
+      [
+       0.4,
+       4.8095,
+       0.0
+      ],
+      [
+       1,
+       5.0,
+       0.0
+      ]
+     ]
+    },
+    "Legendary": {
+     "Size": [
+      [
+       0,
+       4.1429,
+       0.0
+      ],
+      [
+       0.12,
+       6.3571,
+       0.0
+      ],
+      [
+       0.4,
+       7.2143,
+       0.0
+      ],
+      [
+       1,
+       7.5,
+       0.0
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "name": "RingFC",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "GroundFx",
+   "copy_of": "Ring",
+   "size_scale": 0.94,
+   "texture": {
+    "kind": "own art: our kit texture (our own, 2x2 OneShot)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.frosting_ring"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "Orientation": "FacingCamera",
+    "EmissionDirection": "Top",
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 0,
+    "Lifetime": [
+     0.6,
+     0.6
+    ],
+    "Size": [
+     [
+      0,
+      4.6345,
+      0.0
+     ],
+     [
+      0.12,
+      7.1115,
+      0.0
+     ],
+     [
+      0.4,
+      8.0704,
+      0.0
+     ],
+     [
+      1,
+      8.39,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.4,
+      0
+     ],
+     [
+      0.7,
+      0.4,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0,
+    "Rotation": [
+     -15.0,
+     15.0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "FlipbookFramerate": [
+     26.7,
+     26.7
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Transparency": "peak opacity 0.6 so the standing copy does not outshine the floor copy",
+    "why": "CameraRoll sees the ground at about 19.7 degrees near the altar, under the 25-degree rule"
+   },
+   "notes": [
+    "FlipbookBlendFrames moved to extra: not a verified property (PLAYBOOK 7.3)",
+    "twinOf Ring: inferred from the study's role text 'None' (name stem)"
+   ],
+   "extra": {
+    "FlipbookBlendFrames_unverified": false
+   },
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "Rate",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "Acceleration",
+    "Squash",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "waivers": [
+    {
+     "rule": "U2.3-birth",
+     "why": "U2.3 exception (flash and ink cards that must hit on frame 1): the camera-facing ring is the reveal frame (born at T 0.4) [Choice]"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "fb_ring_<tier>.png (our own, 2x2 OneShot)",
+     "to": "kit.frosting_ring",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid2x2",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid2x2, the texture is a Grid4x4 sheet)"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      -180,
+      180
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6b",
+     "why": "the sheet has a lit side (or erodes one way): the sprites differ by a small tilt, never by a turn"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 9.87,
+     "to": 8.39,
+     "rule": "U4.1",
+     "why": "to the edge of the role ladder 2.4-5.6 (ring, burst) (the smallest change; the curve's shape kept)"
+    },
+    {
+     "prop": "props.FlipbookFramerate",
+     "from": [
+      1,
+      1
+     ],
+     "to": [
+      26.7,
+      26.7
+     ],
+     "rule": "U10.5",
+     "why": "frames x TimeScale / Lifetime (the engine caps it at 30): the same play whether OneShot reads it or not (E9)"
+    },
+    {
+     "prop": "tierProps.Epic.Size (peak)",
+     "from": 8.39,
+     "to": 5.0,
+     "rule": "U4.5",
+     "why": "the Candy Epic cap; the higher tiers keep their own caps"
+    },
+    {
+     "prop": "tierProps.Legendary.Size (peak)",
+     "from": 8.39,
+     "to": 7.5,
+     "rule": "U4.5",
+     "why": "the Candy Legendary cap; the higher tiers keep their own caps"
+    }
+   ],
+   "twinOf": "Ring",
+   "tierProps": {
+    "Epic": {
+     "Size": [
+      [
+       0,
+       2.7619,
+       0.0
+      ],
+      [
+       0.12,
+       4.2381,
+       0.0
+      ],
+      [
+       0.4,
+       4.8095,
+       0.0
+      ],
+      [
+       1,
+       5.0,
+       0.0
+      ]
+     ]
+    },
+    "Legendary": {
+     "Size": [
+      [
+       0,
+       4.1429,
+       0.0
+      ],
+      [
+       0.12,
+       6.3571,
+       0.0
+      ],
+      [
+       0.4,
+       7.2143,
+       0.0
+      ],
+      [
+       1,
+       7.5,
+       0.0
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "name": "Ring2",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "GroundFx",
+   "copy_of": "Ring",
+   "size_scale": 0.8,
+   "texture": {
+    "kind": "own art: our kit texture (our own, 2x2 OneShot)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.frosting_ring"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "Orientation": "VelocityPerpendicular",
+    "EmissionDirection": "Top",
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 0,
+    "Lifetime": [
+     0.6,
+     0.6
+    ],
+    "Size": [
+     [
+      0,
+      3.944,
+      0.0
+     ],
+     [
+      0.12,
+      6.052,
+      0.0
+     ],
+     [
+      0.4,
+      6.868,
+      0.0
+     ],
+     [
+      1,
+      7.14,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.85,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0.1,
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "FlipbookFramerate": [
+     26.7,
+     26.7
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitDelay": 0.12,
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "EmitDelay": "0.12 s, library 0.06: at 0.06 the echo merges with the first ring at 60 fps"
+   },
+   "notes": [
+    "FlipbookBlendFrames moved to extra: not a verified property (PLAYBOOK 7.3)"
+   ],
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "extra": {
+    "FlipbookBlendFrames_unverified": false
+   },
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "Rate",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "Acceleration",
+    "Squash",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "waivers": [
+    {
+     "rule": "U2.3-birth",
+     "why": "U2.3 exception (flash and ink cards that must hit on frame 1): the second ring is the reveal frame [Choice]"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "fb_ring_<tier>.png (our own, 2x2 OneShot)",
+     "to": "kit.frosting_ring",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "partOf",
+     "from": null,
+     "to": "Ring",
+     "rule": "R3",
+     "why": "the Legendary echo ring is the ring's second pulse (PROPS 5.2: 'support ring + Ring2'); R3, U1.1 and U12.2 weigh it with its base as one element"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 8.4,
+     "to": 7.14,
+     "rule": "U7.2",
+     "why": "the echo is smaller than the ring it follows (never an exact duplicate)"
+    },
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid2x2",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid2x2, the texture is a Grid4x4 sheet)"
+    },
+    {
+     "prop": "props.FlipbookFramerate",
+     "from": [
+      1,
+      1
+     ],
+     "to": [
+      26.7,
+      26.7
+     ],
+     "rule": "U10.5",
+     "why": "frames x TimeScale / Lifetime (the engine caps it at 30): the same play whether OneShot reads it or not (E9)"
+    }
+   ],
+   "partOf": "Ring"
+  },
+  {
+   "name": "SugarDust",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": [
+    "SugarDustSlot1",
+    "SugarDustSlot2",
+    "SugarDustSlot3",
+    "SugarDustSlot4",
+    "SugarDustSlot5",
+    "SugarDustSlot6",
+    "SugarDustSlot7",
+    "SugarDustSlot8"
+   ],
+   "texture": {
+    "kind": "own art: our kit texture (our own)",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "Orientation": "FacingCamera",
+    "EmissionDirection": "Front",
+    "SpreadAngle": {
+     "x": 0,
+     "y": 360
+    },
+    "Speed": [
+     0,
+     3.0
+    ],
+    "Drag": 11.6,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Lifetime": [
+     0.5,
+     0.7
+    ],
+    "Size": [
+     [
+      0,
+      0.1682,
+      0.0673
+     ],
+     [
+      0.1,
+      0.4709,
+      0.1009
+     ],
+     [
+      0.4,
+      0.6391,
+      0.1009
+     ],
+     [
+      1,
+      0.74,
+      0.1009
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1,
+      0.15,
+      0
+     ],
+     [
+      0.6,
+      0.4,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#E4DBFF"
+     ],
+     [
+      1,
+      "#E4DBFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0.05,
+    "Rotation": [
+     -15.0,
+     15.0
+    ],
+    "RotSpeed": [
+     -15.0,
+     15.0
+    ],
+    "LockedToPart": true,
+    "WindAffectsDrag": false,
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Size": "peak 2.2 (0.44 H), 0.4 of the library fan (5.4) so the puffs frame the altar and do not wash it",
+    "Color": "tease-stage lilac #E4DBFF; the library uses grey smoke",
+    "LightEmission": "0, library 0.2",
+    "EmitCount": "8/10, library 12, under X2 (15 per layer)"
+   },
+   "notes": [],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "Rate",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "Squash",
+    "VelocityInheritance",
+    "TimeScale",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "tierAttributes": {
+    "Legendary": {
+     "EmitCount": 8
+    },
+    "Mythic": {
+     "EmitCount": 10
+    }
+   },
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "fb_puff_4x4.png (our own)",
+     "to": "kit.sugar_dot",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      -360,
+      360
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6b",
+     "why": "the sheet has a lit side (or erodes one way): the sprites differ by a small tilt, never by a turn"
+    },
+    {
+     "prop": "props.RotSpeed",
+     "from": [
+      -30,
+      30
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6b",
+     "why": "a slow sway keeps the lit side up"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 7.5,
+     "to": 11.6,
+     "rule": "U3.3",
+     "why": "Candy: Speed 60 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 0.29 s) inside Lifetime min 0.5 s"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 2.2,
+     "to": 0.74,
+     "rule": "U4.1",
+     "why": "to the edge of the role ladder 0.15-0.5 (mote, burst) (the smallest change; the curve's shape kept)"
+    },
+    {
+     "prop": "parent / EmitCount / Speed",
+     "from": {
+      "parent": "GroundFx",
+      "EmitCount": 8,
+      "Speed": [
+       40,
+       60
+      ]
+     },
+     "to": {
+      "parent": [
+       "SugarDustSlot1",
+       "SugarDustSlot2",
+       "SugarDustSlot3",
+       "SugarDustSlot4",
+       "SugarDustSlot5",
+       "SugarDustSlot6",
+       "SugarDustSlot7",
+       "SugarDustSlot8"
+      ],
+      "EmitCount": 1,
+      "Speed": [
+       0,
+       3.0
+      ]
+     },
+     "rule": "U9.5",
+     "why": "8 sprites of Size 0.74 are placed, not thrown: one attachment each (chance stacked them or dropped them on the subject), a depth step between neighbours, a small jitter Speed"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "beats_ms": {
+    "0": [
+     "Ring",
+     "RingFC",
+     "SugarDust"
+    ],
+    "120": [
+     "Ring2"
+    ]
+   },
+   "ends_ms": 720,
+   "photosafety": "no flash layer; the reveal's single flash stays in the reveal moment",
+   "particles_max": 13
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Ring",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RingFC",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SugarDust",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 120,
+     "layer": "Ring2",
+     "action": "Emit(1)"
+    }
+   ],
+   "cleanup_ms": 820,
+   "preload": "FxPlayer.preload({ \"ground_T1_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0,
+  120
+ ],
+ "budget": {
+  "computed": {
+   "Epic": {
+    "layers": 1,
+    "burstParticles": 2.0,
+    "liveLoop": 0.0,
+    "cap": 60,
+    "layerMax": 5,
+    "which": "Epic moment (U12.2)",
+    "pass": true
+   },
+   "Legendary": {
+    "layers": 2,
+    "burstParticles": 67.0,
+    "liveLoop": 0.0,
+    "cap": 150,
+    "layerMax": 8,
+    "which": "Legendary moment (U12.2)",
+    "pass": true
+   },
+   "Mythic": {
+    "layers": 2,
+    "burstParticles": 83.0,
+    "liveLoop": 0.0,
+    "cap": 250,
+    "layerMax": 10,
+    "which": "Mythic moment (U12.2)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 21.0,
+  "reference": "the largest drawn layer: Ring at 21.0 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of Ring / 21.0",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "SugarDust"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "Ring",
+    "Ring2",
+    "RingFC",
+    "SugarDust"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "SugarDust"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "SugarDust"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0,
+   120
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "Common": {
+   "layers": []
+  },
+  "Rare": {
+   "layers": []
+  },
+  "Epic": {
+   "layers": [
+    "Ring",
+    "RingFC"
+   ]
+  },
+  "Legendary": {
+   "layers": [
+    "Ring",
+    "RingFC",
+    "Ring2",
+    "SugarDust"
+   ]
+  },
+  "Mythic": {
+   "layers": [
+    "Ring",
+    "RingFC",
+    "Ring2",
+    "SugarDust"
+   ]
+  }
+ },
+ "referenceTier": "Legendary",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "tierNote": "Ring texture per tier: Epic our kit texture, Legendary our kit texture (Ring2 our kit texture), Mythic our kit texture (Ring2 our kit texture)",
+ "extra": {
+  "tier_choice": "Rare gets no ring: the vfx README cut a landing ring because a ring on every roll read as Epic"
+ },
+ "waivers": [
+  {
+   "rule": "U11",
+   "why": "a floor ring lies flat and reads 19.7 deg from CameraRoll (< 25): an ellipse about 0.34 as tall as wide. The U11 remedy (a FacingCamera twin or a 10 deg tilt of its attachment) is judged in the sim (S2) with the drawn ring; the card keeps the study's flat read",
+   "layers": [
+    "Ring2"
+   ]
+  }
+ ],
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "ground.T1",
+  "variant": "candy",
+  "chapter": "2.6",
+  "family": "ground",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "Ring: v1 texture -> kit.frosting_ring",
+   "RingFC: v1 texture -> kit.frosting_ring",
+   "Ring2: v1 texture -> kit.frosting_ring",
+   "SugarDust: v1 texture -> kit.sugar_dot",
+   "RingFC: twinOf Ring (inferred)",
+   "Ring2: partOf None -> 'Ring' (R3)",
+   "Ring2: props.Size (peak) 8.4 -> 7.14 (U7.2)",
+   "Ring: props.Flipbook* {'FlipbookLayout': 'Grid2x2', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "RingFC: props.Flipbook* {'FlipbookLayout': 'Grid2x2', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "Ring2: props.Flipbook* {'FlipbookLayout': 'Grid2x2', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "SugarDust: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "RingFC: props.Rotation [-180, 180] -> [-15.0, 15.0] (U2.6b)",
+   "SugarDust: props.Rotation [-360, 360] -> [-15.0, 15.0] (U2.6b)",
+   "SugarDust: props.RotSpeed [-30, 30] -> [-15.0, 15.0] (U2.6b)",
+   "SugarDust: props.Drag 7.5 -> 11.6 (U3.3)",
+   "Ring: props.Size (peak) 10.5 -> 8.39 (U4.1)",
+   "RingFC: props.Size (peak) 9.87 -> 8.39 (U4.1)",
+   "SugarDust: props.Size (peak) 2.2 -> 0.74 (U4.1)",
+   "Ring: props.FlipbookFramerate [1, 1] -> [26.7, 26.7] (U10.5)",
+   "RingFC: props.FlipbookFramerate [1, 1] -> [26.7, 26.7] (U10.5)",
+   "Ring2: props.FlipbookFramerate [1, 1] -> [26.7, 26.7] (U10.5)",
+   "SugarDust: parent / EmitCount / Speed {'parent': 'GroundFx', 'EmitCount': 8, 'Speed': [40, 60]} -> {'parent': ['SugarDustSlot1', 'SugarDustSlot2', 'SugarDustSlot3', 'SugarDustSlot4', 'SugarDustSlot5', 'SugarDustSlot6', 'SugarDustSlot7', 'SugarDustSlot8'], 'EmitCount': 1, 'Speed': [0, 3.0]} (U9.5)",
+   "Ring: tierProps.Epic.Size (peak) 8.39 -> 5.0 (U4.5)",
+   "RingFC: tierProps.Epic.Size (peak) 8.39 -> 5.0 (U4.5)",
+   "Ring: tierProps.Legendary.Size (peak) 8.39 -> 7.5 (U4.5)",
+   "RingFC: tierProps.Legendary.Size (peak) 8.39 -> 7.5 (U4.5)"
+  ],
+  "groundAnchor": "reward_epic's v1 ring sat at Offset (0, -5.5, 0) from the dice (world y 5.31, near the cap top); it is retired with the v1 pack. T1 GroundFx anchors at altar.ground_fx (-16, 0.16, -8); burst.ground candy (host 0.66, FloorAtt -0.5) and ground.T1 candy (host 0.16) both land there."
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Ring": {
+    "sizePeak": 8.39,
+    "studs1x": 8.39,
+    "studs2x": 16.78,
+    "H1x": 1.678,
+    "H2x": 3.356
+   },
+   "RingFC": {
+    "sizePeak": 8.39,
+    "studs1x": 8.39,
+    "studs2x": 16.78,
+    "H1x": 1.678,
+    "H2x": 3.356
+   },
+   "Ring2": {
+    "sizePeak": 7.14,
+    "studs1x": 7.14,
+    "studs2x": 14.28,
+    "H1x": 1.428,
+    "H2x": 2.856
+   },
+   "SugarDust": {
+    "sizePeak": 0.74,
+    "studs1x": 0.74,
+    "studs2x": 1.48,
+    "H1x": 0.148,
+    "H2x": 0.296
+   }
+  },
+  "movers": {
+   "SugarDust": {
+    "reach_exp": 0.259,
+    "reach_half": 0.373,
+    "t90_exp": 0.199,
+    "t90_half": 0.286,
+    "lifetimeMax": 0.7
+   }
+  },
+  "planes": {
+   "Ring": {
+    "deg": 19.664,
+    "camera": "CameraRoll"
+   },
+   "Ring2": {
+    "deg": 19.664,
+    "camera": "CameraRoll"
+   }
+  },
+  "fps": {
+   "Ring": [
+    26.667,
+    26.667
+   ],
+   "RingFC": [
+    26.667,
+    26.667
+   ],
+   "Ring2": [
+    26.667,
+    26.667
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    0.1,
+    "Ring",
+    "ring"
+   ],
+   [
+    0.1,
+    "Ring2",
+    "ring"
+   ],
+   [
+    0.05,
+    "SugarDust",
+    "mote"
+   ],
+   [
+    0.0,
+    "RingFC",
+    "ring"
+   ]
+  ],
+  "emitTotals": {
+   "Ring": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "RingFC": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "Ring2": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "SugarDust": {
+    "perCopy": 1,
+    "instances": 8,
+    "total": 8
+   }
+  }
+ }
+}

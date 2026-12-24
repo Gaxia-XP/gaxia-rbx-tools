@@ -1,0 +1,1466 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "element_wind_gust_candy",
+  "type": "element.wind.gust",
+  "variant": "candy",
+  "chapter": "2.28",
+  "family": "element",
+  "kind": "burst",
+  "style": "candy",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "Whoosh",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "",
+  "about": "wind / swirls",
+  "dim": false,
+  "tiers": [
+   "Common",
+   "Rare",
+   "Epic",
+   "Legendary",
+   "Mythic"
+  ],
+  "momentRow": {
+   "source": "the variant's tier table (not a PROPS 5.2 row)",
+   "tiers": {
+    "Common": "plays",
+    "Rare": "plays",
+    "Epic": "plays",
+    "Legendary": "plays",
+    "Mythic": "plays"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Host",
+  "note": "the character's centre",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Host",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the character's centre",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Feet",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    -2.5,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]",
+   "note": "0.5 H below the host centre, for a swirl at a character's feet"
+  },
+  {
+   "name": "Body",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "SwirlRing",
+   "role": "flat swirl ring (VelocityPerpendicular)",
+   "class": "ParticleEmitter",
+   "parent": "Feet",
+   "texture": {
+    "kind": "OWN: swirl ring (curved strokes around an empty centre), single image",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.3: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.x.swirl_ring"
+   },
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Lifetime": [
+     0.4,
+     0.8
+    ],
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 10,
+     "y": 10
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 3,
+    "Size": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.1,
+      1.1628,
+      0.0
+     ],
+     [
+      0.2,
+      2.0007,
+      0.0
+     ],
+     [
+      0.3,
+      2.6557,
+      0.0
+     ],
+     [
+      0.4,
+      3.1737,
+      0.0
+     ],
+     [
+      0.5,
+      3.5951,
+      0.0
+     ],
+     [
+      0.6,
+      3.9302,
+      0.0
+     ],
+     [
+      0.7,
+      4.1944,
+      0.0
+     ],
+     [
+      0.8,
+      4.3924,
+      0.0
+     ],
+     [
+      0.9,
+      4.5193,
+      0.0
+     ],
+     [
+      1,
+      4.57,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.09,
+      0.55,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#E4DBFF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 1.5,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -30,
+     30
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 4
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "an ease-out 0 -> 9 (3.6 H drawn) flat ring that flashes to 0.19 opacity in 9% of life and fades for the rest [M]",
+    "candy override: Brightness, Color, LightEmission, Transparency"
+   ],
+   "extra": {},
+   "defaults_filled": [
+    "Squash",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "texture.role",
+     "from": "kit.frosting_ring",
+     "to": "kit.x.swirl_ring",
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('OWN: swirl ring (curved strokes around an empty centre), sin'), a role the kit lacks, drawn new at the layer's layout"
+    },
+    {
+     "prop": "attributes.EmitCount",
+     "from": 5,
+     "to": 4,
+     "rule": "U1.3",
+     "why": "within x2 of the ring median 2 (4 x 1 copies)"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 9.0,
+     "to": 8.39,
+     "rule": "U4.1",
+     "why": "to the edge of the role ladder 2.4-5.6 (ring, burst) (the smallest change; the curve's shape kept)"
+    },
+    {
+     "prop": "tierProps.Rare.Size (peak)",
+     "from": 8.39,
+     "to": 3.75,
+     "rule": "U4.5",
+     "why": "the Candy Rare cap; the higher tiers keep their own caps"
+    },
+    {
+     "prop": "Size (peak)",
+     "from": 8.39,
+     "to": 5.9,
+     "rule": "R3",
+     "why": "mass 182 vs hero 200: a support stays under 0.45 x the hero (Size x 0.70)"
+    },
+    {
+     "prop": "tierProps.Epic.Size (peak)",
+     "from": 5.9,
+     "to": 5.0,
+     "rule": "U4.5",
+     "why": "the Candy Epic cap; the higher tiers keep their own caps"
+    },
+    {
+     "prop": "Size (peak)",
+     "from": 5.9,
+     "to": 4.57,
+     "rule": "R3",
+     "why": "mass 45 vs hero 60: a support stays under 0.45 x the hero (Size x 0.77)"
+    }
+   ],
+   "tierProps": {
+    "Rare": {
+     "Size": [
+      [
+       0,
+       0.0,
+       0.0
+      ],
+      [
+       0.1,
+       0.5198,
+       0.0
+      ],
+      [
+       0.2,
+       0.8943,
+       0.0
+      ],
+      [
+       0.3,
+       1.187,
+       0.0
+      ],
+      [
+       0.4,
+       1.4185,
+       0.0
+      ],
+      [
+       0.5,
+       1.6069,
+       0.0
+      ],
+      [
+       0.6,
+       1.7567,
+       0.0
+      ],
+      [
+       0.7,
+       1.8747,
+       0.0
+      ],
+      [
+       0.8,
+       1.9632,
+       0.0
+      ],
+      [
+       0.9,
+       2.0199,
+       0.0
+      ],
+      [
+       1,
+       2.0426,
+       0.0
+      ]
+     ]
+    },
+    "Epic": {
+     "Size": [
+      [
+       0,
+       0.0,
+       0.0
+      ],
+      [
+       0.1,
+       0.9854,
+       0.0
+      ],
+      [
+       0.2,
+       1.6955,
+       0.0
+      ],
+      [
+       0.3,
+       2.2507,
+       0.0
+      ],
+      [
+       0.4,
+       2.6896,
+       0.0
+      ],
+      [
+       0.5,
+       3.0468,
+       0.0
+      ],
+      [
+       0.6,
+       3.3308,
+       0.0
+      ],
+      [
+       0.7,
+       3.5546,
+       0.0
+      ],
+      [
+       0.8,
+       3.7224,
+       0.0
+      ],
+      [
+       0.9,
+       3.83,
+       0.0
+      ],
+      [
+       1,
+       3.873,
+       0.0
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "name": "Whoosh",
+   "role": "whoosh billboard (faint)",
+   "class": "ParticleEmitter",
+   "parent": "Body",
+   "texture": {
+    "kind": "OWN: soft curved streak arc, single image",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.3: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.ribbon_swoosh.single"
+   },
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Lifetime": [
+     0.3,
+     0.3
+    ],
+    "Speed": [
+     33.3,
+     33.3
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 11.1,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.1,
+      2.54,
+      0
+     ],
+     [
+      0.2,
+      4.38,
+      0
+     ],
+     [
+      0.3,
+      5.81,
+      0
+     ],
+     [
+      0.4,
+      6.94,
+      0
+     ],
+     [
+      0.5,
+      7.86,
+      0
+     ],
+     [
+      0.6,
+      8.6,
+      0
+     ],
+     [
+      0.7,
+      9.18,
+      0
+     ],
+     [
+      0.8,
+      9.61,
+      0
+     ],
+     [
+      0.9,
+      9.89,
+      0
+     ],
+     [
+      1,
+      10,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.12,
+      0.6,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#E4DBFF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 1.5,
+    "ZOffset": 0.5,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -20,
+     20
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Left",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 6
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "a 0.3 s burst of 5 faint arcs (peak opacity 0.22) that grow 0 -> 10 while drifting 15 studs/s under Drag 5 [M]",
+    "candy override: Brightness, Color, LightEmission, Transparency"
+   ],
+   "extra": {},
+   "defaults_filled": [
+    "Squash",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "tierAttributes": {
+    "Common": {
+     "EmitCount": 5
+    },
+    "Rare": {
+     "EmitCount": 5
+    },
+    "Epic": {
+     "EmitCount": 6
+    },
+    "Legendary": {
+     "EmitCount": 8
+    },
+    "Mythic": {
+     "EmitCount": 9
+    }
+   },
+   "rank": "hero",
+   "fixes": [
+    {
+     "prop": "roleClass",
+     "from": "other",
+     "to": "wind",
+     "rule": "C1",
+     "why": "the faint whoosh is a wind layer: a soft hero fades by design (L5); C1's opaque rule is for stickers and rings"
+    },
+    {
+     "prop": "texture.role",
+     "from": "kit.ribbon_swoosh",
+     "to": "kit.ribbon_swoosh.single",
+     "rule": "G13",
+     "why": "G13: the kit's kit.ribbon_swoosh is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: a ParticleEmitter showing one image takes the single-image variant"
+    },
+    {
+     "prop": "reasons.EmitCount",
+     "from": null,
+     "to": "the hero's count",
+     "rule": "U1.3",
+     "why": "the focal element keeps its count"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 5.0,
+     "to": 11.1,
+     "rule": "U3.3",
+     "why": "Candy: Speed 15 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 0.30 s) inside Lifetime min 0.3 s"
+    },
+    {
+     "prop": "props.Speed",
+     "from": [
+      15,
+      15
+     ],
+     "to": [
+      33.3,
+      33.3
+     ],
+     "rule": "U3.3",
+     "why": "reach kept at 3.00 studs (Speed / Drag): the piece stops sooner, not nearer"
+    },
+    {
+     "prop": "props.ZOffset",
+     "from": 0,
+     "to": 0.5,
+     "rule": "U5.1",
+     "why": "section 3 #2: two roles never share one Z (a role step)"
+    },
+    {
+     "prop": "tierProps.Common.Size (peak)",
+     "from": 10.0,
+     "to": 2.5,
+     "rule": "U4.5",
+     "why": "the Candy Common cap; the higher tiers keep their own caps"
+    },
+    {
+     "prop": "tierProps.Rare.Size (peak)",
+     "from": 10.0,
+     "to": 3.75,
+     "rule": "U4.5",
+     "why": "the Candy Rare cap; the higher tiers keep their own caps"
+    },
+    {
+     "prop": "tierProps.Epic.Size (peak)",
+     "from": 10.0,
+     "to": 5.0,
+     "rule": "U4.5",
+     "why": "the Candy Epic cap; the higher tiers keep their own caps"
+    },
+    {
+     "prop": "tierProps.Legendary.Size (peak)",
+     "from": 10.0,
+     "to": 7.5,
+     "rule": "U4.5",
+     "why": "the Candy Legendary cap; the higher tiers keep their own caps"
+    }
+   ],
+   "roleClass": "wind",
+   "reasons": {
+    "EmitCount": "the hero's count: 6 winds are the focal element (the role median 1 is for a support)"
+   },
+   "tierProps": {
+    "Common": {
+     "Size": [
+      [
+       0,
+       0.0,
+       0.0
+      ],
+      [
+       0.1,
+       0.635,
+       0.0
+      ],
+      [
+       0.2,
+       1.095,
+       0.0
+      ],
+      [
+       0.3,
+       1.4525,
+       0.0
+      ],
+      [
+       0.4,
+       1.735,
+       0.0
+      ],
+      [
+       0.5,
+       1.965,
+       0.0
+      ],
+      [
+       0.6,
+       2.15,
+       0.0
+      ],
+      [
+       0.7,
+       2.295,
+       0.0
+      ],
+      [
+       0.8,
+       2.4025,
+       0.0
+      ],
+      [
+       0.9,
+       2.4725,
+       0.0
+      ],
+      [
+       1,
+       2.5,
+       0.0
+      ]
+     ]
+    },
+    "Rare": {
+     "Size": [
+      [
+       0,
+       0.0,
+       0.0
+      ],
+      [
+       0.1,
+       0.9525,
+       0.0
+      ],
+      [
+       0.2,
+       1.6425,
+       0.0
+      ],
+      [
+       0.3,
+       2.1787,
+       0.0
+      ],
+      [
+       0.4,
+       2.6025,
+       0.0
+      ],
+      [
+       0.5,
+       2.9475,
+       0.0
+      ],
+      [
+       0.6,
+       3.225,
+       0.0
+      ],
+      [
+       0.7,
+       3.4425,
+       0.0
+      ],
+      [
+       0.8,
+       3.6037,
+       0.0
+      ],
+      [
+       0.9,
+       3.7088,
+       0.0
+      ],
+      [
+       1,
+       3.75,
+       0.0
+      ]
+     ]
+    },
+    "Epic": {
+     "Size": [
+      [
+       0,
+       0.0,
+       0.0
+      ],
+      [
+       0.1,
+       1.27,
+       0.0
+      ],
+      [
+       0.2,
+       2.19,
+       0.0
+      ],
+      [
+       0.3,
+       2.905,
+       0.0
+      ],
+      [
+       0.4,
+       3.47,
+       0.0
+      ],
+      [
+       0.5,
+       3.93,
+       0.0
+      ],
+      [
+       0.6,
+       4.3,
+       0.0
+      ],
+      [
+       0.7,
+       4.59,
+       0.0
+      ],
+      [
+       0.8,
+       4.805,
+       0.0
+      ],
+      [
+       0.9,
+       4.945,
+       0.0
+      ],
+      [
+       1,
+       5.0,
+       0.0
+      ]
+     ]
+    },
+    "Legendary": {
+     "Size": [
+      [
+       0,
+       0.0,
+       0.0
+      ],
+      [
+       0.1,
+       1.905,
+       0.0
+      ],
+      [
+       0.2,
+       3.285,
+       0.0
+      ],
+      [
+       0.3,
+       4.3575,
+       0.0
+      ],
+      [
+       0.4,
+       5.205,
+       0.0
+      ],
+      [
+       0.5,
+       5.895,
+       0.0
+      ],
+      [
+       0.6,
+       6.45,
+       0.0
+      ],
+      [
+       0.7,
+       6.885,
+       0.0
+      ],
+      [
+       0.8,
+       7.2075,
+       0.0
+      ],
+      [
+       0.9,
+       7.4175,
+       0.0
+      ],
+      [
+       1,
+       7.5,
+       0.0
+      ]
+     ]
+    }
+   }
+  }
+ ],
+ "firing": {
+  "source": {
+   "kind": "burst",
+   "script": "Emit both on the event, no delay",
+   "tag": "[M]",
+   "timeline_ms": {
+    "emit": 0,
+    "peak": "70-170",
+    "gone": "about 300-460",
+    "tag": "[M][S] p02u0063 main and sky frames (coverage 0.31 at 150 ms, 0.07 at 300 ms on dark)"
+   }
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SwirlRing",
+     "action": "Emit(4)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Whoosh",
+     "action": "Emit(6)"
+    }
+   ],
+   "cleanup_ms": 900,
+   "preload": "FxPlayer.preload({ \"element_wind_gust_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "Common": {
+    "layers": 1,
+    "burstParticles": 5.0,
+    "liveLoop": 0.0,
+    "cap": 12,
+    "layerMax": 2,
+    "which": "Common moment (U12.2)",
+    "pass": true
+   },
+   "Rare": {
+    "layers": 2,
+    "burstParticles": 9.0,
+    "liveLoop": 0.0,
+    "cap": 20,
+    "layerMax": 3,
+    "which": "Rare moment (U12.2)",
+    "pass": true
+   },
+   "Epic": {
+    "layers": 2,
+    "burstParticles": 10.0,
+    "liveLoop": 0.0,
+    "cap": 60,
+    "layerMax": 5,
+    "which": "Epic moment (U12.2)",
+    "pass": true
+   },
+   "Legendary": {
+    "layers": 2,
+    "burstParticles": 12.0,
+    "liveLoop": 0.0,
+    "cap": 150,
+    "layerMax": 8,
+    "which": "Legendary moment (U12.2)",
+    "pass": true
+   },
+   "Mythic": {
+    "layers": 2,
+    "burstParticles": 13.0,
+    "liveLoop": 0.0,
+    "cap": 250,
+    "layerMax": 10,
+    "which": "Mythic moment (U12.2)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 20,
+  "reference": "the largest drawn layer: Whoosh at 20 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of Whoosh / 20",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "SwirlRing",
+    "Whoosh"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "Whoosh"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "Whoosh"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "Common": {
+   "layers": [
+    "Whoosh"
+   ],
+   "note": null
+  },
+  "Rare": {
+   "layers": [
+    "Whoosh",
+    "SwirlRing"
+   ],
+   "note": null
+  },
+  "Epic": {
+   "layers": [
+    "Whoosh",
+    "SwirlRing"
+   ],
+   "note": "SwirlRing Color #B07CFF"
+  },
+  "Legendary": {
+   "layers": [
+    "Whoosh",
+    "SwirlRing"
+   ],
+   "note": "SwirlRing uses LegendaryShine over life"
+  },
+  "Mythic": {
+   "layers": [
+    "Whoosh",
+    "SwirlRing"
+   ],
+   "note": "SwirlRing Color = RarityMythic over life; Size x1.3"
+  }
+ },
+ "referenceTier": "Epic",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {
+  "departures": [
+   "Raise peak opacity: SwirlRing Transparency [[0,1],[0.09,0.55],[1,1]] and Whoosh [[0,1],[0.12,0.6],[1,1]]; the library's 0.19-0.22 vanished on the sky (Wind-01 sky coverage 0.23 -> 0 by 0.30 s, S 0.24) [M]",
+   "LightEmission 0.3 instead of 1, following the Kit Contrast twins (LE 0.25-0.35 with higher Brightness) for bright scenes [M]; Brightness 1.5",
+   "Color #FFFFFF -> #E4DBFF @1 (tease-stage lavender) so white wind keeps an edge on the pink haze [I]",
+   "SwirlRing Color = tier accent from Epic up"
+  ],
+  "tierScales": {
+   "Common": {
+    "accent": [
+     "#9AA3B8"
+    ],
+    "emitScale": 1.0,
+    "sizeScale": 1.0
+   },
+   "Rare": {
+    "accent": [
+     "#4DA8FF"
+    ],
+    "emitScale": 1.0,
+    "sizeScale": 1.0
+   },
+   "Epic": {
+    "accent": [
+     "#B07CFF"
+    ],
+    "emitScale": 1.2,
+    "sizeScale": 1.1
+   },
+   "Legendary": {
+    "accent": [
+     "#FFE98A",
+     "#FFC93C",
+     "#FF9F1C"
+    ],
+    "emitScale": 1.5,
+    "sizeScale": 1.2
+   },
+   "Mythic": {
+    "accent": [
+     "#FF5C9E",
+     "#FFC93C",
+     "#8BE22B",
+     "#6FD3FF",
+     "#B07CFF"
+    ],
+    "accentSolid": "#FF7AB6",
+    "emitScale": 1.8,
+    "sizeScale": 1.3
+   },
+   "tag": "[Choice] colours are the ROLL-SPEC 2.2 tokens; the scales follow the confetti ramp 10 -> 18 -> 40 -> 60 compressed so the effect never fills the frame"
+  }
+ },
+ "waivers": [
+  {
+   "rule": "U11",
+   "why": "a floor ring lies flat and reads 21 deg from booth_wide (< 25): an ellipse about 0.36 as tall as wide. The U11 remedy (a FacingCamera twin or a 10 deg tilt of its attachment) is judged in the sim (S2) with the drawn ring; the card keeps the study's flat read",
+   "layers": [
+    "SwirlRing"
+   ]
+  }
+ ],
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "element.wind.gust",
+  "variant": "candy",
+  "chapter": "2.28",
+  "family": "element",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "Whoosh: roleClass 'other' -> 'wind' (C1)",
+   "SwirlRing: texture.role 'kit.frosting_ring' -> 'kit.x.swirl_ring' (G13)",
+   "Whoosh: texture.role 'kit.ribbon_swoosh' -> 'kit.ribbon_swoosh.single' (G13)",
+   "SwirlRing: attributes.EmitCount 5 -> 4 (U1.3)",
+   "Whoosh: reasons.EmitCount None -> \"the hero's count\" (U1.3)",
+   "Whoosh: props.Drag 5.0 -> 11.1 (U3.3)",
+   "Whoosh: props.Speed [15, 15] -> [33.3, 33.3] (U3.3)",
+   "SwirlRing: props.Size (peak) 9.0 -> 8.39 (U4.1)",
+   "Whoosh: props.ZOffset 0 -> 0.5 (U5.1)",
+   "Whoosh: tierProps.Common.Size (peak) 10.0 -> 2.5 (U4.5)",
+   "SwirlRing: tierProps.Rare.Size (peak) 8.39 -> 3.75 (U4.5)",
+   "Whoosh: tierProps.Rare.Size (peak) 10.0 -> 3.75 (U4.5)",
+   "SwirlRing: Size (peak) 8.39 -> 5.9 (R3)",
+   "SwirlRing: tierProps.Epic.Size (peak) 5.9 -> 5.0 (U4.5)",
+   "Whoosh: tierProps.Epic.Size (peak) 10.0 -> 5.0 (U4.5)",
+   "Whoosh: tierProps.Legendary.Size (peak) 10.0 -> 7.5 (U4.5)",
+   "SwirlRing: Size (peak) 5.9 -> 4.57 (R3)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "SwirlRing": {
+    "sizePeak": 4.57,
+    "studs1x": 4.57,
+    "studs2x": 9.14,
+    "H1x": 0.914,
+    "H2x": 1.828
+   },
+   "Whoosh": {
+    "sizePeak": 10.0,
+    "studs1x": 10.0,
+    "studs2x": 20.0,
+    "H1x": 2.0,
+    "H2x": 4.0
+   }
+  },
+  "movers": {
+   "Whoosh": {
+    "reach_exp": 3.0,
+    "reach_half": 4.328,
+    "t90_exp": 0.207,
+    "t90_half": 0.299,
+    "lifetimeMax": 0.3
+   }
+  },
+  "planes": {
+   "SwirlRing": {
+    "deg": 21.004,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [
+   [
+    0.5,
+    "Whoosh",
+    "wind"
+   ],
+   [
+    0.0,
+    "SwirlRing",
+    "ring"
+   ]
+  ],
+  "emitTotals": {
+   "SwirlRing": {
+    "perCopy": 4,
+    "instances": 1,
+    "total": 4
+   },
+   "Whoosh": {
+    "perCopy": 6,
+    "instances": 1,
+    "total": 6
+   }
+  }
+ }
+}

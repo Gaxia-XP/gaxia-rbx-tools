@@ -88,9 +88,22 @@ export function toolTimeoutMs(name, args) {
       // (session start, R15 rig build, path compute) before the transport slack.
       budget = (secs(args.timeout, 30) + 15) * 1000 + SLACK_MS;
       break;
+    case "route_walk":
+      // The plugin's own Play test: each run's timeout and 45 s around it (the test's start, the spawn, the
+      // plan of up to 20 s), then 20 s for the report.
+      budget = ((Array.isArray(args.runs) && args.runs.length ? args.runs : [args]).reduce((sum, run) => sum + secs(run?.timeout, 60) + 45, 0) + 20) * 1000 + SLACK_MS;
+      break;
     case "profile_play_mode":
       budget = secs(args.duration, 10) * 1000 + SLACK_MS;
       break;
+    case "virtual_input": {
+      // The plugin stops itself at 120 s: each step's duration plus a little for clicks and drags.
+      const steps = Array.isArray(args.actions) ? args.actions : [];
+      const total = steps.reduce((sum, a) => sum + (Number(a?.duration) > 0 ? Number(a.duration) : 0) + 0.2
+        + (a?.type === "scroll" ? Math.min(50, Math.abs(Number(a.amount) || 1)) * 0.05 : 0), 0);
+      budget = Math.min(120, total) * 1000 + SLACK_MS;
+      break;
+    }
     case "humanoid_move":
       // The plugin may wait up to wait_for_character TWICE (player join, then
       // character/Humanoid/HRP spawn) before driving for `duration`. Budget all three.

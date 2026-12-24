@@ -94,8 +94,12 @@ test("monetize declares every argument its translator reads", () => {
 test("tool descriptions stay within a sane size budget", () => {
   // 63,000 until 2026-10-04; build lint added about 750 characters, uikit about 2,100.
   // 2026-10-06: descriptions shrunk from 65,964 to ~54,500 so new actions fit (cap kept).
+  // 2026-12-12: 67,000 for playtest debug (about 1,000 characters; main stood at 65,929).
+  // 2026-12-17: 67,500 for script test (about 480 characters after trimming; main stood at 66,989).
+  // 2026-12-21: 68,000 for playtest input's gui, type_text and scroll (about 220 characters after trimming; main stood at 67,491).
+  // 2026-12-24: 68,500 for script install (about 300 characters after trimming; main stood at 67,808).
   const total = JSON.stringify(TOOLS).length;
-  assert.ok(total < 66_000, `tool schemas are ${total} chars`);
+  assert.ok(total < 68_500, `tool schemas are ${total} chars`);
   for (const t of TOOLS) assert.ok(t.description.length < 4000, `${t.name} description is ${t.description.length} chars`);
 });
 
@@ -136,15 +140,20 @@ test("deep checkpoints: explore snapshot and instance restore declare every argu
   assert.match(byName("explore").description, /`deep`:.*kept until plugin reload/);
 });
 
-test("playtest walk: runs from Edit mode in its own Run session with an R15 NPC", () => {
+test("playtest walk: the real player character in its own Play test, from Edit mode; the old walk by engine npc", () => {
   const d = byName("playtest").description;
   const walk = d.split("\n").find((line) => line.startsWith("• walk:"));
   assert.match(walk, /Edit mode/);
-  assert.match(walk, /own Run session/);
-  assert.match(walk, /R15/);
-  assert.doesNotMatch(walk, /dummy|R6/);
+  assert.match(walk, /own Play test/);
+  assert.match(walk, /player's character/);
+  assert.match(walk, /rides its moving platforms/);
+  assert.match(walk, /engine.*npc/);
   // walk is not one of the actions that need a running play test
   assert.doesNotMatch(d, /player, move, walk,/);
+  const p = byName("playtest").inputSchema.properties;
+  assert.deepEqual(p.engine.enum, ["npc"]);
+  assert.equal("type" in p.goal, false); // a path or [x,y,z]
+  assert.ok(p.course);
 });
 
 test("explore route declares every argument its translator reads", () => {

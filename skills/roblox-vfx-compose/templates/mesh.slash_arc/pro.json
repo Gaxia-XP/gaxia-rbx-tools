@@ -1,0 +1,982 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "mesh_slash_arc_pro",
+  "type": "mesh.slash_arc",
+  "variant": "pro",
+  "chapter": "2.7",
+  "family": "mesh",
+  "kind": "burst",
+  "style": "pro",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "Core",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "",
+  "about": "crescent slash made of coplanar mesh copies (core, white twin, larger dark and light outline copies), or a flat decal card"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Pivot",
+  "note": "the swing pivot at the attacker's chest [I]",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Pivot",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the swing pivot at the attacker's chest [I]",
+  "tag": "[I]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Anchor",
+   "parent": "Pivot",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[I]",
+   "note": "the slash lies in the swing plane; the mesh thin axis = the plane normal (thin axis Y on 14 of 28 library slashes [M])"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Core",
+   "role": "core",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     26.429,
+     2.213,
+     33.146
+    ],
+    "Material": "Plastic",
+    "Color": "#00FFFF",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.0,
+    "Duration": 0.33,
+    "Size": 1.294,
+    "Transparency": 1,
+    "CFrame": 0,
+    "Rotation": 90,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": "p15u0002 Sword hit",
+   "tag": "[M] size, colour, material (p15u0002); [S] sweep -70 -> +20 deg in 0.16 s Quad Out, scale 0.85 -> 1.1 (anim4_slash); [I] fade",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {
+    "studyRule": {
+     "chordH": 6.0,
+     "mesh": "serrated tapered crescent, one fat end (own asset)"
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "serrated tapered crescent, one fat end (own asset); thin axis Y = the swing-plane normal",
+    "size0": [
+     20.422,
+     1.71,
+     25.613
+    ],
+    "size1": [
+     26.429,
+     2.213,
+     33.146
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      -70,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      20,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Plastic",
+    "color": "#00FFFF",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       20,
+       0
+      ],
+      "time": 0.16,
+      "easing": "Quad Out",
+      "delay": 0.0
+     },
+     {
+      "prop": "Size",
+      "to": [
+       26.429,
+       2.213,
+       33.146
+      ],
+      "time": 0.16,
+      "easing": "Quad Out",
+      "delay": 0.0
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.25,
+      "easing": "Linear",
+      "delay": 0.08
+     }
+    ],
+    "reset": "destroy at 0.33 s",
+    "tag": "[M] size, colour, material (p15u0002); [S] sweep -70 -> +20 deg in 0.16 s Quad Out, scale 0.85 -> 1.1 (anim4_slash); [I] fade",
+    "src": [
+     {
+      "unit": "p15u0002",
+      "path": "Sword hit"
+     }
+    ],
+    "attributes": {
+     "EmitDelay": 0.0,
+     "Duration": 0.33,
+     "Size": 1.294,
+     "Transparency": 1,
+     "CFrame": 0,
+     "Rotation": 90,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.crescent"
+   },
+   "src": [
+    {
+     "unit": "p15u0002",
+     "path": "Sword hit",
+     "props": [
+      "Size",
+      "Color",
+      "Material",
+      "Transparency"
+     ]
+    }
+   ],
+   "basis": "copy",
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: 'size1' -> [26.429, 2.213, 33.146]"
+    }
+   ],
+   "rank": "hero"
+  },
+  {
+   "name": "WhiteTwin",
+   "role": "white twin",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     26.429,
+     2.213,
+     33.146
+    ],
+    "Material": "Plastic",
+    "Color": "#F8F8F8",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.03,
+    "Duration": 0.33,
+    "Size": 1.294,
+    "Transparency": 1,
+    "CFrame": 0.0,
+    "Rotation": 90,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "placement": {},
+   "from": "p15u0002 Sword hit/Addon#2",
+   "tag": "[M] same size as Core; [I] 0.05 lift and a 30 ms echo so it does not z-fight; the library offset or turn [needs Studio read]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "same mesh, same Size: it must be offset or turned against the core to avoid z-fighting",
+    "twinOf Core: inferred from the study's role text 'white twin' (same texture role)"
+   ],
+   "extra": {},
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "the same crescent mesh as Core",
+    "size0": [
+     20.422,
+     1.71,
+     25.613
+    ],
+    "size1": [
+     26.429,
+     2.213,
+     33.146
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0.05,
+      0
+     ],
+     "rot": [
+      0,
+      -70,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0.05,
+      0
+     ],
+     "rot": [
+      0,
+      20,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Plastic",
+    "color": "#F8F8F8",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       20,
+       0
+      ],
+      "time": 0.16,
+      "easing": "Quad Out",
+      "delay": 0.03
+     },
+     {
+      "prop": "Size",
+      "to": [
+       26.429,
+       2.213,
+       33.146
+      ],
+      "time": 0.16,
+      "easing": "Quad Out",
+      "delay": 0.03
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.25,
+      "easing": "Linear",
+      "delay": 0.11
+     }
+    ],
+    "reset": "destroy at 0.36 s",
+    "tag": "[M] same size as Core; [I] 0.05 lift and a 30 ms echo so it does not z-fight; the library offset or turn [needs Studio read]",
+    "src": [
+     {
+      "unit": "p15u0002",
+      "path": "Sword hit/Addon#2"
+     }
+    ],
+    "attributes": {
+     "EmitDelay": 0.03,
+     "Duration": 0.33,
+     "Size": 1.294,
+     "Transparency": 1,
+     "CFrame": 0.0,
+     "Rotation": 90,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.crescent"
+   },
+   "src": [
+    {
+     "unit": "p15u0002",
+     "path": "Sword hit/Addon#2",
+     "props": [
+      "Size",
+      "Color",
+      "Material",
+      "Transparency"
+     ]
+    }
+   ],
+   "basis": "copy",
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: 'size1' -> [26.429, 2.213, 33.146]"
+    }
+   ],
+   "twinOf": "Core"
+  },
+  {
+   "name": "DarkOutline",
+   "role": "dark outline",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     30.46,
+     2.213,
+     35.321
+    ],
+    "Material": "Plastic",
+    "Color": "#0010B0",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.0,
+    "Duration": 0.33,
+    "Size": 1.294,
+    "Transparency": 1,
+    "CFrame": 0.0,
+    "Rotation": 90,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": "p15u0002 Sword hit/Addon#1",
+   "tag": "[M] size, colour; [I] 0.05 below the core; the library yaw against the core [needs Studio read]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "twinOf Core: inferred from the study's role text 'dark outline' (same texture role)"
+   ],
+   "extra": {
+    "studyRule": {
+     "ofCore": [
+      1.153,
+      1.0,
+      1.066
+     ]
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "the outline crescent (1.15 x 1.0 x 1.07 of the core)",
+    "size0": [
+     23.537,
+     1.71,
+     27.293
+    ],
+    "size1": [
+     30.46,
+     2.213,
+     35.321
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      -0.05,
+      0
+     ],
+     "rot": [
+      0,
+      -70,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      -0.05,
+      0
+     ],
+     "rot": [
+      0,
+      20,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Plastic",
+    "color": "#0010B0",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       20,
+       0
+      ],
+      "time": 0.16,
+      "easing": "Quad Out",
+      "delay": 0.0
+     },
+     {
+      "prop": "Size",
+      "to": [
+       30.46,
+       2.213,
+       35.321
+      ],
+      "time": 0.16,
+      "easing": "Quad Out",
+      "delay": 0.0
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.25,
+      "easing": "Linear",
+      "delay": 0.08
+     }
+    ],
+    "reset": "destroy at 0.33 s",
+    "tag": "[M] size, colour; [I] 0.05 below the core; the library yaw against the core [needs Studio read]",
+    "src": [
+     {
+      "unit": "p15u0002",
+      "path": "Sword hit/Addon#1"
+     }
+    ],
+    "attributes": {
+     "EmitDelay": 0.0,
+     "Duration": 0.33,
+     "Size": 1.294,
+     "Transparency": 1,
+     "CFrame": 0.0,
+     "Rotation": 90,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.crescent"
+   },
+   "src": [
+    {
+     "unit": "p15u0002",
+     "path": "Sword hit/Addon#1",
+     "props": [
+      "Size",
+      "Color",
+      "Material",
+      "Transparency"
+     ]
+    }
+   ],
+   "basis": "copy",
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: 'size1' -> [30.46, 2.213, 35.321]"
+    }
+   ],
+   "twinOf": "Core"
+  },
+  {
+   "name": "LightOutline",
+   "role": "light outline",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     30.46,
+     2.213,
+     35.321
+    ],
+    "Material": "Plastic",
+    "Color": "#E7E7EC",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.0,
+    "Duration": 0.33,
+    "Size": 1.294,
+    "Transparency": 1,
+    "CFrame": 0.0,
+    "Rotation": 90,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "placement": {},
+   "from": "p15u0002 Sword hit/Addon#3",
+   "tag": "[M] size, colour; [I] 0.1 below the core",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "twinOf Core: inferred from the study's role text 'light outline' (same texture role)"
+   ],
+   "extra": {},
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "the outline crescent",
+    "size0": [
+     23.537,
+     1.71,
+     27.293
+    ],
+    "size1": [
+     30.46,
+     2.213,
+     35.321
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      -0.1,
+      0
+     ],
+     "rot": [
+      0,
+      -70,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      -0.1,
+      0
+     ],
+     "rot": [
+      0,
+      20,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Plastic",
+    "color": "#E7E7EC",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       20,
+       0
+      ],
+      "time": 0.16,
+      "easing": "Quad Out",
+      "delay": 0.0
+     },
+     {
+      "prop": "Size",
+      "to": [
+       30.46,
+       2.213,
+       35.321
+      ],
+      "time": 0.16,
+      "easing": "Quad Out",
+      "delay": 0.0
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.25,
+      "easing": "Linear",
+      "delay": 0.08
+     }
+    ],
+    "reset": "destroy at 0.33 s",
+    "tag": "[M] size, colour; [I] 0.1 below the core",
+    "src": [
+     {
+      "unit": "p15u0002",
+      "path": "Sword hit/Addon#3"
+     }
+    ],
+    "attributes": {
+     "EmitDelay": 0.0,
+     "Duration": 0.33,
+     "Size": 1.294,
+     "Transparency": 1,
+     "CFrame": 0.0,
+     "Rotation": 90,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.crescent"
+   },
+   "src": [
+    {
+     "unit": "p15u0002",
+     "path": "Sword hit/Addon#3",
+     "props": [
+      "Size",
+      "Color",
+      "Material",
+      "Transparency"
+     ]
+    }
+   ],
+   "basis": "copy",
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: 'size1' -> [30.46, 2.213, 35.321]"
+    }
+   ],
+   "twinOf": "Core"
+  }
+ ],
+ "firing": {
+  "source": {
+   "value": "sweep -70 -> +20 deg about the swing normal in 0.16 s Quad Out, scale 0.85 -> 1.1, fade over 0.25 s starting at 0.08 s; add an echo copy 20-40 ms later at Transparency 0.5",
+   "tag": "S: anim4_slash (a lone mesh slash read stiff); I: the echo"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: clone each mesh part at size0 / cframe0 / transparency0 under its anchor"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Core",
+     "action": "tween Orientation -> [0, 20, 0] over 160 ms Quad Out"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Core",
+     "action": "tween Size -> size1 over 160 ms Quad Out"
+    },
+    {
+     "t_ms": 0,
+     "layer": "DarkOutline",
+     "action": "tween Orientation -> [0, 20, 0] over 160 ms Quad Out"
+    },
+    {
+     "t_ms": 0,
+     "layer": "DarkOutline",
+     "action": "tween Size -> size1 over 160 ms Quad Out"
+    },
+    {
+     "t_ms": 0,
+     "layer": "LightOutline",
+     "action": "tween Orientation -> [0, 20, 0] over 160 ms Quad Out"
+    },
+    {
+     "t_ms": 0,
+     "layer": "LightOutline",
+     "action": "tween Size -> size1 over 160 ms Quad Out"
+    },
+    {
+     "t_ms": 30,
+     "layer": "WhiteTwin",
+     "action": "tween Orientation -> [0, 20, 0] over 160 ms Quad Out"
+    },
+    {
+     "t_ms": 30,
+     "layer": "WhiteTwin",
+     "action": "tween Size -> size1 over 160 ms Quad Out"
+    },
+    {
+     "t_ms": 80,
+     "layer": "Core",
+     "action": "tween Transparency -> 1 over 250 ms Linear"
+    },
+    {
+     "t_ms": 80,
+     "layer": "DarkOutline",
+     "action": "tween Transparency -> 1 over 250 ms Linear"
+    },
+    {
+     "t_ms": 80,
+     "layer": "LightOutline",
+     "action": "tween Transparency -> 1 over 250 ms Linear"
+    },
+    {
+     "t_ms": 110,
+     "layer": "WhiteTwin",
+     "action": "tween Transparency -> 1 over 250 ms Linear"
+    }
+   ],
+   "cleanup_ms": 460
+  }
+ },
+ "beats_ms": [
+  0,
+  30,
+  80,
+  110
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 0,
+    "burstParticles": 0,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 35.321,
+  "reference": "the largest drawn layer: DarkOutline at 35.321 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of DarkOutline / 35.321",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0,
+   30,
+   80,
+   110
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "extra": {
+  "cardVariant": {
+   "host": "Part, Material Neon, Transparency 1, Size 4.74 cube",
+   "SpecialMesh": {
+    "MeshType": "Brick",
+    "Scale": [
+     1,
+     0,
+     1
+    ]
+   },
+   "decals": [
+    {
+     "Face": "Top",
+     "Transparency": 0,
+     "Color3": [
+      10,
+      10,
+      10
+     ],
+     "ZIndex": 1
+    },
+    {
+     "Face": "Bottom",
+     "same": true
+    }
+   ],
+   "darkTwin": "a second card with a near-black drawing of the same arcs, for bright backgrounds",
+   "altHost": "a 9.874 x 0.05 x 9.874 Part without the SpecialMesh",
+   "tag": "M: FancySlash / FancySlashLight / FancySlashDark x2; Color3 10 on all 8 decal hosts (overbright) needsStudioRead"
+  },
+  "sizeBand": {
+   "chordH": [
+    3.2,
+    5.8
+   ],
+   "median": 3.5,
+   "flatness": 0.17,
+   "tag": "M: 28 slash-crescent parts"
+  }
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "mesh.slash_arc",
+  "variant": "pro",
+  "chapter": "2.7",
+  "family": "mesh",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "WhiteTwin: twinOf Core (inferred)",
+   "DarkOutline: twinOf Core (inferred)",
+   "LightOutline: twinOf Core (inferred)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Core": {
+    "size": [
+     26.429,
+     2.213,
+     33.146
+    ],
+    "H": 6.629
+   },
+   "WhiteTwin": {
+    "size": [
+     26.429,
+     2.213,
+     33.146
+    ],
+    "H": 6.629
+   },
+   "DarkOutline": {
+    "size": [
+     30.46,
+     2.213,
+     35.321
+    ],
+    "H": 7.064
+   },
+   "LightOutline": {
+    "size": [
+     30.46,
+     2.213,
+     35.321
+    ],
+    "H": 7.064
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [],
+  "emitTotals": {}
+ }
+}

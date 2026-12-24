@@ -118,7 +118,7 @@ The jump math, from Crew's `course_check`:
 
 Two lines come out of this, and the report gives every jump's distance against both:
 
-- **The real limit (100 %)** is the widest edge-to-edge gap the real character clears with a running take-off at the edge: the centre's travel, plus how far the body can hang past the take-off edge and short of the landing edge. That overhang is measured in M0. Over 100 % is **impossible**: the planner never plans it, and the follower never tries it.
+- **The real limit (100 %)** is the widest edge-to-edge gap the real character clears with a running take-off at the edge: the centre's travel, plus how far the body can hang past the take-off edge and short of the landing edge. That overhang is measured in M0. Over 100 % is **impossible**: the planner never plans it, and the follower never tries it. (Measured in M2a, F17: the limit is not a line the character always clears. A flat gap from 90 to 94 % of it was landed in 49 of 50 tries, one over 94 % in 48 of 80, and one just over it, to 105 %, in 10 of 50. Whether plans should name the last tenth apart from "hard" is open: the M2 design, section 13.)
 - **The Crew line** is the "safe" line the owner approved for Crew on 2026-10-23: an edge-to-edge gap of up to 80 % of the centre's travel, about 6.9 studs flat at the defaults. It leaves room for take-off timing and the body's width, so it marks what a normal player clears comfortably.
 
 So a jump is **safe** up to the Crew line, **hard** past it and up to the real limit (allowed, and named with its margin), and **impossible** past the real limit. Heights work the same way: the real limit is the highest ledge the character is measured to land on, and the Crew line is 80 % of the jump's rise.

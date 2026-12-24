@@ -1,0 +1,978 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "burst_hit_candy",
+  "type": "burst.hit",
+  "variant": "candy",
+  "chapter": "2.1",
+  "family": "burst",
+  "kind": "burst",
+  "style": "candy",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "Pin",
+  "viewers": "all",
+  "event": {
+   "name": "Rolled",
+   "origin": "R"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "Roll press / Common hit (impacts.md ladder: 2 layers, <=10 particles, <=1 H, done by 250 ms, 0% white)",
+  "about": "Small contact hit on a character or object: a pin, a ring that grows from a point, streak sparks, embers, residue and a glint tail. One beat, done by 0.32-0.4 s.",
+  "dim": false,
+  "tiers": [
+   "Common"
+  ],
+  "momentRow": {
+   "source": "PROPS 5.2 C15 (the moment composition at R)",
+   "tiers": {
+    "Common": "hero (if asked)"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.dice_centre",
+  "pos": [
+   -16.0,
+   10.81,
+   -8.0
+  ],
+  "tag": "[M] U9.4 altar anchor"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "FxHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "world position (-16, 10.81, -8); Anchored = the dice centre O + (0, 10.2, 0)",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "HitAtt",
+   "parent": "FxHost",
+   "pos": [
+    0.849,
+    -0.523,
+    2.616
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]",
+   "note": "2.8 studs from the dice centre toward CameraRoll (dice half-size 2.5 + 0.3); for a pet icon, the icon centre + 0.3 toward the camera"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Pin",
+   "role": "glint -> hero pin",
+   "class": "ParticleEmitter",
+   "parent": "HitAtt",
+   "texture": {
+    "kind": "own art: our kit texture",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "Lifetime": [
+     0.22,
+     0.22
+    ],
+    "Size": [
+     [
+      0,
+      0.5,
+      0
+     ],
+     [
+      0.25,
+      1.6,
+      0
+     ],
+     [
+      0.8,
+      1.4,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.8,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Rotation": [
+     -15,
+     15
+    ],
+    "LightEmission": 0,
+    "ZOffset": 3,
+    "LockedToPart": true,
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Orientation": "FacingCamera",
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "all": "one cream sparkle with a baked ink rim at LE 0 replaces the additive white glow + ring + star (Common white budget 0%) [Choice]"
+   },
+   "notes": [],
+   "extra": {},
+   "defaults_filled": [
+    "Enabled",
+    "Rate",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "EmissionDirection",
+    "Orientation",
+    "Speed",
+    "SpreadAngle",
+    "Acceleration",
+    "Drag",
+    "Squash",
+    "Color",
+    "LightInfluence",
+    "Brightness",
+    "RotSpeed",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "waivers": [
+    {
+     "rule": "U2.3-birth",
+     "why": "U2.3 exception (flash and ink cards that must hit on frame 1): the hero pin is the hit frame [Choice]"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "sparkle_ink.png",
+     "to": "kit.candy_star",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "roleClass",
+     "from": "glint",
+     "to": "flash",
+     "rule": "T.TIER",
+     "why": "the hit's hero pin is its impact flash (one sprite, 0.22 s), not a tier-marker glint"
+    }
+   ],
+   "rank": "hero",
+   "roleClass": "flash"
+  },
+  {
+   "name": "Sprinkles",
+   "role": "streak/speck -> candy bits",
+   "class": "ParticleEmitter",
+   "parent": "HitAtt",
+   "texture": {
+    "kind": "own art: our kit texture",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "Lifetime": [
+     0.23,
+     0.287
+    ],
+    "Speed": [
+     17.4,
+     26.1
+    ],
+    "SpreadAngle": {
+     "x": 180,
+     "y": 180
+    },
+    "Drag": 14.5,
+    "Size": [
+     [
+      0.0,
+      0.027,
+      0.0067
+     ],
+     [
+      0.18,
+      0.3036,
+      0.0759
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.8,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -300,
+     300
+    ],
+    "FlipbookLayout": "None",
+    "FlipbookStartRandom": true,
+    "Color": [
+     [
+      0,
+      "#B07CFF"
+     ],
+     [
+      1,
+      "#B07CFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "ZOffset": 2,
+    "LockedToPart": true,
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Orientation": "FacingCamera",
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ]
+   },
+   "attributes": {
+    "EmitCount": 8
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "all": "sprinkles replace sparks + embers + residue; Drag 10 keeps travel 1.2-1.8 studs (v0/Drag) [Choice]; the 25-quad glint stack is dropped [Choice]"
+   },
+   "notes": [],
+   "extra": {},
+   "defaults_filled": [
+    "Enabled",
+    "Rate",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "EmissionDirection",
+    "Orientation",
+    "Acceleration",
+    "Squash",
+    "LightInfluence",
+    "Brightness",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookMode",
+    "FlipbookFramerate"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: \"tier colour\" -> per-tier hex (rule hue)"
+   ],
+   "fixes": [
+    {
+     "prop": "Size",
+     "from": [
+      [
+       0,
+       0.15,
+       0
+      ],
+      [
+       0.18,
+       0.45,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       0.04,
+       0
+      ],
+      [
+       0.18,
+       0.45,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "rule": "U2.3",
+     "why": "birth at 0.15 = 0.33 x peak showed a pop; 0.04 hides it"
+    },
+    {
+     "prop": "texture.file",
+     "from": "confetti_ink_2x2.png",
+     "to": "kit.sugar_streak",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid2x2",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": true
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": true
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_streak is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid2x2, the texture is a single image)"
+    },
+    {
+     "prop": "props.Lifetime",
+     "from": [
+      0.2,
+      0.25
+     ],
+     "to": [
+      0.23,
+      0.287
+     ],
+     "rule": "U1.4",
+     "why": "into the role band 0.23-0.58 s (streak, burst) (scaled, the spread kept where the band allows)"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 10.0,
+     "to": 14.5,
+     "rule": "U3.3",
+     "why": "Candy: Speed 18 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 0.23 s) inside Lifetime min 0.23 s"
+    },
+    {
+     "prop": "props.Speed",
+     "from": [
+      12,
+      18
+     ],
+     "to": [
+      17.4,
+      26.1
+     ],
+     "rule": "U3.3",
+     "why": "reach kept at 1.80 studs (Speed / Drag): the piece stops sooner, not nearer"
+    },
+    {
+     "prop": "props.Size (envelope)",
+     "from": [
+      [
+       0,
+       0.04,
+       0
+      ],
+      [
+       0.18,
+       0.45,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0.0,
+       0.04,
+       0.01
+      ],
+      [
+       0.18,
+       0.45,
+       0.1125
+      ],
+      [
+       1.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "rule": "U2.5",
+     "why": "every piece was one size: each Size key carries an envelope of 0.25 x its value (library pieces 0.56-1.0)"
+    },
+    {
+     "prop": "Size (peak)",
+     "from": 0.45,
+     "to": 0.379,
+     "rule": "R3",
+     "why": "mass 1.62 vs hero 2.56: a support stays under 0.45 x the hero (Size x 0.84)"
+    },
+    {
+     "prop": "Size (peak)",
+     "from": 0.38,
+     "to": 0.304,
+     "rule": "R3",
+     "why": "mass 1.8 vs hero 2.56: a support stays under 0.45 x the hero (Size x 0.80)"
+    }
+   ],
+   "tierProps": {
+    "Common": {
+     "Color": [
+      [
+       0,
+       "#9AA3B8"
+      ],
+      [
+       1,
+       "#9AA3B8"
+      ]
+     ]
+    },
+    "Rare": {
+     "Color": [
+      [
+       0,
+       "#4DA8FF"
+      ],
+      [
+       1,
+       "#4DA8FF"
+      ]
+     ]
+    },
+    "Epic": {
+     "Color": [
+      [
+       0,
+       "#B07CFF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    },
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FF9F1C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF7AB6"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    }
+   }
+  }
+ ],
+ "firing": {
+  "source": {},
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Pin",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Sprinkles",
+     "action": "Emit(8)"
+    }
+   ],
+   "cleanup_ms": 350,
+   "preload": "FxPlayer.preload({ \"burst_hit_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "firstStudy": {
+   "budget_check": "9 particles, largest Size 1.6 (0.64 H), all dead by 250 ms [I]"
+  },
+  "firstStudyNote": "the first study's hand counts; `computed` replaces them (critic P2-4)",
+  "computed": {
+   "Common": {
+    "layers": 2,
+    "burstParticles": 9.0,
+    "liveLoop": 0.0,
+    "cap": 12,
+    "layerMax": 2,
+    "which": "Common moment (U12.2)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 3.2,
+  "reference": "the largest drawn layer: Pin at 3.2 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of Pin / 3.2",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "Sprinkles"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "Sprinkles"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E11",
+   "question": "ZOffset units",
+   "layers": [
+    "Pin",
+    "Sprinkles"
+   ],
+   "fallback": "Z >= the solid's half-depth + 0.5 (dice: Z 3)"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180)",
+   "layers": [
+    "Sprinkles"
+   ],
+   "fallback": "if it is a full sphere, keep it; if a half cone, use (360, 360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {},
+ "referenceTier": "Epic",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "burst.hit",
+  "variant": "candy",
+  "chapter": "2.1",
+  "family": "burst",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "Pin: v1 texture -> kit.candy_star",
+   "Sprinkles: v1 texture -> kit.sugar_streak",
+   "Pin: roleClass 'glint' -> 'flash' (T.TIER)",
+   "Sprinkles: props.Flipbook* {'FlipbookLayout': 'Grid2x2', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': True} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': True} (G13)",
+   "Sprinkles: props.Lifetime [0.2, 0.25] -> [0.23, 0.287] (U1.4)",
+   "Sprinkles: props.Drag 10.0 -> 14.5 (U3.3)",
+   "Sprinkles: props.Speed [12, 18] -> [17.4, 26.1] (U3.3)",
+   "Sprinkles: props.Size (envelope) [[0, 0.04, 0], [0.18, 0.45, 0], [1, 0, 0]] -> [[0.0, 0.04, 0.01], [0.18, 0.45, 0.1125], [1.0, 0.0, 0.0]] (U2.5)",
+   "Sprinkles: Size (peak) 0.45 -> 0.379 (R3)",
+   "Sprinkles: Size (peak) 0.38 -> 0.304 (R3)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Pin": {
+    "sizePeak": 1.6,
+    "studs1x": 1.6,
+    "studs2x": 3.2,
+    "H1x": 0.32,
+    "H2x": 0.64
+   },
+   "Sprinkles": {
+    "sizePeak": 0.304,
+    "studs1x": 0.304,
+    "studs2x": 0.607,
+    "H1x": 0.061,
+    "H2x": 0.121
+   }
+  },
+  "movers": {
+   "Sprinkles": {
+    "reach_exp": 1.8,
+    "reach_half": 2.597,
+    "t90_exp": 0.159,
+    "t90_half": 0.229,
+    "lifetimeMax": 0.287
+   }
+  },
+  "planes": {},
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [
+   [
+    3.0,
+    "Pin",
+    "flash"
+   ],
+   [
+    2.0,
+    "Sprinkles",
+    "streak"
+   ]
+  ],
+  "emitTotals": {
+   "Pin": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "Sprinkles": {
+    "perCopy": 8,
+    "instances": 1,
+    "total": 8
+   }
+  }
+ }
+}

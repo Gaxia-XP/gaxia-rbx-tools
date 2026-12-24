@@ -1,0 +1,2329 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "mesh_crown_burst_candy",
+  "type": "mesh.crown_burst",
+  "variant": "candy",
+  "chapter": "2.32",
+  "family": "mesh",
+  "kind": "burst",
+  "style": "candy",
+  "job": "reward (cinematic)",
+  "class": "cinematic",
+  "focal": "GumdropDrop2",
+  "viewers": "spectators",
+  "event": {
+   "name": "Rolled",
+   "origin": "R"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "Legendary spectator hero, replacing reward_legendary's Ring layer (keeps Stars) [Choice]",
+  "about": "spike crown or flat spike wave rising from a contact point, or petal crowns orbiting an orb",
+  "dim": false,
+  "tiers": [
+   "Legendary"
+  ],
+  "momentRow": {
+   "source": "PROPS 5.2 C15 (the moment composition at R)",
+   "tiers": {
+    "Legendary": "hero part (may replace the JellyRing)"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.cap_top",
+  "pos": [
+   -16.0,
+   5.4,
+   -8.0
+  ],
+  "tag": "[M] U9.4 altar anchor"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "Pivot",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "world position (-16, 5.4, -8); Anchored = the cap top O + (0, 4.79, 0)",
+  "tag": "[Choice] ROLL-SPEC 5.2 (cap diameter 7.6)",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Anchor",
+   "parent": "Pivot",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]"
+  },
+  {
+   "name": "Drop1",
+   "parent": "Pivot",
+   "pos": [
+    3.6,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] 8 drops on the cap rim, radius 3.6, 45 deg apart from +X"
+  },
+  {
+   "name": "Drop2",
+   "parent": "Pivot",
+   "pos": [
+    2.546,
+    0.0,
+    2.546
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] 8 drops on the cap rim, radius 3.6, 45 deg apart from +X"
+  },
+  {
+   "name": "Drop3",
+   "parent": "Pivot",
+   "pos": [
+    0.0,
+    0.0,
+    3.6
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] 8 drops on the cap rim, radius 3.6, 45 deg apart from +X"
+  },
+  {
+   "name": "Drop4",
+   "parent": "Pivot",
+   "pos": [
+    -2.546,
+    0.0,
+    2.546
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] 8 drops on the cap rim, radius 3.6, 45 deg apart from +X"
+  },
+  {
+   "name": "Drop5",
+   "parent": "Pivot",
+   "pos": [
+    -3.6,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] 8 drops on the cap rim, radius 3.6, 45 deg apart from +X"
+  },
+  {
+   "name": "Drop6",
+   "parent": "Pivot",
+   "pos": [
+    -2.546,
+    0.0,
+    -2.546
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] 8 drops on the cap rim, radius 3.6, 45 deg apart from +X"
+  },
+  {
+   "name": "Drop7",
+   "parent": "Pivot",
+   "pos": [
+    -0.0,
+    0.0,
+    -3.6
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] 8 drops on the cap rim, radius 3.6, 45 deg apart from +X"
+  },
+  {
+   "name": "Drop8",
+   "parent": "Pivot",
+   "pos": [
+    2.546,
+    0.0,
+    -2.546
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] 8 drops on the cap rim, radius 3.6, 45 deg apart from +X"
+  }
+ ],
+ "layers": [
+  {
+   "name": "GumdropDrop1",
+   "role": "gumdrop drop x8",
+   "class": "Part + SpecialMesh",
+   "parent": "Drop1",
+   "texture": null,
+   "props": {
+    "Size": [
+     0.7,
+     1.6,
+     0.7
+    ],
+    "Material": "SmoothPlastic",
+    "Color": "#FF9F1C",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.0,
+    "Duration": 0.46,
+    "Size": 0,
+    "Transparency": 1,
+    "CFrame": 0.0,
+    "Rotation": 0,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice] (meshes.md 6.4); [M] Part + SpecialMesh Sphere ellipsoid (p01u0198)",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "split from 'GumdropDropX8' (one layer per emitter)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)"
+   ],
+   "extra": {
+    "studyRule": {
+     "lean": "15-25 deg outward, alternate drops +-8 deg sideways",
+     "SpecialMesh": {
+      "MeshType": "Sphere",
+      "Scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    }
+   },
+   "mesh": {
+    "class": "Part + SpecialMesh",
+    "meshKind": "Part with SpecialMesh MeshType Sphere, Scale (1, 1, 1): an ellipsoid gumdrop",
+    "size0": [
+     0,
+     0,
+     0
+    ],
+    "size1": [
+     0.7,
+     1.6,
+     0.7
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0.8,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      20
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0.8,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      20
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "SmoothPlastic",
+    "color": "#FF9F1C",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       0.784,
+       1.792,
+       0.784
+      ],
+      "time": 0.12,
+      "easing": "Back Out",
+      "delay": 0.0
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0.7,
+       1.6,
+       0.7
+      ],
+      "time": 0.08,
+      "easing": "Linear",
+      "delay": 0.12
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0.7,
+       0.16,
+       0.7
+      ],
+      "time": 0.11,
+      "easing": "Linear",
+      "delay": 0.35
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.11,
+      "easing": "Linear",
+      "delay": 0.35
+     }
+    ],
+    "reset": "destroy at 0.60 s",
+    "tag": "[Choice] (meshes.md 6.4); [M] Part + SpecialMesh Sphere ellipsoid (p01u0198)",
+    "parentAttachment": "Drop1",
+    "lean": "leans 20 deg outward (rot Z in the drop's radial frame)",
+    "attributes": {
+     "EmitDelay": 0.0,
+     "Duration": 0.46,
+     "Size": 0,
+     "Transparency": 1,
+     "CFrame": 0.0,
+     "Rotation": 0,
+     "TimeBeforeReset": 0
+    },
+    "special": {
+     "MeshType": "Sphere",
+     "Scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '1.12 x size1' -> [0.784, 1.792, 0.784]; Size: 'size1' -> [0.7, 1.6, 0.7]; Size: 'size1 with Y x0.1' -> [0.7, 0.16, 0.7]"
+    }
+   ]
+  },
+  {
+   "name": "GumdropDrop2",
+   "role": "gumdrop drop x8",
+   "class": "Part + SpecialMesh",
+   "parent": "Drop2",
+   "texture": null,
+   "props": {
+    "Size": [
+     0.7,
+     2.2,
+     0.7
+    ],
+    "Material": "SmoothPlastic",
+    "Color": "#F6F3FF",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.015,
+    "Duration": 0.46,
+    "Size": 0,
+    "Transparency": 1,
+    "CFrame": 0.0,
+    "Rotation": 0,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice] (meshes.md 6.4); [M] Part + SpecialMesh Sphere ellipsoid (p01u0198)",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "split from 'GumdropDropX8' (one layer per emitter)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)"
+   ],
+   "extra": {
+    "studyRule": {
+     "lean": "15-25 deg outward, alternate drops +-8 deg sideways",
+     "SpecialMesh": {
+      "MeshType": "Sphere",
+      "Scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    }
+   },
+   "mesh": {
+    "class": "Part + SpecialMesh",
+    "meshKind": "Part with SpecialMesh MeshType Sphere, Scale (1, 1, 1): an ellipsoid gumdrop",
+    "size0": [
+     0,
+     0,
+     0
+    ],
+    "size1": [
+     0.7,
+     2.2,
+     0.7
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      1.1,
+      0
+     ],
+     "rot": [
+      0,
+      45,
+      15
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      1.1,
+      0
+     ],
+     "rot": [
+      0,
+      45,
+      15
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "SmoothPlastic",
+    "color": "#F6F3FF",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       0.784,
+       2.464,
+       0.784
+      ],
+      "time": 0.12,
+      "easing": "Back Out",
+      "delay": 0.015
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0.7,
+       2.2,
+       0.7
+      ],
+      "time": 0.08,
+      "easing": "Linear",
+      "delay": 0.135
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0.7,
+       0.22,
+       0.7
+      ],
+      "time": 0.11,
+      "easing": "Linear",
+      "delay": 0.365
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.11,
+      "easing": "Linear",
+      "delay": 0.365
+     }
+    ],
+    "reset": "destroy at 0.60 s",
+    "tag": "[Choice] (meshes.md 6.4); [M] Part + SpecialMesh Sphere ellipsoid (p01u0198)",
+    "parentAttachment": "Drop2",
+    "lean": "leans 15 deg outward (rot Z in the drop's radial frame)",
+    "attributes": {
+     "EmitDelay": 0.015,
+     "Duration": 0.46,
+     "Size": 0,
+     "Transparency": 1,
+     "CFrame": 0.0,
+     "Rotation": 0,
+     "TimeBeforeReset": 0
+    },
+    "special": {
+     "MeshType": "Sphere",
+     "Scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '1.12 x size1' -> [0.784, 2.464, 0.784]; Size: 'size1' -> [0.7, 2.2, 0.7]; Size: 'size1 with Y x0.1' -> [0.7, 0.22, 0.7]"
+    }
+   ],
+   "rank": "hero"
+  },
+  {
+   "name": "GumdropDrop3",
+   "role": "gumdrop drop x8",
+   "class": "Part + SpecialMesh",
+   "parent": "Drop3",
+   "texture": null,
+   "props": {
+    "Size": [
+     0.7,
+     1.9,
+     0.7
+    ],
+    "Material": "SmoothPlastic",
+    "Color": "#FF9F1C",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.03,
+    "Duration": 0.46,
+    "Size": 0,
+    "Transparency": 1,
+    "CFrame": 0.0,
+    "Rotation": 0,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice] (meshes.md 6.4); [M] Part + SpecialMesh Sphere ellipsoid (p01u0198)",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "split from 'GumdropDropX8' (one layer per emitter)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)"
+   ],
+   "extra": {
+    "studyRule": {
+     "lean": "15-25 deg outward, alternate drops +-8 deg sideways",
+     "SpecialMesh": {
+      "MeshType": "Sphere",
+      "Scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    }
+   },
+   "mesh": {
+    "class": "Part + SpecialMesh",
+    "meshKind": "Part with SpecialMesh MeshType Sphere, Scale (1, 1, 1): an ellipsoid gumdrop",
+    "size0": [
+     0,
+     0,
+     0
+    ],
+    "size1": [
+     0.7,
+     1.9,
+     0.7
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0.95,
+      0
+     ],
+     "rot": [
+      0,
+      90,
+      20
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0.95,
+      0
+     ],
+     "rot": [
+      0,
+      90,
+      20
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "SmoothPlastic",
+    "color": "#FF9F1C",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       0.784,
+       2.128,
+       0.784
+      ],
+      "time": 0.12,
+      "easing": "Back Out",
+      "delay": 0.03
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0.7,
+       1.9,
+       0.7
+      ],
+      "time": 0.08,
+      "easing": "Linear",
+      "delay": 0.15
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0.7,
+       0.19,
+       0.7
+      ],
+      "time": 0.11,
+      "easing": "Linear",
+      "delay": 0.38
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.11,
+      "easing": "Linear",
+      "delay": 0.38
+     }
+    ],
+    "reset": "destroy at 0.60 s",
+    "tag": "[Choice] (meshes.md 6.4); [M] Part + SpecialMesh Sphere ellipsoid (p01u0198)",
+    "parentAttachment": "Drop3",
+    "lean": "leans 20 deg outward (rot Z in the drop's radial frame)",
+    "attributes": {
+     "EmitDelay": 0.03,
+     "Duration": 0.46,
+     "Size": 0,
+     "Transparency": 1,
+     "CFrame": 0.0,
+     "Rotation": 0,
+     "TimeBeforeReset": 0
+    },
+    "special": {
+     "MeshType": "Sphere",
+     "Scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '1.12 x size1' -> [0.784, 2.128, 0.784]; Size: 'size1' -> [0.7, 1.9, 0.7]; Size: 'size1 with Y x0.1' -> [0.7, 0.19, 0.7]"
+    }
+   ]
+  },
+  {
+   "name": "GumdropDrop4",
+   "role": "gumdrop drop x8",
+   "class": "Part + SpecialMesh",
+   "parent": "Drop4",
+   "texture": null,
+   "props": {
+    "Size": [
+     0.7,
+     1.6,
+     0.7
+    ],
+    "Material": "SmoothPlastic",
+    "Color": "#F6F3FF",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.045,
+    "Duration": 0.46,
+    "Size": 0,
+    "Transparency": 1,
+    "CFrame": 0.0,
+    "Rotation": 0,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice] (meshes.md 6.4); [M] Part + SpecialMesh Sphere ellipsoid (p01u0198)",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "split from 'GumdropDropX8' (one layer per emitter)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)"
+   ],
+   "extra": {
+    "studyRule": {
+     "lean": "15-25 deg outward, alternate drops +-8 deg sideways",
+     "SpecialMesh": {
+      "MeshType": "Sphere",
+      "Scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    }
+   },
+   "mesh": {
+    "class": "Part + SpecialMesh",
+    "meshKind": "Part with SpecialMesh MeshType Sphere, Scale (1, 1, 1): an ellipsoid gumdrop",
+    "size0": [
+     0,
+     0,
+     0
+    ],
+    "size1": [
+     0.7,
+     1.6,
+     0.7
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0.8,
+      0
+     ],
+     "rot": [
+      0,
+      135,
+      15
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0.8,
+      0
+     ],
+     "rot": [
+      0,
+      135,
+      15
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "SmoothPlastic",
+    "color": "#F6F3FF",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       0.784,
+       1.792,
+       0.784
+      ],
+      "time": 0.12,
+      "easing": "Back Out",
+      "delay": 0.045
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0.7,
+       1.6,
+       0.7
+      ],
+      "time": 0.08,
+      "easing": "Linear",
+      "delay": 0.165
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0.7,
+       0.16,
+       0.7
+      ],
+      "time": 0.11,
+      "easing": "Linear",
+      "delay": 0.395
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.11,
+      "easing": "Linear",
+      "delay": 0.395
+     }
+    ],
+    "reset": "destroy at 0.60 s",
+    "tag": "[Choice] (meshes.md 6.4); [M] Part + SpecialMesh Sphere ellipsoid (p01u0198)",
+    "parentAttachment": "Drop4",
+    "lean": "leans 15 deg outward (rot Z in the drop's radial frame)",
+    "attributes": {
+     "EmitDelay": 0.045,
+     "Duration": 0.46,
+     "Size": 0,
+     "Transparency": 1,
+     "CFrame": 0.0,
+     "Rotation": 0,
+     "TimeBeforeReset": 0
+    },
+    "special": {
+     "MeshType": "Sphere",
+     "Scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '1.12 x size1' -> [0.784, 1.792, 0.784]; Size: 'size1' -> [0.7, 1.6, 0.7]; Size: 'size1 with Y x0.1' -> [0.7, 0.16, 0.7]"
+    }
+   ]
+  },
+  {
+   "name": "GumdropDrop5",
+   "role": "gumdrop drop x8",
+   "class": "Part + SpecialMesh",
+   "parent": "Drop5",
+   "texture": null,
+   "props": {
+    "Size": [
+     0.7,
+     2.2,
+     0.7
+    ],
+    "Material": "SmoothPlastic",
+    "Color": "#FF9F1C",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.06,
+    "Duration": 0.46,
+    "Size": 0,
+    "Transparency": 1,
+    "CFrame": 0.0,
+    "Rotation": 0,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice] (meshes.md 6.4); [M] Part + SpecialMesh Sphere ellipsoid (p01u0198)",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "split from 'GumdropDropX8' (one layer per emitter)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)"
+   ],
+   "extra": {
+    "studyRule": {
+     "lean": "15-25 deg outward, alternate drops +-8 deg sideways",
+     "SpecialMesh": {
+      "MeshType": "Sphere",
+      "Scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    }
+   },
+   "mesh": {
+    "class": "Part + SpecialMesh",
+    "meshKind": "Part with SpecialMesh MeshType Sphere, Scale (1, 1, 1): an ellipsoid gumdrop",
+    "size0": [
+     0,
+     0,
+     0
+    ],
+    "size1": [
+     0.7,
+     2.2,
+     0.7
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      1.1,
+      0
+     ],
+     "rot": [
+      0,
+      180,
+      20
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      1.1,
+      0
+     ],
+     "rot": [
+      0,
+      180,
+      20
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "SmoothPlastic",
+    "color": "#FF9F1C",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       0.784,
+       2.464,
+       0.784
+      ],
+      "time": 0.12,
+      "easing": "Back Out",
+      "delay": 0.06
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0.7,
+       2.2,
+       0.7
+      ],
+      "time": 0.08,
+      "easing": "Linear",
+      "delay": 0.18
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0.7,
+       0.22,
+       0.7
+      ],
+      "time": 0.11,
+      "easing": "Linear",
+      "delay": 0.41
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.11,
+      "easing": "Linear",
+      "delay": 0.41
+     }
+    ],
+    "reset": "destroy at 0.60 s",
+    "tag": "[Choice] (meshes.md 6.4); [M] Part + SpecialMesh Sphere ellipsoid (p01u0198)",
+    "parentAttachment": "Drop5",
+    "lean": "leans 20 deg outward (rot Z in the drop's radial frame)",
+    "attributes": {
+     "EmitDelay": 0.06,
+     "Duration": 0.46,
+     "Size": 0,
+     "Transparency": 1,
+     "CFrame": 0.0,
+     "Rotation": 0,
+     "TimeBeforeReset": 0
+    },
+    "special": {
+     "MeshType": "Sphere",
+     "Scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '1.12 x size1' -> [0.784, 2.464, 0.784]; Size: 'size1' -> [0.7, 2.2, 0.7]; Size: 'size1 with Y x0.1' -> [0.7, 0.22, 0.7]"
+    }
+   ]
+  },
+  {
+   "name": "GumdropDrop6",
+   "role": "gumdrop drop x8",
+   "class": "Part + SpecialMesh",
+   "parent": "Drop6",
+   "texture": null,
+   "props": {
+    "Size": [
+     0.7,
+     1.9,
+     0.7
+    ],
+    "Material": "SmoothPlastic",
+    "Color": "#F6F3FF",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.075,
+    "Duration": 0.46,
+    "Size": 0,
+    "Transparency": 1,
+    "CFrame": 0.0,
+    "Rotation": 0,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice] (meshes.md 6.4); [M] Part + SpecialMesh Sphere ellipsoid (p01u0198)",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "split from 'GumdropDropX8' (one layer per emitter)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)"
+   ],
+   "extra": {
+    "studyRule": {
+     "lean": "15-25 deg outward, alternate drops +-8 deg sideways",
+     "SpecialMesh": {
+      "MeshType": "Sphere",
+      "Scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    }
+   },
+   "mesh": {
+    "class": "Part + SpecialMesh",
+    "meshKind": "Part with SpecialMesh MeshType Sphere, Scale (1, 1, 1): an ellipsoid gumdrop",
+    "size0": [
+     0,
+     0,
+     0
+    ],
+    "size1": [
+     0.7,
+     1.9,
+     0.7
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0.95,
+      0
+     ],
+     "rot": [
+      0,
+      225,
+      15
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0.95,
+      0
+     ],
+     "rot": [
+      0,
+      225,
+      15
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "SmoothPlastic",
+    "color": "#F6F3FF",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       0.784,
+       2.128,
+       0.784
+      ],
+      "time": 0.12,
+      "easing": "Back Out",
+      "delay": 0.075
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0.7,
+       1.9,
+       0.7
+      ],
+      "time": 0.08,
+      "easing": "Linear",
+      "delay": 0.195
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0.7,
+       0.19,
+       0.7
+      ],
+      "time": 0.11,
+      "easing": "Linear",
+      "delay": 0.425
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.11,
+      "easing": "Linear",
+      "delay": 0.425
+     }
+    ],
+    "reset": "destroy at 0.60 s",
+    "tag": "[Choice] (meshes.md 6.4); [M] Part + SpecialMesh Sphere ellipsoid (p01u0198)",
+    "parentAttachment": "Drop6",
+    "lean": "leans 15 deg outward (rot Z in the drop's radial frame)",
+    "attributes": {
+     "EmitDelay": 0.075,
+     "Duration": 0.46,
+     "Size": 0,
+     "Transparency": 1,
+     "CFrame": 0.0,
+     "Rotation": 0,
+     "TimeBeforeReset": 0
+    },
+    "special": {
+     "MeshType": "Sphere",
+     "Scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '1.12 x size1' -> [0.784, 2.128, 0.784]; Size: 'size1' -> [0.7, 1.9, 0.7]; Size: 'size1 with Y x0.1' -> [0.7, 0.19, 0.7]"
+    }
+   ]
+  },
+  {
+   "name": "GumdropDrop7",
+   "role": "gumdrop drop x8",
+   "class": "Part + SpecialMesh",
+   "parent": "Drop7",
+   "texture": null,
+   "props": {
+    "Size": [
+     0.7,
+     1.6,
+     0.7
+    ],
+    "Material": "SmoothPlastic",
+    "Color": "#FF9F1C",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.09,
+    "Duration": 0.46,
+    "Size": 0,
+    "Transparency": 1,
+    "CFrame": 0.0,
+    "Rotation": 0,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice] (meshes.md 6.4); [M] Part + SpecialMesh Sphere ellipsoid (p01u0198)",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "split from 'GumdropDropX8' (one layer per emitter)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)"
+   ],
+   "extra": {
+    "studyRule": {
+     "lean": "15-25 deg outward, alternate drops +-8 deg sideways",
+     "SpecialMesh": {
+      "MeshType": "Sphere",
+      "Scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    }
+   },
+   "mesh": {
+    "class": "Part + SpecialMesh",
+    "meshKind": "Part with SpecialMesh MeshType Sphere, Scale (1, 1, 1): an ellipsoid gumdrop",
+    "size0": [
+     0,
+     0,
+     0
+    ],
+    "size1": [
+     0.7,
+     1.6,
+     0.7
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0.8,
+      0
+     ],
+     "rot": [
+      0,
+      270,
+      20
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0.8,
+      0
+     ],
+     "rot": [
+      0,
+      270,
+      20
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "SmoothPlastic",
+    "color": "#FF9F1C",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       0.784,
+       1.792,
+       0.784
+      ],
+      "time": 0.12,
+      "easing": "Back Out",
+      "delay": 0.09
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0.7,
+       1.6,
+       0.7
+      ],
+      "time": 0.08,
+      "easing": "Linear",
+      "delay": 0.21
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0.7,
+       0.16,
+       0.7
+      ],
+      "time": 0.11,
+      "easing": "Linear",
+      "delay": 0.44
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.11,
+      "easing": "Linear",
+      "delay": 0.44
+     }
+    ],
+    "reset": "destroy at 0.60 s",
+    "tag": "[Choice] (meshes.md 6.4); [M] Part + SpecialMesh Sphere ellipsoid (p01u0198)",
+    "parentAttachment": "Drop7",
+    "lean": "leans 20 deg outward (rot Z in the drop's radial frame)",
+    "attributes": {
+     "EmitDelay": 0.09,
+     "Duration": 0.46,
+     "Size": 0,
+     "Transparency": 1,
+     "CFrame": 0.0,
+     "Rotation": 0,
+     "TimeBeforeReset": 0
+    },
+    "special": {
+     "MeshType": "Sphere",
+     "Scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '1.12 x size1' -> [0.784, 1.792, 0.784]; Size: 'size1' -> [0.7, 1.6, 0.7]; Size: 'size1 with Y x0.1' -> [0.7, 0.16, 0.7]"
+    }
+   ]
+  },
+  {
+   "name": "GumdropDrop8",
+   "role": "gumdrop drop x8",
+   "class": "Part + SpecialMesh",
+   "parent": "Drop8",
+   "texture": null,
+   "props": {
+    "Size": [
+     0.7,
+     2.2,
+     0.7
+    ],
+    "Material": "SmoothPlastic",
+    "Color": "#F6F3FF",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.105,
+    "Duration": 0.46,
+    "Size": 0,
+    "Transparency": 1,
+    "CFrame": 0.0,
+    "Rotation": 0,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice] (meshes.md 6.4); [M] Part + SpecialMesh Sphere ellipsoid (p01u0198)",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "split from 'GumdropDropX8' (one layer per emitter)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)"
+   ],
+   "extra": {
+    "studyRule": {
+     "lean": "15-25 deg outward, alternate drops +-8 deg sideways",
+     "SpecialMesh": {
+      "MeshType": "Sphere",
+      "Scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    }
+   },
+   "mesh": {
+    "class": "Part + SpecialMesh",
+    "meshKind": "Part with SpecialMesh MeshType Sphere, Scale (1, 1, 1): an ellipsoid gumdrop",
+    "size0": [
+     0,
+     0,
+     0
+    ],
+    "size1": [
+     0.7,
+     2.2,
+     0.7
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      1.1,
+      0
+     ],
+     "rot": [
+      0,
+      315,
+      15
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      1.1,
+      0
+     ],
+     "rot": [
+      0,
+      315,
+      15
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "SmoothPlastic",
+    "color": "#F6F3FF",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       0.784,
+       2.464,
+       0.784
+      ],
+      "time": 0.12,
+      "easing": "Back Out",
+      "delay": 0.105
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0.7,
+       2.2,
+       0.7
+      ],
+      "time": 0.08,
+      "easing": "Linear",
+      "delay": 0.225
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0.7,
+       0.22,
+       0.7
+      ],
+      "time": 0.11,
+      "easing": "Linear",
+      "delay": 0.455
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.11,
+      "easing": "Linear",
+      "delay": 0.455
+     }
+    ],
+    "reset": "destroy at 0.60 s",
+    "tag": "[Choice] (meshes.md 6.4); [M] Part + SpecialMesh Sphere ellipsoid (p01u0198)",
+    "parentAttachment": "Drop8",
+    "lean": "leans 15 deg outward (rot Z in the drop's radial frame)",
+    "attributes": {
+     "EmitDelay": 0.105,
+     "Duration": 0.46,
+     "Size": 0,
+     "Transparency": 1,
+     "CFrame": 0.0,
+     "Rotation": 0,
+     "TimeBeforeReset": 0
+    },
+    "special": {
+     "MeshType": "Sphere",
+     "Scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '1.12 x size1' -> [0.784, 2.464, 0.784]; Size: 'size1' -> [0.7, 2.2, 0.7]; Size: 'size1 with Y x0.1' -> [0.7, 0.22, 0.7]"
+    }
+   ]
+  },
+  {
+   "name": "InkOutline",
+   "role": "ink outline",
+   "class": "Highlight",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "FillTransparency": 1,
+    "OutlineColor": "#0B0820",
+    "OutlineTransparency": 0,
+    "DepthMode": "Occluded"
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice]; E15 [needs Studio read]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {
+    "studyRule": {
+     "value": "a Highlight on the crown model (FillTransparency 1, OutlineColor #0B0820), or ink Neon drops 1.1x behind each drop if Highlight fails"
+    }
+   },
+   "mesh": {
+    "class": "Highlight",
+    "meshKind": "a Highlight on the crown model",
+    "Adornee": "the GumdropCrown Model",
+    "props": {
+     "FillTransparency": 1,
+     "OutlineColor": "#0B0820",
+     "OutlineTransparency": 0,
+     "DepthMode": "Occluded"
+    },
+    "fallback": "if the Highlight limit (31) is reached: ink Neon drops 1.1x behind each drop (E15)",
+    "tweens": [
+     {
+      "prop": "OutlineTransparency",
+      "to": 1,
+      "time": 0.11,
+      "easing": "Linear",
+      "delay": 0.35
+     }
+    ],
+    "reset": "destroy with the crown at 0.60 s",
+    "tag": "[Choice]; E15 [needs Studio read]"
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "pop": "each drop Back Out 120 ms to 1.12, settle 80 ms; drops start 15 ms apart around the rim",
+   "hold_ms": 150,
+   "exit": "flatten Y x0.1 + fade 110 ms",
+   "total_ms": 600,
+   "tag": "Choice (meshes.md 6.4)"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: clone each mesh part at size0 / cframe0 / transparency0 under its anchor"
+    },
+    {
+     "t_ms": 0,
+     "layer": "GumdropDrop1",
+     "action": "tween Size -> 1.12 x size1 over 120 ms Back Out"
+    },
+    {
+     "t_ms": 15,
+     "layer": "GumdropDrop2",
+     "action": "tween Size -> 1.12 x size1 over 120 ms Back Out"
+    },
+    {
+     "t_ms": 30,
+     "layer": "GumdropDrop3",
+     "action": "tween Size -> 1.12 x size1 over 120 ms Back Out"
+    },
+    {
+     "t_ms": 45,
+     "layer": "GumdropDrop4",
+     "action": "tween Size -> 1.12 x size1 over 120 ms Back Out"
+    },
+    {
+     "t_ms": 60,
+     "layer": "GumdropDrop5",
+     "action": "tween Size -> 1.12 x size1 over 120 ms Back Out"
+    },
+    {
+     "t_ms": 75,
+     "layer": "GumdropDrop6",
+     "action": "tween Size -> 1.12 x size1 over 120 ms Back Out"
+    },
+    {
+     "t_ms": 90,
+     "layer": "GumdropDrop7",
+     "action": "tween Size -> 1.12 x size1 over 120 ms Back Out"
+    },
+    {
+     "t_ms": 105,
+     "layer": "GumdropDrop8",
+     "action": "tween Size -> 1.12 x size1 over 120 ms Back Out"
+    },
+    {
+     "t_ms": 120,
+     "layer": "GumdropDrop1",
+     "action": "tween Size -> size1 over 80 ms Linear"
+    },
+    {
+     "t_ms": 135,
+     "layer": "GumdropDrop2",
+     "action": "tween Size -> size1 over 80 ms Linear"
+    },
+    {
+     "t_ms": 150,
+     "layer": "GumdropDrop3",
+     "action": "tween Size -> size1 over 80 ms Linear"
+    },
+    {
+     "t_ms": 165,
+     "layer": "GumdropDrop4",
+     "action": "tween Size -> size1 over 80 ms Linear"
+    },
+    {
+     "t_ms": 180,
+     "layer": "GumdropDrop5",
+     "action": "tween Size -> size1 over 80 ms Linear"
+    },
+    {
+     "t_ms": 195,
+     "layer": "GumdropDrop6",
+     "action": "tween Size -> size1 over 80 ms Linear"
+    },
+    {
+     "t_ms": 210,
+     "layer": "GumdropDrop7",
+     "action": "tween Size -> size1 over 80 ms Linear"
+    },
+    {
+     "t_ms": 225,
+     "layer": "GumdropDrop8",
+     "action": "tween Size -> size1 over 80 ms Linear"
+    },
+    {
+     "t_ms": 350,
+     "layer": "GumdropDrop1",
+     "action": "tween Size -> size1 with Y x0.1 over 110 ms Linear"
+    },
+    {
+     "t_ms": 350,
+     "layer": "GumdropDrop1",
+     "action": "tween Transparency -> 1 over 110 ms Linear"
+    },
+    {
+     "t_ms": 350,
+     "layer": "InkOutline",
+     "action": "tween OutlineTransparency -> 1 over 110 ms Linear"
+    },
+    {
+     "t_ms": 365,
+     "layer": "GumdropDrop2",
+     "action": "tween Size -> size1 with Y x0.1 over 110 ms Linear"
+    },
+    {
+     "t_ms": 365,
+     "layer": "GumdropDrop2",
+     "action": "tween Transparency -> 1 over 110 ms Linear"
+    },
+    {
+     "t_ms": 380,
+     "layer": "GumdropDrop3",
+     "action": "tween Size -> size1 with Y x0.1 over 110 ms Linear"
+    },
+    {
+     "t_ms": 380,
+     "layer": "GumdropDrop3",
+     "action": "tween Transparency -> 1 over 110 ms Linear"
+    },
+    {
+     "t_ms": 395,
+     "layer": "GumdropDrop4",
+     "action": "tween Size -> size1 with Y x0.1 over 110 ms Linear"
+    },
+    {
+     "t_ms": 395,
+     "layer": "GumdropDrop4",
+     "action": "tween Transparency -> 1 over 110 ms Linear"
+    },
+    {
+     "t_ms": 410,
+     "layer": "GumdropDrop5",
+     "action": "tween Size -> size1 with Y x0.1 over 110 ms Linear"
+    },
+    {
+     "t_ms": 410,
+     "layer": "GumdropDrop5",
+     "action": "tween Transparency -> 1 over 110 ms Linear"
+    },
+    {
+     "t_ms": 425,
+     "layer": "GumdropDrop6",
+     "action": "tween Size -> size1 with Y x0.1 over 110 ms Linear"
+    },
+    {
+     "t_ms": 425,
+     "layer": "GumdropDrop6",
+     "action": "tween Transparency -> 1 over 110 ms Linear"
+    },
+    {
+     "t_ms": 440,
+     "layer": "GumdropDrop7",
+     "action": "tween Size -> size1 with Y x0.1 over 110 ms Linear"
+    },
+    {
+     "t_ms": 440,
+     "layer": "GumdropDrop7",
+     "action": "tween Transparency -> 1 over 110 ms Linear"
+    },
+    {
+     "t_ms": 455,
+     "layer": "GumdropDrop8",
+     "action": "tween Size -> size1 with Y x0.1 over 110 ms Linear"
+    },
+    {
+     "t_ms": 455,
+     "layer": "GumdropDrop8",
+     "action": "tween Transparency -> 1 over 110 ms Linear"
+    }
+   ],
+   "cleanup_ms": 666,
+   "preload": "FxPlayer.preload({ \"mesh_crown_burst_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0,
+  15,
+  30,
+  45,
+  60,
+  75,
+  90,
+  105,
+  120,
+  135,
+  150,
+  165,
+  180,
+  195,
+  210,
+  225,
+  350,
+  365,
+  380,
+  395,
+  410,
+  425,
+  440,
+  455
+ ],
+ "budget": {
+  "computed": {
+   "Legendary": {
+    "layers": 8,
+    "burstParticles": 0.0,
+    "liveLoop": 0.0,
+    "cap": 150,
+    "layerMax": 8,
+    "which": "Legendary moment (U12.2)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 2.2,
+  "reference": "the largest drawn layer: GumdropDrop2 at 2.2 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of GumdropDrop2 / 2.2",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E15",
+   "question": "Highlight limit",
+   "layers": [
+    "InkOutline"
+   ],
+   "fallback": "fall back to ink Neon copies 1.1x behind each drop"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0,
+   15,
+   30,
+   45,
+   60,
+   75,
+   90,
+   105,
+   120,
+   135,
+   150,
+   165,
+   180,
+   195,
+   210,
+   225,
+   350,
+   365,
+   380,
+   395,
+   410,
+   425,
+   440,
+   455
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {},
+ "referenceTier": "Legendary",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {
+  "name": "gumdrop_crown"
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "mesh.crown_burst",
+  "variant": "candy",
+  "chapter": "2.32",
+  "family": "mesh",
+  "converted_by": "make_cards.py",
+  "fixes": []
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "GumdropDrop1": {
+    "size": [
+     0.7,
+     1.6,
+     0.7
+    ],
+    "H": 0.32
+   },
+   "GumdropDrop2": {
+    "size": [
+     0.7,
+     2.2,
+     0.7
+    ],
+    "H": 0.44
+   },
+   "GumdropDrop3": {
+    "size": [
+     0.7,
+     1.9,
+     0.7
+    ],
+    "H": 0.38
+   },
+   "GumdropDrop4": {
+    "size": [
+     0.7,
+     1.6,
+     0.7
+    ],
+    "H": 0.32
+   },
+   "GumdropDrop5": {
+    "size": [
+     0.7,
+     2.2,
+     0.7
+    ],
+    "H": 0.44
+   },
+   "GumdropDrop6": {
+    "size": [
+     0.7,
+     1.9,
+     0.7
+    ],
+    "H": 0.38
+   },
+   "GumdropDrop7": {
+    "size": [
+     0.7,
+     1.6,
+     0.7
+    ],
+    "H": 0.32
+   },
+   "GumdropDrop8": {
+    "size": [
+     0.7,
+     2.2,
+     0.7
+    ],
+    "H": 0.44
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [],
+  "emitTotals": {}
+ }
+}

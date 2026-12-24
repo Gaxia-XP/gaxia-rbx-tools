@@ -5,7 +5,7 @@
  * mapping is unit-testable.
  *
  *   { kind: "plugin", command, payload, approve? }   send `command` to the Studio plugin
- *                                          (`approve`: capability names for lib/script-guard.mjs, never in the payload)
+ *                                          (`approve`: capability names for lib/luau/script-guard.mjs, never in the payload)
  *   { kind: "local",  op, args }           handled in this process (OS, files, network, broker)
  *   { kind: "error",  error }              invalid call; the message says what's missing
  *
@@ -14,7 +14,9 @@
  * (dispatch-routing.mjs) and the per-command timeouts key on them.
  */
 
+import { testArgError } from "./luau/headless-test.mjs";
 import { actionsOf, APPROVE_CAPABILITIES, TOOLS } from "../tools.mjs";
+import { withVirtualPointer } from "./studio/virtual-pointer.mjs";
 
 const has = (v) => v !== undefined && v !== null && !(typeof v === "string" && v.trim() === "");
 const isList = (v) => Array.isArray(v) && v.length > 0;
@@ -343,13 +345,49 @@ function script(a) {
       if (bad) return { kind: "error", error: `script lint: ${bad}` };
       return local("script_lint", clean({ rules: a.rules, scope: a.scope, paths: a.paths, min_severity: a.min_severity, max_issues: a.max_issues }));
     }
-    case "run":
-      if (!has(a.code)) return missing("script", "run", "`code`");
-      return plugin("run_luau", { code: a.code });
+    case "typecheck": {
+      const bad = lintArgError({ scope: a.scope, paths: a.paths, max_issues: a.max_issues });
+      if (bad) return { kind: "error", error: `script typecheck: ${bad}` };
+      if (a.install !== undefined && typeof a.install !== "boolean") return { kind: "error", error: "script typecheck: install must be true or false" };
+      return local("script_typecheck", clean({ scope: a.scope, paths: a.paths, max_issues: a.max_issues, install: a.install }));
+    }
     case "install":
       if (!has(a.kit)) return missing("script", "install", "`kit`", "A kit is ready-made code that ships with a skill, e.g. kit: \"admin-panel\" (skills/admin-panel).");
       if (a.path !== undefined && (typeof a.path !== "string" || !a.path.trim())) return { kind: "error", error: "script install: path must be the instance path to install under, e.g. ServerScriptService." };
       return local("script_install", clean({ kit: String(a.kit).trim(), path: has(a.path) ? a.path.trim() : undefined, force: a.force === true }));
+    case "install_gaxia": {
+      const force = flag(a.force);
+      if (force === null) return { kind: "error", error: "script install_gaxia: force must be true or false." };
+      return local("gaxia_install", { force });
+    }
+    case "sync":
+    case "sync_pull":
+    case "sync_status":
+    case "sync_release": {
+      if (a.action !== "sync_status" && !has(a.project)) return missing("script", a.action, "`project`", "the checkout folder, e.g. \"C:/dev/my-game\"");
+      for (const k of ["force", "dry_run"]) {
+        if (a[k] !== undefined && flag(a[k]) === null) return { kind: "error", error: `script ${a.action}: ${k} must be true or false.` };
+      }
+      const over = a.overwrite_studio;
+      if (over !== undefined && a.action !== "sync") {
+        return { kind: "error", error: `script ${a.action}: overwrite_studio is only for script sync (it never applies to ${a.action}); leave it out.` };
+      }
+      if (over !== undefined && !(Array.isArray(over) && over.every((p) => typeof p === "string" && p.trim()))) {
+        return { kind: "error", error: "script sync: overwrite_studio must be a list of instance paths (as the conflicts list them), approved by the user." };
+      }
+      if (a.branch !== undefined && (a.action !== "sync_pull" || typeof a.branch !== "string" || !a.branch.trim())) {
+        return { kind: "error", error: `script ${a.action}: branch is only for script sync_pull, as the name of the branch the checkout is on.` };
+      }
+      return local(`studio_${a.action}`, clean({ project: a.project, force: flag(a.force) ?? undefined, dry_run: flag(a.dry_run) ?? undefined, overwrite_studio: over, branch: a.branch }));
+    }
+    case "run":
+      if (!has(a.code)) return missing("script", "run", "`code`");
+      return plugin("run_luau", { code: a.code });
+    case "test": {
+      const bad = testArgError(a);
+      if (bad) return { kind: "error", error: `script test: ${bad}` };
+      return local("script_test", clean({ code: a.code, file: a.file, place: a.place, timeout: a.timeout }));
+    }
   }
 }
 
@@ -369,7 +407,7 @@ function ui(a) {
     case "lint": return plugin("ui_lint", clean({ path: a.path, screens: a.screens }));
     case "inspect":
       if (!has(a.path)) return missing("ui", "inspect", "`path`");
-      // scan: the full texts for the lure scan (lib/lures.mjs), which drops them after
+      // scan: the full texts for the lure scan (lib/luau/lures.mjs), which drops them after
       return plugin("ui_inspect", { path: a.path, scan: true });
     case "export":
       if (!has(a.path)) return missing("ui", "export", "`path`", "a ScreenGui, e.g. StarterGui.Shop");
@@ -458,10 +496,10 @@ function asset(a) {
       }));
     case "info":
       if (!has(a.asset_id)) return missing("asset", "info", "`asset_id`");
-      // scan: the whole description for the lure scan (lib/lures.mjs), which cuts it to 300 bytes after
+      // scan: the whole description for the lure scan (lib/luau/lures.mjs), which cuts it to 300 bytes after
       return plugin("get_asset_info", clean({ asset_id: a.asset_id, info_type: a.info_type, scan: true }));
     case "insert":
-      // lib/asset-vet.mjs: the plugin collects and applies `scripts`, the server judges
+      // lib/assets/asset-vet.mjs: the plugin collects and applies `scripts`, the server judges
       if (!has(a.asset_id)) return missing("asset", "insert", "`asset_id`");
       if (a.scripts !== undefined && !SCRIPT_MODES.includes(a.scripts)) {
         return { kind: "error", error: `asset insert: scripts must be one of ${SCRIPT_MODES.join(", ")}.` };
@@ -474,7 +512,7 @@ function asset(a) {
       if (!has(a.path)) return missing("asset", "scan", "`path` (the subtree to collect and judge)");
       return badIntent("scan", a.intent) ?? local("asset_scan", clean({ path: a.path, cursor: a.cursor, intent: a.intent }));
     case "kit_audit":
-      // lib/kit-audit.mjs: read-only; the plugin collects, the server judges and plans
+      // lib/assets/kit-audit.mjs: read-only; the plugin collects, the server judges and plans
       if (!has(a.path)) return missing("asset", "kit_audit", "`path` (the kit's root, already in the place)");
       return badIntent("kit_audit", a.intent) ?? local("asset_kit_audit", clean({ path: a.path, cursor: a.cursor, intent: a.intent }));
     case "upload":
@@ -547,12 +585,36 @@ function playtest(a) {
     case "stop": return plugin("start_stop_play", { mode: "stop" });
     case "run": {
       const client = has(a.client_code);
+      const pointer = flag(a.virtual_pointer);
+      if (pointer === null) return { kind: "error", error: "playtest run: virtual_pointer must be true or false." };
+      if (pointer && (!client || typeof a.client_code !== "string")) return missing("playtest", "run", "`client_code` with virtual_pointer:true");
       if (!has(a.code) && !client) return missing("playtest", "run", "`code` (or `client_code`)");
       const mode = a.mode ?? "start_play";
       if (client && mode === "run_server") return { kind: "error", error: "playtest run: client_code needs a player, so mode start_play (not run_server)." };
       return plugin("run_script_in_play_mode", clean({
         code: a.code, timeout: a.timeout ?? 30, mode,
+        client_code: client ? (pointer ? withVirtualPointer(a.client_code) : a.client_code) : undefined, client_timeout: client ? a.client_timeout_s ?? 15 : undefined,
+      }));
+    }
+    case "debug": {
+      const bps = a.breakpoints ?? [];
+      if (!Array.isArray(bps) || (!bps.length && !has(a.break_on))) return missing("playtest", "debug", "`breakpoints` [{path, line}] or `break_on`");
+      if (bps.length > 20) return { kind: "error", error: "playtest debug: at most 20 breakpoints." };
+      const bad = bps.findIndex((b) => !b || typeof b !== "object" || !has(b.path) || !Number.isInteger(b.line) || b.line < 1);
+      if (bad >= 0) return { kind: "error", error: `playtest debug: breakpoints[${bad}] needs \`path\` (a script) and \`line\` (a whole number from 1).` };
+      const client = has(a.client_code);
+      const mode = a.mode ?? "start_play";
+      if (client && mode === "run_server") return { kind: "error", error: "playtest debug: client_code needs a player, so mode start_play (not run_server)." };
+      const clamp = (v, def, lo, hi) => Math.min(hi, Math.max(lo, Math.floor(Number.isFinite(Number(v)) ? Number(v) : def)));
+      return plugin("run_script_in_play_mode", clean({
+        code: has(a.code) ? a.code : undefined, timeout: a.timeout ?? 30, mode,
         client_code: client ? a.client_code : undefined, client_timeout: client ? a.client_timeout_s ?? 15 : undefined,
+        debug: clean({
+          breakpoints: bps.map((b) => clean({ path: b.path, line: b.line, condition: has(b.condition) ? b.condition : undefined, log: has(b.log) ? b.log : undefined })),
+          watch: isList(a.watch) ? a.watch.filter(has).slice(0, 10) : undefined,
+          steps: clamp(a.steps, 0, 0, 20), max_hits: clamp(a.max_hits, 1, 1, 10), depth: clamp(a.depth, 1, 0, 2),
+          break_on: a.break_on,
+        }),
       }));
     }
     case "console":
@@ -562,14 +624,22 @@ function playtest(a) {
       }));
     case "input":
       if (!isList(a.actions)) return missing("playtest", "input", "`actions`");
-      return local("input", { actions: a.actions });
+      return plugin("virtual_input", { actions: a.actions });
     case "player": return plugin("get_player_info", clean({ playerName: a.player }));
     case "move":
       if (!isList(a.direction)) return missing("playtest", "move", "`direction` [x,y,z]");
       return plugin("humanoid_move", clean({ direction: a.direction, duration: a.duration ?? 1, jump: a.jump, player: a.player, path: a.npc }));
-    case "walk":
-      if (!isList(a.start) || !isList(a.goal)) return missing("playtest", "walk", "`start` and `goal`");
-      return plugin("npc_walk_path", clean({ start: a.start, goal: a.goal, timeout: a.timeout ?? 30 }));
+    case "walk": {
+      // engine "npc": the old PathfindingService NPC walk, kept until the follower climbs and swims (M6)
+      if (a.engine === "npc") {
+        if (!isList(a.start) || !isList(a.goal)) return missing("playtest", "walk", "`start` and `goal`");
+        return plugin("npc_walk_path", clean({ start: a.start, goal: a.goal, timeout: a.timeout ?? 30 }));
+      }
+      if (!has(a.goal) && !isList(a.goal)) return missing("playtest", "walk", "`goal` (a path or [x,y,z])");
+      // the bench's arguments (several runs in one test, a course's numbers) are not in the schema
+      const bench = process.env.ROBLOX_MCP_BENCH === "1" ? { runs: a.runs, agent: a.agent, plan_agent: a.plan_agent } : {};
+      return plugin("route_walk", clean({ goal: a.goal, start: a.start, course: a.course, timeout: a.timeout ?? 60, ...bench }));
+    }
     case "npc":
       return plugin("create_humanoid_model", clean({ user_id: a.user_id, parent: "Workspace", name: a.name, position: a.position }));
     case "give_tool":
@@ -585,9 +655,9 @@ function playtest(a) {
 function view(a) {
   switch (a.action) {
     case "screenshot":
-      return local("screenshot", clean({ region: a.region, max_width: a.max_width ?? 1280, format: a.format ?? "jpeg" }));
+      return local("screenshot", clean({ region: a.region, max_width: a.max_width, format: a.format ?? "jpeg", source: a.source, frames: a.frames, interval: a.interval }));
     case "diff":
-      return local("screenshot_diff", clean({ delay_seconds: a.delay_seconds ?? 1, threshold: a.threshold ?? 10 }));
+      return local("screenshot_diff", clean({ delay_seconds: a.delay_seconds ?? 1, threshold: a.threshold ?? 10, source: a.source }));
     case "camera":
       if (has(a.save)) return plugin("snapshot_camera", { name: a.save });
       if (has(a.restore)) return plugin("restore_camera", { name: a.restore });
@@ -728,7 +798,7 @@ export function translate(tool, args = {}) {
   if (!out) return { kind: "error", error: `${tool}: unknown action \`${args.action}\` (${valid}).` };
   const approve = approveArg(tool, args);
   if (approve.error) return { kind: "error", error: approve.error };
-  if (approve.names && out.kind === "plugin") out.approve = approve.names;
+  if (approve.names && (out.kind === "plugin" || out.op === "script_test")) out.approve = approve.names;
   return out;
 }
 

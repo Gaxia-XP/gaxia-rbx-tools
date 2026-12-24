@@ -53,6 +53,7 @@ The Blender Workbench preview (cavity + outline) is not the game. Judge the look
 - **Colour edges come from geometry, on row or column boundaries.**
   - A cut inside a face row colours a quad's two triangles differently and draws a jagged star.
   - A colour change inside one UV island bakes as teeth.
+- **Stripes and swirls (candy canes, helical columns) follow quad diagonals on untwisted rings** (obby-for-robux 2026-11-08). Per-face stripe paint gives stair steps, and twisting the rings into a helix gives folded faces, a sawtooth outline and teeth on the stripe edges; both were rejected. Space flat rings one column width apart (45° stripes), split each quad on its diagonal (i, c) → (i+1, c+1), and colour its two triangles by helical band (c − i) and (c − i − 1), so each stripe edge is a chain of quad diagonals (obby `art/lobby-mesh/tools/lb_kit.py`: `candy_tube`, `hook_path`). Dome swirls work the same on latitude rings. Glass domes: Transparency 0.8 and an icosphere at subdivision 3 (subdivision 2 reads lumpy through glass).
 - **Locked gameplay colours** never go on decor. The bake's guard keeps lines from bringing a colour within 40 RGB of a locked colour.
 
 ## 3. Building a mesh in code

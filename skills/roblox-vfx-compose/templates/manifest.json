@@ -1,0 +1,421 @@
+{
+ "schema": "gaxia.vfx.manifest/1",
+ "note": "our texture and mesh roles -> uploaded ids. Every id is null until the art is drawn and the user OKs the upload; recipe2luau.py refuses a card whose role has no id.",
+ "textures": {
+  "kit.candy_bits": {
+   "id": null,
+   "about": "#11 candy bits 2x2 variants (sprinkle, confetti, mini heart, wrapped candy): bursts",
+   "cards": [
+    "body_freeze_pro",
+    "body_heal_buff_pro",
+    "burst_explosion_candy",
+    "burst_explosion_pro",
+    "burst_reward_candy"
+   ]
+  },
+  "kit.candy_star": {
+   "id": null,
+   "about": "#4 chubby candy star sticker, 256 single (+ 2x2 variant): focal, frame and UI glints",
+   "cards": [
+    "body_anchor_aura_candy",
+    "body_anchor_aura_pro",
+    "body_freeze_pro",
+    "body_heal_buff_candy",
+    "body_heal_buff_pro",
+    "body_pet_aura_candy",
+    "burst_explosion_candy",
+    "burst_explosion_pro",
+    "burst_hit_candy",
+    "burst_hit_pro",
+    "burst_ink_candy",
+    "burst_reward_candy",
+    "burst_reward_pro",
+    "burst_slashhit_candy",
+    "energy_charge_pro",
+    "energy_projectile_pro_cast",
+    "energy_projectile_pro_impact",
+    "energy_ray_flare_candy",
+    "energy_ray_flare_pro",
+    "energy_slash_candy",
+    "ground_T6_pro",
+    "ground_T7_pro",
+    "ground_guide_pro_path",
+    "ui_pop_candy",
+    "ui_pop_pro"
+   ]
+  },
+  "kit.floss_boil": {
+   "id": null,
+   "about": "#7 sugar-floss billow boil loop 4x4: aura body, flame body",
+   "cards": [
+    "body_pet_aura_pro",
+    "element_fire_flame_source_candy",
+    "element_fire_flame_source_pro",
+    "energy_orb_pro",
+    "ground_T5_pro",
+    "style_siblings_pro_fire"
+   ]
+  },
+  "kit.frosting_ring": {
+   "id": null,
+   "about": "#8 frosting ring 4x4 (scalloped, thinning into sprinkle arcs): shockwaves, rings",
+   "cards": [
+    "body_anchor_aura_candy",
+    "body_anchor_aura_pro",
+    "body_heal_buff_pro",
+    "body_limb_aura_candy",
+    "body_pet_aura_candy",
+    "body_pet_aura_pro",
+    "body_shield_pro",
+    "burst_explosion_candy",
+    "burst_explosion_pro",
+    "burst_ground_candy",
+    "burst_ground_pro",
+    "burst_hit_pro",
+    "burst_ink_candy",
+    "burst_ink_pro",
+    "burst_pop_candy",
+    "burst_reward_candy",
+    "burst_reward_pro",
+    "element_water_splash_candy",
+    "element_water_splash_pro",
+    "energy_orb_pro",
+    "energy_orb_pro_large",
+    "energy_projectile_pro_cast",
+    "energy_projectile_pro_impact",
+    "energy_projectile_pro_muzzle",
+    "ground_T1_candy",
+    "ground_T1_pro",
+    "ground_T2_pro",
+    "ground_T3_pro",
+    "ground_T4_pro",
+    "ground_guide_pro_path",
+    "mesh_ring_shockwave_pro",
+    "mesh_swirl_pillar_candy",
+    "mesh_swirl_pillar_pro"
+   ]
+  },
+  "kit.heart_sticker": {
+   "id": null,
+   "about": "#12 heart sticker (hero symbol) 512 single: symbols, emblems",
+   "cards": [
+    "body_head_accent_candy",
+    "body_heal_buff_pro",
+    "body_pet_aura_pro",
+    "body_shield_pro",
+    "burst_reward_pro",
+    "ground_T7_candy",
+    "ui_rays_candy",
+    "ui_rays_pro"
+   ]
+  },
+  "kit.needle_twinkle": {
+   "id": null,
+   "about": "#3 needle twinkle sheet, 4x4 (about 10 frames used): glint tails, pedestal twinkles",
+   "cards": [
+    "energy_slash_pro"
+   ]
+  },
+  "kit.needle_twinkle.single": {
+   "id": null,
+   "about": "#3 needle twinkle: one thin-armed needle sprite alone, 256 single (ambience twinkles)",
+   "cards": [
+    "body_anchor_aura_candy",
+    "ground_T7_candy"
+   ]
+  },
+  "kit.ribbon_swoosh": {
+   "id": null,
+   "about": "#9 ribbon-candy swoosh 4x4 (12 sweep frames + 4 empty): slash, crescent, spin-up",
+   "cards": [
+    "burst_ink_pro",
+    "burst_slashhit_candy",
+    "burst_slashhit_pro",
+    "element_smoke_impact_puff_pro",
+    "energy_orb_pro_large",
+    "energy_slash_candy",
+    "energy_slash_pro"
+   ]
+  },
+  "kit.ribbon_swoosh.single": {
+   "id": null,
+   "about": "#9 ribbon-candy swoosh: the full-sweep crescent alone, 256-512 single (Decal and UI cards)",
+   "cards": [
+    "body_freeze_pro",
+    "body_hold_pro",
+    "body_shield_candy",
+    "element_wind_gust_candy",
+    "element_wind_gust_pro",
+    "mesh_slash_arc_candy"
+   ]
+  },
+  "kit.soft_halo": {
+   "id": null,
+   "about": "#2 soft halo, colour-baked per tier, 512 single: behind the reveal icon only",
+   "cards": [
+    "body_freeze_pro",
+    "body_heal_buff_candy",
+    "body_heal_buff_pro",
+    "body_hold_candy",
+    "body_hold_pro",
+    "body_limb_aura_candy",
+    "body_limb_aura_pro",
+    "body_pet_aura_candy",
+    "body_pet_aura_pro",
+    "burst_hit_pro",
+    "burst_reward_pro",
+    "element_fire_flame_source_candy",
+    "element_fire_flame_source_pro",
+    "energy_orb_pro_large",
+    "energy_ray_flare_pro",
+    "ground_T4_candy",
+    "ground_T4_pro",
+    "ground_guide_pro",
+    "ui_pop_pro"
+   ]
+  },
+  "kit.strand_strip": {
+   "id": null,
+   "about": "#13 strand or ribbon strip, drawn along V (_v): beams and trails",
+   "cards": [
+    "body_anchor_aura_pro",
+    "energy_beam_candy",
+    "energy_beam_pro",
+    "energy_beam_pro_crescent",
+    "energy_beam_pro_crescent_timed",
+    "energy_beam_pro_ring",
+    "energy_projectile_pro",
+    "energy_trail_candy",
+    "energy_trail_pro",
+    "ground_T3_pro",
+    "ground_T5_candy",
+    "ground_T5_pro",
+    "ground_guide_pro"
+   ]
+  },
+  "kit.stripe_rays": {
+   "id": null,
+   "about": "#10 candy-stripe ray sheet 512-1024 single: reveal rays, flares",
+   "cards": [
+    "body_entity_pro",
+    "body_hold_candy",
+    "body_hold_pro",
+    "burst_explosion_pro",
+    "energy_ray_flare_candy",
+    "energy_ray_flare_pro",
+    "ui_rays_candy",
+    "ui_rays_pro"
+   ]
+  },
+  "kit.sugar_crackle": {
+   "id": null,
+   "about": "#14 sugar crackle 2x2 variants: lightning, Mythic only",
+   "cards": [
+    "energy_lightning_candy",
+    "energy_lightning_pro",
+    "energy_orb_pro_large"
+   ]
+  },
+  "kit.sugar_dot": {
+   "id": null,
+   "about": "#1 sugar dot (hard disc), 256 single: core, speck, sprinkle mote, dark hole",
+   "cards": [
+    "body_anchor_aura_pro",
+    "body_entity_pro",
+    "body_freeze_pro",
+    "body_head_accent_pro",
+    "body_hold_candy",
+    "body_hold_pro",
+    "body_limb_aura_candy",
+    "body_limb_aura_pro",
+    "burst_explosion_pro",
+    "burst_ground_candy",
+    "burst_hit_pro",
+    "burst_ink_candy",
+    "burst_ink_pro",
+    "burst_pop_pro",
+    "burst_reward_pro",
+    "energy_charge_pro",
+    "energy_orb_pro_large",
+    "ground_T1_candy",
+    "ground_T1_pro",
+    "ground_T3_candy",
+    "ground_T3_pro",
+    "ground_T4_candy",
+    "ground_T5_candy",
+    "ground_T6_candy",
+    "ground_guide_pro",
+    "ground_guide_pro_path",
+    "style_siblings_pro_water"
+   ]
+  },
+  "kit.sugar_puff": {
+   "id": null,
+   "about": "#6 sugar puff sheet 4x4 (pop and decay versions, inside-out erosion): poofs, contact puffs",
+   "cards": [
+    "body_entity_pro",
+    "burst_explosion_candy",
+    "burst_explosion_pro",
+    "burst_ground_pro",
+    "burst_ink_pro",
+    "element_smoke_impact_puff_candy",
+    "element_smoke_impact_puff_pro",
+    "energy_beam_pro",
+    "energy_orb_pro",
+    "energy_orb_pro_large",
+    "energy_projectile_pro",
+    "ground_T1_pro",
+    "ground_T5_pro",
+    "ground_guide_pro",
+    "style_siblings_pro_smoke"
+   ]
+  },
+  "kit.sugar_streak": {
+   "id": null,
+   "about": "#5 sugar streak (spindle, cream core), 256 single, drawn along X: streaks, speed lines",
+   "cards": [
+    "body_entity_pro",
+    "burst_explosion_candy",
+    "burst_explosion_pro",
+    "burst_hit_candy",
+    "burst_hit_pro",
+    "burst_ink_pro",
+    "burst_pop_candy",
+    "burst_pop_pro",
+    "burst_reward_pro",
+    "burst_slashhit_candy",
+    "burst_slashhit_pro",
+    "element_fire_flame_source_candy",
+    "element_fire_flame_source_pro",
+    "energy_charge_candy",
+    "energy_charge_pro",
+    "energy_projectile_pro",
+    "energy_projectile_pro_impact",
+    "energy_ray_flare_pro",
+    "energy_slash_pro",
+    "ground_T3_candy",
+    "ground_T3_pro",
+    "ground_T4_pro",
+    "ground_T5_pro",
+    "ground_T6_pro",
+    "ground_T7_pro",
+    "ground_guide_pro",
+    "mesh_swirl_pillar_pro"
+   ]
+  },
+  "kit.x.bubble_pop": {
+   "id": null,
+   "about": "a role the Candy kit lacks (kit.x.*): draw it new",
+   "cards": [
+    "body_shield_candy",
+    "body_shield_pro",
+    "ground_T6_pro"
+   ]
+  },
+  "kit.x.floss_wisp": {
+   "id": null,
+   "about": "a role the Candy kit lacks (kit.x.*): draw it new",
+   "cards": [
+    "body_limb_aura_candy",
+    "body_limb_aura_pro"
+   ]
+  },
+  "kit.x.ground_crack": {
+   "id": null,
+   "about": "a role the Candy kit lacks (kit.x.*): draw it new",
+   "cards": [
+    "burst_ground_pro",
+    "burst_pop_pro",
+    "energy_lightning_pro",
+    "ground_T1_pro",
+    "ground_T5_pro"
+   ]
+  },
+  "kit.x.ring_band": {
+   "id": null,
+   "about": "a role the Candy kit lacks (kit.x.*): draw it new",
+   "cards": [
+    "ground_T2_candy",
+    "ground_T4_candy"
+   ]
+  },
+  "kit.x.swirl_ring": {
+   "id": null,
+   "about": "a role the Candy kit lacks (kit.x.*): draw it new",
+   "cards": [
+    "body_heal_buff_candy",
+    "body_heal_buff_pro",
+    "body_pet_aura_pro",
+    "element_smoke_impact_puff_candy",
+    "element_smoke_impact_puff_pro",
+    "element_wind_gust_candy",
+    "element_wind_gust_pro",
+    "energy_charge_candy",
+    "energy_charge_pro",
+    "ground_T4_candy",
+    "ground_T4_pro"
+   ]
+  },
+  "kit.x.syrup_splash": {
+   "id": null,
+   "about": "a role the Candy kit lacks (kit.x.*): draw it new",
+   "cards": [
+    "element_water_splash_candy",
+    "element_water_splash_pro"
+   ]
+  }
+ },
+ "meshes": {
+  "mesh.crescent": {
+   "id": null,
+   "cards": [
+    "mesh_slash_arc_pro"
+   ]
+  },
+  "mesh.poof_shell": {
+   "id": null,
+   "cards": [
+    "mesh_shell_stack_candy",
+    "mesh_shell_stack_pro"
+   ]
+  },
+  "mesh.ribbon_ring": {
+   "id": null,
+   "cards": [
+    "mesh_ring_shockwave_candy"
+   ]
+  },
+  "mesh.solid_cone": {
+   "id": null,
+   "cards": [
+    "mesh_swirl_pillar_candy",
+    "mesh_swirl_pillar_pro"
+   ]
+  },
+  "mesh.spike_crown": {
+   "id": null,
+   "cards": [
+    "mesh_crown_burst_pro"
+   ]
+  },
+  "mesh.spike_wave": {
+   "id": null,
+   "cards": [
+    "mesh_crown_burst_pro"
+   ]
+  },
+  "mesh.strand_cone": {
+   "id": null,
+   "cards": [
+    "mesh_swirl_pillar_pro"
+   ]
+  },
+  "mesh.strand_ring": {
+   "id": null,
+   "cards": [
+    "mesh_ring_shockwave_pro",
+    "mesh_swirl_pillar_candy"
+   ]
+  }
+ }
+}

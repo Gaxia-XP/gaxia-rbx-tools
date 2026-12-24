@@ -145,9 +145,17 @@ do
     end
     CF.__index = function(c, k)
         if k == "Position" then return Vector3.new(c.X, c.Y, c.Z) end
+        if k == "XVector" then return apply(mat(c), Vector3.xAxis) end
+        if k == "YVector" then return apply(mat(c), Vector3.yAxis) end
+        if k == "ZVector" then return apply(mat(c), Vector3.zAxis) end
         return rawget(CF, k)
     end
     function CF:PointToWorldSpace(v) return self * v end
+    function CF:ToObjectSpace(o)
+        local inv = transpose(mat(self))
+        local p = apply(inv, o.Position - self.Position)
+        return make(p.X, p.Y, p.Z, mul(inv, mat(o)), o.rx - self.rx, o.ry - self.ry, o.rz - self.rz)
+    end
     function CF:PointToObjectSpace(v) return apply(transpose(mat(self)), v - self.Position) end
     function CF:VectorToWorldSpace(v) return apply(mat(self), v) end
     function CF:VectorToObjectSpace(v) return apply(transpose(mat(self)), v) end

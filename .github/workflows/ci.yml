@@ -34,6 +34,12 @@ jobs:
       - name: Install dependencies
         run: npm ci || npm install
 
+      # Tests under server/test start blender/server.mjs, which needs its own
+      # @modelcontextprotocol/sdk.
+      - name: Install Blender server dependencies
+        working-directory: blender
+        run: npm ci
+
       - name: Run tests
         run: npm test
 
@@ -43,7 +49,6 @@ jobs:
     env:
       LUAU_VERSION: "0.742"
       SELENE_VERSION: "0.31.0"
-      LUAU_LSP_VERSION: "1.70.0"
     steps:
       - uses: actions/checkout@v4
 
@@ -55,6 +60,7 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           set -euo pipefail
+          LUAU_LSP_VERSION=$(node -p "require(process.env.GITHUB_WORKSPACE + '/luau-lsp/pins.json').version")
           curl -fsSL -o luau.zip "https://github.com/luau-lang/luau/releases/download/${LUAU_VERSION}/luau-ubuntu.zip"
           curl -fsSL -o selene.zip "https://github.com/Kampfkarren/selene/releases/download/${SELENE_VERSION}/selene-${SELENE_VERSION}-linux.zip"
           curl -fsSL -o luau-lsp.zip "https://github.com/JohnnyMorganz/luau-lsp/releases/download/${LUAU_LSP_VERSION}/luau-lsp-linux-x86_64.zip"
@@ -66,12 +72,13 @@ jobs:
 
       - name: Compile
         run: |
-          luau-compile --null plugin/RobloxMCP.lua
+          luau-compile --null plugin/GaxiaRbxTools.lua
           luau-compile --null plugin/pathfinder/*.luau
+          luau-compile --null plugin/follower/*.luau
 
-      # The pathfinder core runs in Studio from the copy embedded in RobloxMCP.lua; it must match plugin/pathfinder.
-      - name: Pathfinder sources embedded
-        run: node plugin/pathfinder/embed.mjs --check
+      # Studio loads GaxiaRbxTools.lua, which must be what plugin/src, plugin/pathfinder and plugin/follower build.
+      - name: Built plugin is up to date
+        run: node plugin/build.mjs --check
 
       # Studio compiles the plugin as one chunk, and Luau allows 200 live locals
       # per function. luau-compile accepted 216 that Studio 0.743 rejected (v7.14.1
@@ -88,10 +95,17 @@ jobs:
         working-directory: plugin
         run: |
           selene generate-roblox-std
-          selene RobloxMCP.lua pathfinder
+          selene GaxiaRbxTools.lua pathfinder follower
 
       - name: Type check (no new diagnostics)
         run: node plugin/test/typecheck.mjs --defs "${{ runner.temp }}/globalTypes.d.luau"
+
+      # script typecheck (server/lib/luau/luau-typecheck.mjs) against the real luau-lsp.
+      - name: script typecheck with luau-lsp
+        env:
+          LUAU_LSP: ${{ runner.temp }}/bin/luau-lsp
+          LUAU_DEFS: ${{ runner.temp }}/globalTypes.d.luau
+        run: node --test server/test/luau/luau-typecheck.test.mjs
 
       # The Luau examples in skills/ are what agents copy into games.
       - name: Skill examples (compile + strict type check)

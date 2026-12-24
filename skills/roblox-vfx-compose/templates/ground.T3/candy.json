@@ -1,0 +1,1245 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "ground_T3_candy",
+  "type": "ground.T3",
+  "variant": "candy",
+  "chapter": "2.20",
+  "family": "ground",
+  "kind": "loop",
+  "style": "candy",
+  "job": "reward (cinematic)",
+  "class": "cinematic",
+  "focal": "RimStreaks",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "Mythic summon stage: the last 1200 ms of the 3200 ms Mythic reel, on top of the T2 tease ring",
+  "about": "A floor circle with rising rim streaks, a column wisp and motes: a place where something is summoned or charged.",
+  "dim": false,
+  "tiers": [
+   "Mythic"
+  ],
+  "momentRow": {
+   "source": "PROPS 5.2 C15 (the moment composition at R)",
+   "tiers": {
+    "Mythic": "before R: summon for the last 1,200 ms"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.stage_anchor",
+  "pos": [
+   -16.0,
+   1.76,
+   -8.0
+  ],
+  "tag": "[M] U9.4 altar anchor"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "FxHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "world position (-16, 1.76, -8); Anchored (stage centre)",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "parts": [
+  {
+   "name": "StageBox",
+   "class": "Part",
+   "size": [
+    6.6,
+    0.1,
+    6.6
+   ],
+   "Transparency": 1,
+   "Anchored": true,
+   "CanCollide": false,
+   "CanQuery": false,
+   "CanTouch": false,
+   "Massless": true,
+   "CastShadow": false,
+   "Shape": "Block",
+   "where": "world position (-16, 1.76, -8); Anchored",
+   "tag": "[Choice] Box Volume host for StageMotes",
+   "weld": "none: anchored in the world at `where`",
+   "cframe": {
+    "pos": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[Choice] world position minus the anchor",
+   "facing": "anchor"
+  }
+ ],
+ "attachments": [
+  {
+   "name": "Rim1",
+   "parent": "FxHost",
+   "pos": [
+    4.6,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] 8 points on a circle of radius 4.6, start at +X, 45 deg apart"
+  },
+  {
+   "name": "Rim2",
+   "parent": "FxHost",
+   "pos": [
+    3.253,
+    0.0,
+    3.253
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] 8 points on a circle of radius 4.6, start at +X, 45 deg apart"
+  },
+  {
+   "name": "Rim3",
+   "parent": "FxHost",
+   "pos": [
+    0.0,
+    0.0,
+    4.6
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] 8 points on a circle of radius 4.6, start at +X, 45 deg apart"
+  },
+  {
+   "name": "Rim4",
+   "parent": "FxHost",
+   "pos": [
+    -3.253,
+    0.0,
+    3.253
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] 8 points on a circle of radius 4.6, start at +X, 45 deg apart"
+  },
+  {
+   "name": "Rim5",
+   "parent": "FxHost",
+   "pos": [
+    -4.6,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] 8 points on a circle of radius 4.6, start at +X, 45 deg apart"
+  },
+  {
+   "name": "Rim6",
+   "parent": "FxHost",
+   "pos": [
+    -3.253,
+    0.0,
+    -3.253
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] 8 points on a circle of radius 4.6, start at +X, 45 deg apart"
+  },
+  {
+   "name": "Rim7",
+   "parent": "FxHost",
+   "pos": [
+    -0.0,
+    0.0,
+    -4.6
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] 8 points on a circle of radius 4.6, start at +X, 45 deg apart"
+  },
+  {
+   "name": "Rim8",
+   "parent": "FxHost",
+   "pos": [
+    3.253,
+    0.0,
+    -3.253
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] 8 points on a circle of radius 4.6, start at +X, 45 deg apart"
+  },
+  {
+   "name": "LightAtt",
+   "parent": "FxHost",
+   "pos": [
+    0.0,
+    2.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] stage centre + 2 studs"
+  }
+ ],
+ "layers": [
+  {
+   "name": "RimStreaks",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": [
+    "Rim1",
+    "Rim2",
+    "Rim3",
+    "Rim4",
+    "Rim5",
+    "Rim6",
+    "Rim7",
+    "Rim8"
+   ],
+   "texture": {
+    "kind": "own art: our kit texture (our own)",
+    "grid": "single image",
+    "stroke": "streak drawn along X; the library turns it with Rotation +-90 (E2)",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "Orientation": "VelocityParallel",
+    "EmissionDirection": "Top",
+    "Speed": [
+     20.1,
+     30.15
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 6.7,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Lifetime": [
+     0.5,
+     0.7
+    ],
+    "Size": [
+     [
+      0,
+      0.35,
+      0
+     ],
+     [
+      1,
+      0.35,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.15,
+      0,
+      0
+     ],
+     [
+      0.7,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF7AB6"
+     ],
+     [
+      1,
+      "#FF7AB6"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1.2,
+    "ZOffset": 0.3,
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "LockedToPart": true,
+    "WindAffectsDrag": false,
+    "Enabled": true,
+    "Rate": 2.2,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {},
+   "fire": {
+    "Rate_per_attachment": 2,
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Lifetime": "0.5-0.7, library 3: short rising streaks, not standing pillars, so the dice stays the focus",
+    "LightEmission": "0 on pastel, library 0",
+    "Rate": "16 total, library 10 on one Disc host"
+   },
+   "notes": [],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "Rate",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "Squash",
+    "VelocityInheritance",
+    "TimeScale",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "copies": 1,
+   "tiers": [
+    "Mythic"
+   ],
+   "resolved": [
+    "the source gave only 'Rate_per_attachment 2': one emitter per rim attachment, Rate 2 each, Enabled while the summon runs"
+   ],
+   "fixes": [
+    {
+     "prop": "copies",
+     "from": 8,
+     "to": 1,
+     "rule": "G3",
+     "why": "the study's copies counts every instance; the schema's copies is per parent (instances = parents x copies)"
+    },
+    {
+     "prop": "texture.file",
+     "from": "trail_streak.png (our own)",
+     "to": "kit.sugar_streak",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 2.0,
+     "to": 6.7,
+     "rule": "U3.3",
+     "why": "Candy: Speed 9 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 0.50 s) inside Lifetime min 0.5 s"
+    },
+    {
+     "prop": "props.Speed",
+     "from": [
+      6,
+      9
+     ],
+     "to": [
+      20.1,
+      30.15
+     ],
+     "rule": "U3.3",
+     "why": "reach kept at 4.50 studs (Speed / Drag): the piece stops sooner, not nearer"
+    },
+    {
+     "prop": "props.Rate",
+     "from": 2.0,
+     "to": 2.2,
+     "rule": "U10.4",
+     "why": "section 3 #31: Rate x Lifetime >= 1.5 (2.2 x 0.7 s), so the loop never blinks empty"
+    }
+   ],
+   "rank": "hero"
+  },
+  {
+   "name": "StageMotes",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "StageBox",
+   "texture": {
+    "kind": "own art: our kit texture (our own)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "Orientation": "FacingCamera",
+    "EmissionDirection": "Top",
+    "Speed": [
+     8.0,
+     16.0
+    ],
+    "SpreadAngle": {
+     "x": 20,
+     "y": 20
+    },
+    "Acceleration": [
+     0,
+     1,
+     0
+    ],
+    "Drag": 4.0,
+    "Lifetime": [
+     0.84,
+     1.56
+    ],
+    "Rate": 6,
+    "Size": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.25,
+      0.0903,
+      0.0
+     ],
+     [
+      1,
+      0.0,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.8,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "Brightness": 1,
+    "ZOffset": 0.2,
+    "Rotation": [
+     -15.0,
+     15.0
+    ],
+    "RotSpeed": [
+     -15.0,
+     15.0
+    ],
+    "Enabled": true,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightInfluence": 0,
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {
+    "host": "invisible Part 6.6 x 0.1 x 6.6 at the stage top (Box Volume)"
+   },
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Brightness": "1, library 50 on LE 0 motes: Br 50 turns a pastel mote white",
+    "Rate": "6, library 40"
+   },
+   "notes": [],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "Squash",
+    "LightInfluence",
+    "LockedToPart",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "sparkle_soft.png (our own)",
+     "to": "kit.sugar_dot",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      -180,
+      180
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6b",
+     "why": "the sheet has a lit side (or erodes one way): the sprites differ by a small tilt, never by a turn"
+    },
+    {
+     "prop": "props.RotSpeed",
+     "from": [
+      -30,
+      30
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6b",
+     "why": "a slow sway keeps the lit side up"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 1.0,
+     "to": 3.4,
+     "rule": "U3.3",
+     "why": "Candy: Speed 4 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 0.98 s) inside Lifetime min 1 s"
+    },
+    {
+     "prop": "props.Speed",
+     "from": [
+      2,
+      4
+     ],
+     "to": [
+      6.8,
+      13.6
+     ],
+     "rule": "U3.3",
+     "why": "reach kept at 4.00 studs (Speed / Drag): the piece stops sooner, not nearer"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 0.45,
+     "to": 0.15,
+     "rule": "U4.1",
+     "why": "into the K3 band 0.05-0.15 (mote, loop) (the curve's shape kept)"
+    },
+    {
+     "prop": "props.Lifetime",
+     "from": [
+      1.0,
+      1.4
+     ],
+     "to": [
+      0.84,
+      1.56
+     ],
+     "rule": "TM5",
+     "why": "+-30 % about the mean: particles born together no longer die together (the loop does not pulse)"
+    },
+    {
+     "prop": "Size (peak)",
+     "from": 0.15,
+     "to": 0.09,
+     "rule": "R3",
+     "why": "mass 1.7 vs hero 1.37: a support stays under 0.45 x the hero (Size x 0.60)"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 3.4,
+     "to": 4.0,
+     "rule": "U3.3",
+     "why": "Candy: Speed 13.6 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 0.83 s) inside Lifetime min 0.84 s"
+    },
+    {
+     "prop": "props.Speed",
+     "from": [
+      6.8,
+      13.6
+     ],
+     "to": [
+      8.0,
+      16.0
+     ],
+     "rule": "U3.3",
+     "why": "reach kept at 4.00 studs (Speed / Drag): the piece stops sooner, not nearer"
+    }
+   ]
+  },
+  {
+   "name": "Light",
+   "role": null,
+   "class": "Lights",
+   "parent": "LightAtt",
+   "texture": null,
+   "props": {
+    "PointLight": {
+     "Color": "#FF7AB6",
+     "Brightness": 1.5,
+     "Range": 10
+    }
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "light",
+    "note": "None"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "all": "one light, tweened 0 to 1.5 over 400 ms and back over 300 ms; the library spot and point lights are static"
+   },
+   "notes": [],
+   "extra": {
+    "brightnessRamp": {
+     "PointLight": [
+      0,
+      1.5
+     ]
+    },
+    "position": {
+     "PointLight": "stage centre + 2 studs"
+    }
+   },
+   "tag_is_default": true,
+   "defaults_filled": [],
+   "tiers": [
+    "Mythic"
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "beats_ms": {
+    "T_reveal - 1200": [
+     "RimStreaks Enabled",
+     "StageMotes Enabled",
+     "Light tween in 400 ms"
+    ],
+    "T_reveal - 300": [
+     "RimStreaks and StageMotes Enabled = false"
+    ],
+    "T_reveal": [
+     "Light tween out 300 ms"
+    ]
+   },
+   "live": 20,
+   "photosafety": "no flash, no strobe"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RimStreaks",
+     "action": "Enabled = true (loop, Rate 2.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "StageMotes",
+     "action": "Enabled = true (loop, Rate 6)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Light",
+     "action": "Enabled = true (loop)"
+    }
+   ],
+   "cleanup_ms": "on stop + 1500",
+   "loop": {
+    "layers": [
+     "RimStreaks",
+     "StageMotes",
+     "Light"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 1500 ms later (the longest loop Lifetime + 100 ms)"
+   },
+   "preload": "FxPlayer.preload({ \"ground_T3_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "Mythic": {
+    "layers": 2,
+    "burstParticles": 0.0,
+    "liveLoop": 21.68,
+    "cap": 300,
+    "layerMax": null,
+    "which": "any effect (U12.2 standing cap)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 0.9,
+  "reference": "the largest drawn layer: StageMotes at 0.9 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of StageMotes / 0.9",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "RimStreaks",
+    "StageMotes"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E2",
+   "question": "VelocityParallel texture axis",
+   "layers": [
+    "RimStreaks"
+   ],
+   "fallback": "draw streaks along X and keep the library Rotation +-90"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "Common": {
+   "layers": []
+  },
+  "Rare": {
+   "layers": []
+  },
+  "Epic": {
+   "layers": []
+  },
+  "Legendary": {
+   "layers": []
+  },
+  "Mythic": {
+   "layers": [
+    "RimStreaks",
+    "StageMotes",
+    "Light"
+   ]
+  }
+ },
+ "referenceTier": "Mythic",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "tierNote": "Mythic also runs ground.T2 TeaseRing + InkTwin (their own recipe)",
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "ground.T3",
+  "variant": "candy",
+  "chapter": "2.20",
+  "family": "ground",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "RimStreaks: copies 8 -> 1 per parent",
+   "RimStreaks: v1 texture -> kit.sugar_streak",
+   "StageMotes: v1 texture -> kit.sugar_dot",
+   "StageMotes: props.Rotation [-180, 180] -> [-15.0, 15.0] (U2.6b)",
+   "StageMotes: props.RotSpeed [-30, 30] -> [-15.0, 15.0] (U2.6b)",
+   "RimStreaks: props.Drag 2.0 -> 6.7 (U3.3)",
+   "RimStreaks: props.Speed [6, 9] -> [20.1, 30.15] (U3.3)",
+   "StageMotes: props.Drag 1.0 -> 3.4 (U3.3)",
+   "StageMotes: props.Speed [2, 4] -> [6.8, 13.6] (U3.3)",
+   "StageMotes: props.Size (peak) 0.45 -> 0.15 (U4.1)",
+   "RimStreaks: props.Rate 2.0 -> 2.2 (U10.4)",
+   "StageMotes: props.Lifetime [1.0, 1.4] -> [0.84, 1.56] (TM5)",
+   "StageMotes: Size (peak) 0.15 -> 0.09 (R3)",
+   "StageMotes: props.Drag 3.4 -> 4.0 (U3.3)",
+   "StageMotes: props.Speed [6.8, 13.6] -> [8.0, 16.0] (U3.3)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "RimStreaks": {
+    "sizePeak": 0.35,
+    "studs1x": 0.35,
+    "studs2x": 0.7,
+    "H1x": 0.07,
+    "H2x": 0.14
+   },
+   "StageMotes": {
+    "sizePeak": 0.09,
+    "studs1x": 0.09,
+    "studs2x": 0.181,
+    "H1x": 0.018,
+    "H2x": 0.036
+   }
+  },
+  "movers": {
+   "RimStreaks": {
+    "reach_exp": 4.5,
+    "reach_half": 6.492,
+    "t90_exp": 0.344,
+    "t90_half": 0.496,
+    "lifetimeMax": 0.7
+   },
+   "StageMotes": {
+    "reach_exp": 4.0,
+    "reach_half": 5.771,
+    "t90_exp": 0.576,
+    "t90_half": 0.83,
+    "lifetimeMax": 1.56
+   }
+  },
+  "planes": {},
+  "fps": {},
+  "hostRatio": {
+   "StageMotes": 36.545
+  },
+  "zLadder": [
+   [
+    0.3,
+    "RimStreaks",
+    "streak"
+   ],
+   [
+    0.2,
+    "StageMotes",
+    "mote"
+   ]
+  ],
+  "emitTotals": {}
+ }
+}

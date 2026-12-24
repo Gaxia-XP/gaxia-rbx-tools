@@ -1,0 +1,382 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "body_head_accent_pro",
+  "type": "body.head_accent",
+  "variant": "pro",
+  "chapter": "2.11",
+  "family": "body loop",
+  "kind": "loop",
+  "style": "pro",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "Accent",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tag": "[M]",
+  "use": "",
+  "about": "Emotion or state mark on the face (anger vein, sweat, glowing eyes): one flat card on the face plane."
+ },
+ "anchor": {
+  "kind": "character",
+  "ref": "character.Head",
+  "note": "character: centre at HumanoidRootPart + (0, 1.5, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig part (FxPlayer opts.bind)"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Head",
+  "class": "Part",
+  "size": [
+   2,
+   1,
+   1
+  ],
+  "where": "character: centre at HumanoidRootPart + (0, 1.5, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig (p02u0094, p07u0010)",
+  "weld": "none: the layers go on this existing part and move with it",
+  "existing": true,
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Face",
+   "parent": "Head",
+   "pos": [
+    0.0,
+    0.0,
+    -0.6
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p02u0083 Main",
+   "note": "0.1 in front of the face of a 2x1x1 head"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Accent",
+   "role": "head_accent",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Face",
+   "texture": {
+    "kind": "manga mark drawn in one corner of the card (the card centre is the face)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.5,
+     0.5
+    ],
+    "Rate": 6,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0.7,
+      0
+     ],
+     [
+      1,
+      0.7,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.499,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#D91212"
+     ],
+     [
+      1,
+      "#D91212"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0.1,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0083 Main/Angry",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "Eyes: two attachments at (-0.115,0.261,-0.6) and (0.103,0.261,-0.6), Size 0.4 (Glowing-Eyes-01) [M].",
+    "Overlap Rate x Life = 3 with a triangle fade: the card never blinks [M]."
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0083",
+     "path": "Main/Angry",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "rank": "hero"
+  }
+ ],
+ "firing": {
+  "source": {
+   "loop": "Enabled while the state lasts; no attributes [M]"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Accent",
+     "action": "Enabled = true (loop, Rate 6)"
+    }
+   ],
+   "cleanup_ms": "on stop + 600",
+   "loop": {
+    "layers": [
+     "Accent"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 600 ms later (the longest loop Lifetime + 100 ms)"
+   }
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "firstStudy": {
+   "budget_live": 3.0
+  },
+  "firstStudyNote": "the first study's hand counts; `computed` replaces them (critic P2-4)",
+  "computed": {
+   "all": {
+    "layers": 1,
+    "burstParticles": 0,
+    "liveLoop": 3.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 5.0,
+  "reference": "the R6 character (H = 5 studs); the largest layer, Accent, draws 1.4 studs",
+  "s": "s = target character height / 5",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "Accent"
+   ],
+   "fallback": "aim by turning the attachment"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark",
+   "as-placed on a character"
+  ],
+  "librarySheets": [
+   "booth/pack02_vfx2/p02u0083_angry-01_sheet.png",
+   "booth/pack02_vfx2/p02u0083_angry-01_sky_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "body cover <= 5% of the character's pixels on the as-placed capture (U5.4)"
+  ]
+ },
+ "tiers": {},
+ "extra": {
+  "base_units": [
+   "VFX2/Heads/* (p02u0082-p02u0087)"
+  ]
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "body.head_accent",
+  "variant": "pro",
+  "chapter": "2.11",
+  "family": "body loop",
+  "converted_by": "make_cards.py",
+  "fixes": []
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Accent": {
+    "sizePeak": 0.7,
+    "studs1x": 0.7,
+    "studs2x": 1.4,
+    "H1x": 0.14,
+    "H2x": 0.28
+   }
+  },
+  "movers": {},
+  "planes": {
+   "Accent": {
+    "deg": 75.393,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [
+   [
+    0.1,
+    "Accent",
+    "other"
+   ]
+  ],
+  "emitTotals": {}
+ }
+}

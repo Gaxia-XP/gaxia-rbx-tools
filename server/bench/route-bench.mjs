@@ -13,17 +13,14 @@
 // server and deletes the session file the server minted.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SESSION_DIR } from "../lib/broker-client.mjs";
+import { devToken, gitHead, removeSessionFiles, sleep } from "./bench-lib.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "..", "..");
-const DEV_PLUGIN = join(process.env.LOCALAPPDATA || "", "Roblox", "Plugins", "RobloxMCP_PFDev.lua");
 const ROUTE_TIMEOUT_MS = 120_000; // the tool's own wall clock is 75 s
 const STUDIO_WAIT_MS = 60_000;
 
@@ -43,50 +40,7 @@ function parseArgs(argv) {
   return out;
 }
 
-// The token the dev plugin was installed with: the server must use the same one for the plugin to connect.
-function devToken(port) {
-  if (!existsSync(DEV_PLUGIN)) throw new Error(`no dev plugin at ${DEV_PLUGIN}: run server/bench/install-dev-plugin.ps1 -Port ${port} first`);
-  const src = readFileSync(DEV_PLUGIN, "utf8");
-  const url = /local SERVER_URL = "http:\/\/127\.0\.0\.1:(\d+)"/.exec(src);
-  if (!url || Number(url[1]) !== port) throw new Error(`the dev plugin talks to port ${url ? url[1] : "?"}, not ${port}: reinstall it with -Port ${port}`);
-  const tok = /local AUTH_TOKEN = "([^"]*)"/.exec(src);
-  if (!tok || !tok[1]) throw new Error("the dev plugin has no AUTH_TOKEN: reinstall it with install-dev-plugin.ps1");
-  return tok[1];
-}
-
-// Session files are named by the server's cwd; delete the ones this run's temp folder minted.
-function removeSessionFiles(cwd) {
-  const removed = [];
-  const named = join(SESSION_DIR, `session-${createHash("sha256").update(cwd).digest("hex").slice(0, 16)}.json`);
-  if (!existsSync(SESSION_DIR)) return removed;
-  for (const name of readdirSync(SESSION_DIR)) {
-    if (!/^session-[0-9a-f]+\.json$/.test(name)) continue;
-    const file = join(SESSION_DIR, name);
-    let mine = file === named;
-    if (!mine) {
-      try {
-        const j = JSON.parse(readFileSync(file, "utf8"));
-        mine = typeof j.cwd === "string" && resolve(j.cwd).toLowerCase() === resolve(cwd).toLowerCase();
-      } catch { /* not ours */ }
-    }
-    if (mine) {
-      rmSync(file, { force: true });
-      removed.push(name);
-    }
-  }
-  return removed;
-}
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const round = (x) => (typeof x === "number" ? Math.round(x) : x);
-
-function gitHead() {
-  try {
-    return execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
-  } catch {
-    return "?";
-  }
-}
 
 // What a route answered, in the expected column's words.
 function gotOf(r) {
@@ -238,7 +192,7 @@ async function main() {
     const bigRows = ran.filter((x) => x.c.max_ms > 2000 && x.r && x.r.stats);
     const lines = [];
     lines.push("# M1 Studio bench: `explore route` (plan only)", "");
-    lines.push(`- Run ${new Date().toISOString()} on branch \`feat/super-pathfinding\` at ${gitHead()}: this branch's server and its plugin as the dev copy RobloxMCP_PFDev (port ${args.port}), in the scratch place ${studio.label}.`);
+    lines.push(`- Run ${new Date().toISOString()} on branch \`feat/super-pathfinding\` at ${gitHead()}: this branch's server and its plugin as the dev copy GaxiaRbxTools_PFDev (port ${args.port}), in the scratch place ${studio.label}.`);
     lines.push(`- The place's numbers: ${numbers}.`);
     lines.push(`- Command: \`node server/bench/route-bench.mjs --place ${args.place} --out ${args.out}\`. Courses: \`plugin/test/proving-ground/courses.luau\`${args.big ? " and `big.luau`" : ""}.`);
     lines.push("- ms is the plan's own clock (`stats.ms`); the end-to-end call time is in the list below. pathfind is the baseline `explore pathfind` (PathfindingService, its default agent) from the Start pad to the Goal.", "");

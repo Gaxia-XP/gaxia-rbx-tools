@@ -1,0 +1,1499 @@
+{
+ "note": "the rejected v1 Candy pack (PLAYBOOK 5 #26): texture pixel hashes and recipe layers",
+ "textures": {
+  "fb_ring_orange.png": "fcd6b659fde7b9e1220a257817e09c6844085a2b",
+  "fb_ring_pink.png": "f513bccf038dacfd31747ce6aee33f29ee16d0af",
+  "fb_ring_violet.png": "54a38b66d52c368fb037c736058331089d0e2208",
+  "fb_puff_4x4.png": "7acd725d1de582a7e49a329f90932059bd06c920",
+  "star_blue.png": "d0b017c5867bdad3fd680b332ba8d76e18751f40",
+  "star_gold.png": "44381979fff0e26139c9924fa84895df2dc03a20",
+  "star_pink.png": "22c1cedfc2645dbb7439475a8f4d3f86d344a9f2",
+  "sparkle_soft.png": "e8123a7ac3845e34d6577827c63990cb3daafe06",
+  "sparkle_ink.png": "502ed55e4ea3ba52dc06d0061000bab078a270fb",
+  "halo_legendary.png": "32c070e2a6e6a2d3387f4602ebd53d462d91de49",
+  "halo_mythic.png": "111c19db59ac321f9569a7e04b9451bc7b62a84e",
+  "rays_mythic.png": "5c2291f07664b8b592b4c74d42340523ea1f06b7",
+  "trail_streak.png": "2433fdecac4ee3fdc90bf76ba350c8e86ba0cd9d",
+  "trail_streak_h.png": "a974ad6f0cfa4658605711062849adca0123fdfe",
+  "confetti_2x2.png": "88ea0acc6ef43743f4b7e186c5b0db1f0650944f",
+  "confetti_ink_2x2.png": "8c74332c177eb320a67c39b033f6e8043e4401ec",
+  "heart_pink.png": "8ed2c21f94815e9106fbc944364639326f5c2fb7",
+  "shine_ui.png": "5b0f0c3e37b0966295f484db2f60b59f5d8ab09d"
+ },
+ "recipes": {
+  "confetti_reward": [
+   {
+    "name": "ConfettiGold",
+    "Lifetime": [
+     0.75,
+     0.95
+    ],
+    "Speed": [
+     1.5,
+     2.0
+    ],
+    "Size": [
+     [
+      0,
+      0.24
+     ],
+     [
+      0.18,
+      0.56
+     ],
+     [
+      0.5,
+      0.52
+     ],
+     [
+      1,
+      0.36
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.35,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFC93C",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -300,
+     300
+    ]
+   },
+   {
+    "name": "ConfettiLime",
+    "Lifetime": [
+     0.75,
+     0.95
+    ],
+    "Speed": [
+     1.5,
+     2.0
+    ],
+    "Size": [
+     [
+      0,
+      0.24
+     ],
+     [
+      0.18,
+      0.56
+     ],
+     [
+      0.5,
+      0.52
+     ],
+     [
+      1,
+      0.36
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.35,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#8BE22B",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -300,
+     300
+    ]
+   },
+   {
+    "name": "ConfettiWhite",
+    "Lifetime": [
+     0.75,
+     0.95
+    ],
+    "Speed": [
+     1.5,
+     2.0
+    ],
+    "Size": [
+     [
+      0,
+      0.24
+     ],
+     [
+      0.18,
+      0.56
+     ],
+     [
+      0.5,
+      0.52
+     ],
+     [
+      1,
+      0.36
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.35,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -300,
+     300
+    ]
+   }
+  ],
+  "heart_pop": [
+   {
+    "name": "Heart",
+    "Lifetime": [
+     0.42,
+     0.42
+    ],
+    "Speed": [
+     2,
+     2
+    ],
+    "EmissionDirection": "Top",
+    "Size": [
+     [
+      0,
+      0.5
+     ],
+     [
+      0.15,
+      1.7
+     ],
+     [
+      0.3,
+      1.55
+     ],
+     [
+      0.8,
+      1.55
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.8,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Rotation": [
+     -8,
+     8
+    ]
+   }
+  ],
+  "puff_poof": [
+   {
+    "name": "Poof",
+    "Lifetime": [
+     0.42,
+     0.42
+    ],
+    "Speed": [
+     0,
+     0
+    ],
+    "Size": [
+     [
+      0,
+      7.6
+     ],
+     [
+      1,
+      8.2
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0
+   }
+  ],
+  "reveal_cinematic": [
+   {
+    "name": "ConfettiOrange",
+    "Lifetime": [
+     0.9,
+     1.1
+    ],
+    "Speed": [
+     1.0,
+     2.0
+    ],
+    "Size": [
+     [
+      0,
+      0.03,
+      0.006
+     ],
+     [
+      0.15,
+      0.09,
+      0.018
+     ],
+     [
+      0.5,
+      0.075,
+      0.015
+     ],
+     [
+      1,
+      0.05,
+      0.01
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.45,
+      0
+     ],
+     [
+      0.9,
+      1
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FF9F1C",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -300,
+     300
+    ]
+   },
+   {
+    "name": "ConfettiGold",
+    "Lifetime": [
+     0.9,
+     1.1
+    ],
+    "Speed": [
+     1.0,
+     2.0
+    ],
+    "Size": [
+     [
+      0,
+      0.03,
+      0.006
+     ],
+     [
+      0.15,
+      0.09,
+      0.018
+     ],
+     [
+      0.5,
+      0.075,
+      0.015
+     ],
+     [
+      1,
+      0.05,
+      0.01
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.45,
+      0
+     ],
+     [
+      0.9,
+      1
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFC93C",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -300,
+     300
+    ]
+   },
+   {
+    "name": "ConfettiWhite",
+    "Lifetime": [
+     0.9,
+     1.1
+    ],
+    "Speed": [
+     1.0,
+     2.0
+    ],
+    "Size": [
+     [
+      0,
+      0.03,
+      0.006
+     ],
+     [
+      0.15,
+      0.09,
+      0.018
+     ],
+     [
+      0.5,
+      0.075,
+      0.015
+     ],
+     [
+      1,
+      0.05,
+      0.01
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.45,
+      0
+     ],
+     [
+      0.9,
+      1
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -300,
+     300
+    ]
+   }
+  ],
+  "reveal_mythic": [
+   {
+    "name": "ConfettiGold",
+    "Lifetime": [
+     0.9,
+     1.1
+    ],
+    "Speed": [
+     1.0,
+     2.0
+    ],
+    "Size": [
+     [
+      0,
+      0.03,
+      0.006
+     ],
+     [
+      0.15,
+      0.09,
+      0.018
+     ],
+     [
+      0.5,
+      0.075,
+      0.015
+     ],
+     [
+      1,
+      0.05,
+      0.01
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.45,
+      0
+     ],
+     [
+      0.9,
+      1
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFC93C",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -300,
+     300
+    ]
+   },
+   {
+    "name": "ConfettiWhite",
+    "Lifetime": [
+     0.9,
+     1.1
+    ],
+    "Speed": [
+     1.0,
+     2.0
+    ],
+    "Size": [
+     [
+      0,
+      0.03,
+      0.006
+     ],
+     [
+      0.15,
+      0.09,
+      0.018
+     ],
+     [
+      0.5,
+      0.075,
+      0.015
+     ],
+     [
+      1,
+      0.05,
+      0.01
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.45,
+      0
+     ],
+     [
+      0.9,
+      1
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -300,
+     300
+    ]
+   }
+  ],
+  "reward_epic": [
+   {
+    "name": "Ring",
+    "Lifetime": [
+     0.6,
+     0.6
+    ],
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "EmissionDirection": "Top",
+    "Size": [
+     [
+      0,
+      13.32
+     ],
+     [
+      0.12,
+      20.65
+     ],
+     [
+      0.4,
+      21.98
+     ],
+     [
+      1,
+      22.2
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.0
+     ],
+     [
+      0.85,
+      0.0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Orientation": "VelocityPerpendicular"
+   }
+  ],
+  "reward_legendary": [
+   {
+    "name": "Ring",
+    "Lifetime": [
+     0.65,
+     0.65
+    ],
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "EmissionDirection": "Top",
+    "Size": [
+     [
+      0,
+      17.76
+     ],
+     [
+      0.12,
+      27.53
+     ],
+     [
+      0.4,
+      29.3
+     ],
+     [
+      1,
+      29.6
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.2
+     ],
+     [
+      0.85,
+      0.2
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Orientation": "VelocityPerpendicular"
+   },
+   {
+    "name": "Stars",
+    "Lifetime": [
+     0.6,
+     0.8
+    ],
+    "Speed": [
+     5,
+     8
+    ],
+    "EmissionDirection": "Front",
+    "Size": [
+     [
+      0,
+      0.69
+     ],
+     [
+      0.12,
+      2.3
+     ],
+     [
+      0.45,
+      1.84
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.8,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Rotation": [
+     -20,
+     20
+    ],
+    "RotSpeed": [
+     -120,
+     120
+    ]
+   }
+  ],
+  "reward_mythic": [
+   {
+    "name": "Ring",
+    "Lifetime": [
+     0.75,
+     0.75
+    ],
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "EmissionDirection": "Top",
+    "Size": [
+     [
+      0,
+      17.76
+     ],
+     [
+      0.12,
+      27.53
+     ],
+     [
+      0.4,
+      29.3
+     ],
+     [
+      1,
+      29.6
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.2
+     ],
+     [
+      0.85,
+      0.2
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Orientation": "VelocityPerpendicular"
+   },
+   {
+    "name": "Stars",
+    "Lifetime": [
+     0.6,
+     0.8
+    ],
+    "Speed": [
+     5,
+     8
+    ],
+    "EmissionDirection": "Front",
+    "Size": [
+     [
+      0,
+      0.69
+     ],
+     [
+      0.12,
+      2.3
+     ],
+     [
+      0.45,
+      1.84
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.8,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Rotation": [
+     -20,
+     20
+    ],
+    "RotSpeed": [
+     -120,
+     120
+    ]
+   },
+   {
+    "name": "Glints",
+    "Lifetime": [
+     0.6,
+     0.7
+    ],
+    "Speed": [
+     0.5,
+     1
+    ],
+    "EmissionDirection": "Front",
+    "Size": [
+     [
+      0,
+      0
+     ],
+     [
+      0.15,
+      1.5
+     ],
+     [
+      0.7,
+      1.3
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.8,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Rotation": [
+     -10,
+     10
+    ],
+    "RotSpeed": [
+     -30,
+     30
+    ]
+   }
+  ],
+  "reward_rare": [
+   {
+    "name": "Stars",
+    "Lifetime": [
+     0.6,
+     0.8
+    ],
+    "Speed": [
+     5,
+     8
+    ],
+    "EmissionDirection": "Front",
+    "Size": [
+     [
+      0,
+      0.5
+     ],
+     [
+      0.12,
+      1.75
+     ],
+     [
+      0.6,
+      1.5
+     ],
+     [
+      0.8,
+      1.3
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.8,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Rotation": [
+     -20,
+     20
+    ],
+    "RotSpeed": [
+     -120,
+     120
+    ]
+   }
+  ],
+  "shine_sweep": [],
+  "sparkle_burst": [
+   {
+    "name": "Stars",
+    "Lifetime": [
+     0.32,
+     0.42
+    ],
+    "Speed": [
+     5,
+     7
+    ],
+    "EmissionDirection": "Front",
+    "Size": [
+     [
+      0,
+      0.6
+     ],
+     [
+      0.12,
+      2.0
+     ],
+     [
+      0.6,
+      1.7
+     ],
+     [
+      0.8,
+      1.5
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.8,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Rotation": [
+     -20,
+     20
+    ],
+    "RotSpeed": [
+     -120,
+     120
+    ]
+   }
+  ],
+  "star_trail": [
+   {
+    "name": "Shed",
+    "Rate": 8,
+    "Lifetime": [
+     0.15,
+     0.2
+    ],
+    "Speed": [
+     0.5,
+     1
+    ],
+    "Size": [
+     [
+      0,
+      1.3
+     ],
+     [
+      0.8,
+      0.7
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.8,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Rotation": [
+     0,
+     360
+    ]
+   }
+  ],
+  "toast_epic": [
+   {
+    "name": "ConfettiViolet",
+    "Lifetime": [
+     0.7,
+     0.9
+    ],
+    "Speed": [
+     5.7,
+     6.1
+    ],
+    "Size": [
+     [
+      0,
+      0.2,
+      0.03
+     ],
+     [
+      0.18,
+      0.56,
+      0.06
+     ],
+     [
+      0.4,
+      0.46,
+      0.04
+     ],
+     [
+      0.8,
+      0.42,
+      0.04
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.8,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#B07CFF",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -300,
+     300
+    ]
+   },
+   {
+    "name": "ConfettiWhite",
+    "Lifetime": [
+     0.7,
+     0.9
+    ],
+    "Speed": [
+     5.7,
+     6.1
+    ],
+    "Size": [
+     [
+      0,
+      0.2,
+      0.03
+     ],
+     [
+      0.18,
+      0.56,
+      0.06
+     ],
+     [
+      0.4,
+      0.46,
+      0.04
+     ],
+     [
+      0.8,
+      0.42,
+      0.04
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.8,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -300,
+     300
+    ]
+   },
+   {
+    "name": "ConfettiGold",
+    "Lifetime": [
+     0.7,
+     0.9
+    ],
+    "Speed": [
+     5.7,
+     6.1
+    ],
+    "Size": [
+     [
+      0,
+      0.2,
+      0.03
+     ],
+     [
+      0.18,
+      0.56,
+      0.06
+     ],
+     [
+      0.4,
+      0.46,
+      0.04
+     ],
+     [
+      0.8,
+      0.42,
+      0.04
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.8,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFC93C",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -300,
+     300
+    ]
+   }
+  ],
+  "toast_rare": [
+   {
+    "name": "ConfettiBlue",
+    "Lifetime": [
+     0.7,
+     0.9
+    ],
+    "Speed": [
+     5.2,
+     5.6
+    ],
+    "Size": [
+     [
+      0,
+      0.2,
+      0.03
+     ],
+     [
+      0.18,
+      0.56,
+      0.06
+     ],
+     [
+      0.4,
+      0.46,
+      0.04
+     ],
+     [
+      0.8,
+      0.42,
+      0.04
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.8,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#4DA8FF",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -300,
+     300
+    ]
+   },
+   {
+    "name": "ConfettiWhite",
+    "Lifetime": [
+     0.7,
+     0.9
+    ],
+    "Speed": [
+     5.2,
+     5.6
+    ],
+    "Size": [
+     [
+      0,
+      0.2,
+      0.03
+     ],
+     [
+      0.18,
+      0.56,
+      0.06
+     ],
+     [
+      0.4,
+      0.46,
+      0.04
+     ],
+     [
+      0.8,
+      0.42,
+      0.04
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.8,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -300,
+     300
+    ]
+   },
+   {
+    "name": "ConfettiGold",
+    "Lifetime": [
+     0.7,
+     0.9
+    ],
+    "Speed": [
+     5.2,
+     5.6
+    ],
+    "Size": [
+     [
+      0,
+      0.2,
+      0.03
+     ],
+     [
+      0.18,
+      0.56,
+      0.06
+     ],
+     [
+      0.4,
+      0.46,
+      0.04
+     ],
+     [
+      0.8,
+      0.42,
+      0.04
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.8,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFC93C",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -300,
+     300
+    ]
+   }
+  ],
+  "twinkle_ambience": [
+   {
+    "name": "Twinkles",
+    "Rate": 1.0,
+    "Lifetime": [
+     2.0,
+     2.5
+    ],
+    "Speed": [
+     0,
+     0
+    ],
+    "EmissionDirection": "Front",
+    "Size": [
+     [
+      0,
+      0
+     ],
+     [
+      0.25,
+      3.0
+     ],
+     [
+      0.75,
+      3.0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1
+     ],
+     [
+      0.25,
+      0.4
+     ],
+     [
+      0.75,
+      0.4
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Rotation": [
+     -15,
+     15
+    ],
+    "RotSpeed": [
+     -20,
+     20
+    ]
+   }
+  ]
+ }
+}

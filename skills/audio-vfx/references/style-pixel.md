@@ -127,12 +127,14 @@ return PixelBurst
 
 ## 4. Particle sprites and flipbooks
 
+Flipbooks made by the `pixel-fx` skill follow "pixelfx exception (owner, 2026-12-08)" at the end of this file (Grid8x8, framerate, translucency), not this table.
+
 | Property | Pixel value | Why |
 |---|---|---|
 | `Texture` | your own sprite or sheet (§6) | the default sparkle is the amateur tell |
 | `FlipbookLayout` | `None`, `Grid2x2` (4 cells) or `Grid4x4` (16 cells); no `Custom` | square sheets, as the art gates need (§6) |
 | `FlipbookMode` | `OneShot` for bursts; `Loop` for ambience and variant sets; never `Random` | docs: OneShot plays once over the Lifetime; Random crossfades |
-| `FlipbookFramerate` | 10 (8–12) in every mode | docs cap: 30. Docs: OneShot ignores it; the compose skill lists that as open (E9), so set it anyway and both readings agree |
+| `FlipbookFramerate` | 10 (8–12) in every mode | docs cap: 30. Docs: OneShot ignores it; the compose skill lists that as open (E9), so set it anyway and both readings agree. Measured in Studio 2026-12-09 (`pixel-fx` `references/carriers.md` §4): Roblox does not clamp it at 30 in Loop mode, and OneShot ignores it |
 | OneShot timing | Lifetime = **cells in the layout** ÷ 10: Grid2x2 → 0.4 s, Grid4x4 → 1.6 s. Draw fewer frames and leave the trailing cells empty: they are the cut | docs: OneShot divides the Lifetime evenly by the layout's frames, so 8 drawn frames in a Grid4x4 at 0.8 s would play at 20 fps for 0.4 s |
 | `FlipbookBlendFrames` | `false` | docs: false swaps frames instantly instead of a linear crossfade |
 | Variant set | `FlipbookMode` Loop + `FlipbookFramerate` 0 + `FlipbookStartRandom` true | docs: each particle shows one random static frame. Not OneShot, which ignores the framerate |
@@ -160,6 +162,8 @@ return PixelBurst
 - **Afterimage instead of a Trail:** each tick, drop a pooled cube at the mover. Each cube steps down the ramp once per tick and parks after 3 ticks.
 
 ## 6. Textures: draw your own pixel sprite
+
+Sheets exported by the `pixel-fx` skill skip this recipe and its gates: see "pixelfx exception (owner, 2026-12-08)" at the end of this file.
 
 1. **Size the art:** an 8×8 canvas for specks, sparks and small symbols (a 5×5 plus), 16×16 for the hero shape and flipbook cells. Every sprite and every cell keeps an empty ring of at least 1 art pixel (docs: spacing between frames for mip filtering; the art skill's T2 asks for it on every sprite).
 2. **Draw it like pixel art:**
@@ -190,6 +194,8 @@ return PixelBurst
      - roblox-vfx-compose's default tells (U0.2) for a constant Size and Transparency 0, and row 13 / U2.6 (Rotation 0 with EmitCount > 1): a turned sprite tilts the pixel grid, so variety comes from drawn variants (a variant set) instead.
 
 ## 7. Screen-space effects
+
+Sprite sheets exported by the `pixel-fx` skill keep their own fps and translucency: see "pixelfx exception (owner, 2026-12-08)" at the end of this file.
 
 - **Sprite sheets:** an `ImageLabel` with `ResampleMode` Pixelated (nearest-neighbour; docs), `ImageRectSize` = one cell, `ImageRectOffset` moved one cell per tick, shown at the cell's art pixels × p, snapped; a ×16 sheet then maps each art pixel to p screen pixels. Nearest-neighbour filtering also keeps a transparent edge from fringing.
 - **Image-free bursts:** 4–8 square Frames, 1–2 UI art pixels each (the UI guide's p), `BorderSizePixel` 0, stepped outward once per tick.
@@ -347,12 +353,24 @@ Sounds follow the pictures' rule: one family, in steps. `SKILL.md` §2–§5 sti
 12. An elevator stepping 1 v up a tick lifts a standing player without a jitter or a falling state.
 13. `GetPartsInPart` once per tick catches a player at a spinner's tip at its largest step.
 
+## pixelfx exception (owner, 2026-12-08)
+
+The `pixel-fx` skill turns effects of the pixelfx library (or written in its style) into Roblox sprite sheets and flipbooks. The owner ruled that its output keeps its own look, so these house rules do not apply to it:
+
+- **Motion at the effect's own fps (30)** for sprites, and flipbooks re-timed to N cells per duration (`pixel-fx` `references/carriers.md`). Not the house 8-12 fps stepped motion of §1 and §10.
+- **Translucent glows, smoke and fades are allowed.** They are what makes pixelfx effects read. §1's "no translucency" and §4's `Transparency` 0 cut do not bind it.
+- **Any palette.** `--palette` takes any hex ramp, dark to bright. §1's master palette is not required.
+- **Pixel size** is `pxStuds`, default 0.145 stud per art pixel (so pixelfx's 38 px stock dummy is about as tall as a 5.5-stud avatar), not the detail voxel v. A game sets its own value once in its manifest.
+- **Grid8x8 flipbooks are allowed**, and `FlipbookFramerate` follows `pixel-fx` (a loop's N cells per duration, at most 30 by the toolkit's choice), not §4's 10. A pixelfx OneShot ignores the framerate and spreads its cells over the Lifetime.
+- **The roblox-vfx-art gates (T1, T2, PX.ink, PX.margin) are not run on pixel-fx sheets.** The CLI's own checks replace them: no side over 1024, a square power-of-two sheet and a crisp scale of at least x2 for flipbooks, the cell count, and the served-size check after upload.
+- **Matching the house style.** A game that wants pixelfx effects to fit its house look exports sprites with `--fps 12` and its master ramps with `--palette` (one ramp of the building guide's master palette, shadow to light, as hex: `--palette "#hex1,#hex2,#hex3,#hex4"`). For a flipbook the rate is cells divided by duration, so `--frames 16` on an effect near 1.6 s lands near 10 cells per second. The effect's own translucent glow and smoke stay either way.
+
 ## 16. Sources
 
-- Roblox Creator Docs: ParticleEmitter (`Color`, `Rate`, `Enabled`, the flipbook properties), `Enum.ParticleFlipbookMode` (OneShot ignores the framerate), Beam (`Segments`: each segment shows one transition; no `Texture` draws a solid line), Trail, ImageLabel (`ResampleMode`, `ImageRectOffset`, `ScaleType`), `Enum.ResamplerMode`, `Enum.EasingStyle`, NumberSequence, ColorSequence, `WorldRoot:BulkMoveTo`, Highlight, Fire, Smoke, Sparkles, and the Particle emitters guide (flipbooks, frame spacing, the 30 fps cap).
+- Roblox Creator Docs: ParticleEmitter (`Color`, `Rate`, `Enabled`, the flipbook properties), `Enum.ParticleFlipbookMode` (OneShot ignores the framerate), Beam (`Segments`: each segment shows one transition; no `Texture` draws a solid line), Trail, ImageLabel (`ResampleMode`, `ImageRectOffset`, `ScaleType`), `Enum.ResamplerMode`, `Enum.EasingStyle`, NumberSequence, ColorSequence, `WorldRoot:BulkMoveTo`, Highlight, Fire, Smoke, Sparkles, and the Particle emitters guide (flipbooks, frame spacing, the 30 fps cap; measured 2026-12-09, Roblox does not clamp `FlipbookFramerate` in Loop mode and OneShot ignores it: `pixel-fx` `references/carriers.md` §4).
 - Roblox Creator Docs for §10–§11: `BasePart.Touched` (fires only from physical movement, not when a CFrame change makes parts overlap), `BasePart.Velocity` (an anchored part with a velocity acts like a conveyor belt; deprecated for `AssemblyLinearVelocity`, which is tagged Not Replicated), Instance streaming (on by default for new places; parts stream in and out near each player; client scripts should tolerate that), `PVInstance:PivotTo` (the way to move a Model from a script), `WorldRoot:GetPartsInPart` (one BasePart and an `OverlapParams`), and `Sound.PlaybackSpeed` (higher plays faster and at a higher pitch).
-- This repo's plugin code (`plugin/RobloxMCP.lua`) calls `GetPivot` and `CFrame:ToObjectSpace`, the two calls §10's hinge offset uses.
-- This repo's server code for §11: `server/tools.mjs` (the `audio` actions preview, create, inspect and stop; `asset search` with `audio_type` and `duration`) and `server/lib/creator-store.mjs` (the duration filter sends whole seconds; results carry `seconds` and `audio_type`).
+- This repo's plugin code (`plugin/GaxiaRbxTools.lua`) calls `GetPivot` and `CFrame:ToObjectSpace`, the two calls §10's hinge offset uses.
+- This repo's server code for §11: `server/tools.mjs` (the `audio` actions preview, create, inspect and stop; `asset search` with `audio_type` and `duration`) and `server/lib/assets/creator-store.mjs` (the duration filter sends whole seconds; results carry `seconds` and `audio_type`).
 - Pixel craft:
   - Slynyrd Pixelblog 8, Intro to Animation: 80–160 ms per pose.
   - Pixelblog 31, Shmup sprite design: explosions grow as rings, fast then slow, white hot → warm → grey smoke; projectiles need outlines.

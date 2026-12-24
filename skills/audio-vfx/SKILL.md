@@ -10,7 +10,7 @@ Sound and effects are done when every cue on the agreed list plays at the right 
 
 ## 1. Start from a cue sheet
 
-Agree on the feel first (a reference game, "cozy", "punchy arcade"); for a pixel, 8-bit, retro or voxel game, read `references/style-pixel.md` (square pieces, palette colors, motion in steps, 8-bit sound cues); for anime-style combat effects (impacts, slashes, explosions, auras), read `references/style-anime.md` (layer roles, black twin layers, the LightEmission × Brightness table, three timing stages, recipes, frozen-frame checks). Then list every cue:
+Agree on the feel first (a reference game, "cozy", "punchy arcade"); for a pixel, 8-bit, retro or voxel game, read `references/style-pixel.md` (square pieces, palette colors, motion in steps, 8-bit sound cues); for anime-style combat effects (impacts, slashes, explosions, auras), read `references/style-anime.md` (layer roles, black twin layers, the LightEmission × Brightness table, three timing stages, recipes, frozen-frame checks). For a measured, pro-grade effect (a starter card per effect type, placement and timing gates, a lint, a 3D preview) or a texture of its own, the main session loads `roblox-vfx-compose` and `roblox-vfx-art`: they run Python tools, so a subagent without a shell gets their result, not the skill. Then list every cue:
 
 | Cue | Trigger | Where | Sound | VFX |
 |---|---|---|---|---|
@@ -80,6 +80,7 @@ Create the groups once and route every Sound into one:
 
 - `properties` overrides every emitter, light, beam, or trail in the effect that has the property: `Color` (use the game's palette: `"#FFD54A"` or `["#FFF6C8", "#FFD54A"]`), `Rate`, `Lifetime`, `Speed`, `LightEmission` (1 = glow), `LightInfluence` (0 = ignores scene light), plus `scale` to resize sizes and speeds together.
 - Presets use Roblox's built-in particle textures. For a distinctive look, set `Texture` to an image id from the user, the Creator Store, or your own sprite (draw it with `design sketch`, then `asset upload`).
+- **Pixel-art effects from the pixelfx library, or written in its style (a sprite sheet on an `ImageLabel` or a particle flipbook):** the main session loads `pixel-fx` and runs its CLI; you place and tune the result (its `references/carriers.md` has the recipe and sizes). Hand-drawn or protex textures go to `roblox-vfx-art`, multi-layer composed effects to `roblox-vfx-compose` (a pixel-fx flipbook can be one layer via `--compose-manifest`, which carries only the texture id: copy the rest of the recipe and set `FlipbookBlendFrames` false as pixel-fx `SKILL.md` §4 says).
 - **Bursts show nothing until emitted.** Preview: `vfx emit paths=[…]`, then `view screenshot` immediately.
 - **Templates**: `template: true` stores the effect in `ReplicatedStorage.VFX.<Name>` for scripts to clone; burst emitters carry an `EmitCount` attribute.
 
@@ -181,6 +182,8 @@ return Effects
 ```
 
 - **Sequencing**: fire the flash and the boom at 0 s, smoke at 0.05 s, debris at 0.1 s (`task.delay`). Light flash: tween a PointLight's Brightness 0 → 6 → 0 over ~0.15 s. Camera shake: tween the local Humanoid's `CameraOffset` for 0.2 s.
+- **A hit effect plays on the target.** Look the target up again when the shot lands, never at a position saved when it was fired: a walking enemy has moved on by then and the burst pops beside it. Any shot with a flight time follows `references/projectile-hits.md` (a homing loop, pooled and dead targets).
+- **Damage lands at the contact, too.** Damage and every other effect start when the shot or the weapon reaches the target, never at the click, the release or the wind-up: the server waits the same flight time the client draws (part 1 of the same file), or until the swing's `Hit` marker for melee (part 3).
 - **Keep it cosmetic on clients.** The server decides that something happened and fires the event; it never waits on effects.
 
 ## 9. Check
@@ -196,3 +199,4 @@ return Effects
 - [ ] Every Sound routed to a SoundGroup; music under SFX.
 - [ ] Bursts are templates emitted by scripts; continuous effects within budget.
 - [ ] Synced cues fire on markers or events, cosmetics on the client.
+- [ ] Hit effects land on the body of a target that is walking, not only on a standing dummy.

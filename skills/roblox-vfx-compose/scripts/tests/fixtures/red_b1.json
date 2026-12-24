@@ -1,0 +1,2185 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "red_b1_legendary_burst",
+  "type": "burst.explosion",
+  "kind": "burst",
+  "style": "candy",
+  "job": "reward (cinematic)",
+  "class": "cinematic",
+  "focal": "Burst",
+  "viewers": "spectators",
+  "event": {
+   "name": "Rolled",
+   "origin": "R"
+  },
+  "reduced_motion": "off",
+  "tiers": [
+   "Legendary"
+  ]
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.dice_centre",
+  "tag": "[M] U9.4: world (-16, 10.81, -8)"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "B1_Rig",
+  "class": "Part",
+  "facing": "camera",
+  "where": "an attachment frame at the dice centre",
+  "tag": "[I] red: a frame turned to the local camera when it fires"
+ },
+ "parts": [
+  {
+   "name": "RollAltar_Base",
+   "class": "Part",
+   "existing": true,
+   "cframe": {
+    "pos": [
+     0,
+     -10.2,
+     0
+    ],
+    "rot": [
+     0,
+     0,
+     90
+    ]
+   },
+   "where": "workspace.RollAltar.Base",
+   "tag": "[M] ROLL-SPEC 5.1: the base is a cylinder turned (0, 0, 90)"
+  }
+ ],
+ "attachments": [
+  {
+   "name": "B1_Hero",
+   "parent": "RollAltar_Base",
+   "pos": [
+    0.0,
+    10.2,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[Choice] default axes",
+   "tag": "[I] red: 'Attachment B1_Hero in RollAltar.Base'"
+  },
+  {
+   "name": "B1_Bit01",
+   "parent": "B1_Rig",
+   "pos": [
+    3.1922,
+    0.2232,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     0.9976,
+     0.0698,
+     0.0
+    ],
+    "SecondaryAxis": [
+     -0.0698,
+     0.9976,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    -0.0698,
+    0.9976,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 4 deg in the parent's XY plane",
+   "tag": "[I] red slot"
+  },
+  {
+   "name": "B1_Bit02",
+   "parent": "B1_Rig",
+   "pos": [
+    2.8512,
+    1.4528,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     0.891,
+     0.454,
+     0.0
+    ],
+    "SecondaryAxis": [
+     -0.454,
+     0.891,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    -0.454,
+    0.891,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 27 deg in the parent's XY plane",
+   "tag": "[I] red slot"
+  },
+  {
+   "name": "B1_Bit03",
+   "parent": "B1_Rig",
+   "pos": [
+    2.0994,
+    2.4151,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     0.6561,
+     0.7547,
+     0.0
+    ],
+    "SecondaryAxis": [
+     -0.7547,
+     0.6561,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    -0.7547,
+    0.6561,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 49 deg in the parent's XY plane",
+   "tag": "[I] red slot"
+  },
+  {
+   "name": "B1_Bit04",
+   "parent": "B1_Rig",
+   "pos": [
+    -2.4513,
+    2.0569,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     -0.766,
+     0.6428,
+     0.0
+    ],
+    "SecondaryAxis": [
+     -0.6428,
+     -0.766,
+     0.0
+    ]
+   },
+   "front": [
+    -0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    -0.6428,
+    -0.766,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 140 deg in the parent's XY plane",
+   "tag": "[I] red slot"
+  },
+  {
+   "name": "B1_Bit05",
+   "parent": "B1_Rig",
+   "pos": [
+    -3.0434,
+    0.9889,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     -0.9511,
+     0.309,
+     0.0
+    ],
+    "SecondaryAxis": [
+     -0.309,
+     -0.9511,
+     0.0
+    ]
+   },
+   "front": [
+    -0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    -0.309,
+    -0.9511,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 162 deg in the parent's XY plane",
+   "tag": "[I] red slot"
+  },
+  {
+   "name": "B1_Bit06",
+   "parent": "B1_Rig",
+   "pos": [
+    -3.1878,
+    -0.2789,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     -0.9962,
+     -0.0872,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.0872,
+     -0.9962,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    -0.0,
+    -1.0
+   ],
+   "up": [
+    0.0872,
+    -0.9962,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 185 deg in the parent's XY plane",
+   "tag": "[I] red slot"
+  },
+  {
+   "name": "B1_Bit07",
+   "parent": "B1_Rig",
+   "pos": [
+    -2.6837,
+    -1.7428,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     -0.8387,
+     -0.5446,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.5446,
+     -0.8387,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    -0.0,
+    -1.0
+   ],
+   "up": [
+    0.5446,
+    -0.8387,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 213 deg in the parent's XY plane",
+   "tag": "[I] red slot"
+  },
+  {
+   "name": "B1_Bit08",
+   "parent": "B1_Rig",
+   "pos": [
+    -1.6957,
+    -2.7138,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     -0.5299,
+     -0.848,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.848,
+     -0.5299,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    -0.0,
+    -1.0
+   ],
+   "up": [
+    0.848,
+    -0.5299,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 238 deg in the parent's XY plane",
+   "tag": "[I] red slot"
+  },
+  {
+   "name": "B1_Bit09",
+   "parent": "B1_Rig",
+   "pos": [
+    2.0569,
+    -2.4513,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     0.6428,
+     -0.766,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.766,
+     0.6428,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.766,
+    0.6428,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 310 deg in the parent's XY plane",
+   "tag": "[I] red slot"
+  },
+  {
+   "name": "B1_Bit10",
+   "parent": "B1_Rig",
+   "pos": [
+    2.8512,
+    -1.4528,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     0.891,
+     -0.454,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.454,
+     0.891,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.454,
+    0.891,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 333 deg in the parent's XY plane",
+   "tag": "[I] red slot"
+  },
+  {
+   "name": "B1_Glint1",
+   "parent": "B1_Rig",
+   "pos": [
+    3.7588,
+    1.3681,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     0.9397,
+     0.342,
+     0.0
+    ],
+    "SecondaryAxis": [
+     -0.342,
+     0.9397,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    -0.342,
+    0.9397,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 20 deg in the parent's XY plane",
+   "tag": "[I] red slot"
+  },
+  {
+   "name": "B1_Glint2",
+   "parent": "B1_Rig",
+   "pos": [
+    -3.4641,
+    2.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     -0.866,
+     0.5,
+     0.0
+    ],
+    "SecondaryAxis": [
+     -0.5,
+     -0.866,
+     0.0
+    ]
+   },
+   "front": [
+    -0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    -0.5,
+    -0.866,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 150 deg in the parent's XY plane",
+   "tag": "[I] red slot"
+  },
+  {
+   "name": "B1_Glint3",
+   "parent": "B1_Rig",
+   "pos": [
+    1.3681,
+    -3.7588,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     0.342,
+     -0.9397,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.9397,
+     0.342,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.9397,
+    0.342,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 290 deg in the parent's XY plane",
+   "tag": "[I] red slot"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Burst",
+   "role": "hero: Legendary candy starburst",
+   "class": "ParticleEmitter",
+   "parent": "B1_Hero",
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": [
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 4.0,
+    "FlipbookLayout": "Grid4x4",
+    "Size": [
+     [
+      0,
+      11.2,
+      0
+     ],
+     [
+      0.06,
+      14.8,
+      0
+     ],
+     [
+      0.16,
+      14.0,
+      0
+     ],
+     [
+      1,
+      14.8,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.2,
+      0
+     ],
+     [
+      0.88,
+      0.2,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Lifetime": [
+     0.48,
+     0.48
+    ],
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "FlipbookBlendFrames": false
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "red.burst_legendary",
+    "kind": "red: burst_legendary_4x4.png",
+    "grid": "4x4",
+    "frames": 16
+   },
+   "tag": "[I] red b1",
+   "rank": "hero"
+  },
+  {
+   "name": "CandyBits01",
+   "role": "candy bits (debris)",
+   "class": "ParticleEmitter",
+   "parent": "B1_Bit01",
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Right",
+    "Speed": [
+     11,
+     14
+    ],
+    "SpreadAngle": [
+     3,
+     3
+    ],
+    "Drag": 3.2,
+    "Acceleration": [
+     0,
+     -11,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -220,
+     220
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 4.0,
+    "FlipbookLayout": "Grid2x2",
+    "Size": [
+     [
+      0,
+      0.5,
+      0
+     ],
+     [
+      0.07,
+      1.9,
+      0
+     ],
+     [
+      0.2,
+      1.75,
+      0
+     ],
+     [
+      0.5,
+      1.5,
+      0
+     ],
+     [
+      0.8,
+      1.1,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.9,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Lifetime": [
+     0.8,
+     0.95
+    ],
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": true
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.03
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "red.candy_bits",
+    "kind": "red: candy_bits_2x2.png",
+    "grid": "2x2"
+   },
+   "tag": "[I] red b1 (10 emitters, identical properties)",
+   "rank": "support"
+  },
+  {
+   "name": "CandyBits02",
+   "role": "candy bits (debris)",
+   "class": "ParticleEmitter",
+   "parent": "B1_Bit02",
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Right",
+    "Speed": [
+     11,
+     14
+    ],
+    "SpreadAngle": [
+     3,
+     3
+    ],
+    "Drag": 3.2,
+    "Acceleration": [
+     0,
+     -11,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -220,
+     220
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 4.0,
+    "FlipbookLayout": "Grid2x2",
+    "Size": [
+     [
+      0,
+      0.5,
+      0
+     ],
+     [
+      0.07,
+      1.9,
+      0
+     ],
+     [
+      0.2,
+      1.75,
+      0
+     ],
+     [
+      0.5,
+      1.5,
+      0
+     ],
+     [
+      0.8,
+      1.1,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.9,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Lifetime": [
+     0.8,
+     0.95
+    ],
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": true
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.03
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "red.candy_bits",
+    "kind": "red: candy_bits_2x2.png",
+    "grid": "2x2"
+   },
+   "tag": "[I] red b1 (10 emitters, identical properties)",
+   "rank": "support"
+  },
+  {
+   "name": "CandyBits03",
+   "role": "candy bits (debris)",
+   "class": "ParticleEmitter",
+   "parent": "B1_Bit03",
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Right",
+    "Speed": [
+     11,
+     14
+    ],
+    "SpreadAngle": [
+     3,
+     3
+    ],
+    "Drag": 3.2,
+    "Acceleration": [
+     0,
+     -11,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -220,
+     220
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 4.0,
+    "FlipbookLayout": "Grid2x2",
+    "Size": [
+     [
+      0,
+      0.5,
+      0
+     ],
+     [
+      0.07,
+      1.9,
+      0
+     ],
+     [
+      0.2,
+      1.75,
+      0
+     ],
+     [
+      0.5,
+      1.5,
+      0
+     ],
+     [
+      0.8,
+      1.1,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.9,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Lifetime": [
+     0.8,
+     0.95
+    ],
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": true
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.03
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "red.candy_bits",
+    "kind": "red: candy_bits_2x2.png",
+    "grid": "2x2"
+   },
+   "tag": "[I] red b1 (10 emitters, identical properties)",
+   "rank": "support"
+  },
+  {
+   "name": "CandyBits04",
+   "role": "candy bits (debris)",
+   "class": "ParticleEmitter",
+   "parent": "B1_Bit04",
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Right",
+    "Speed": [
+     11,
+     14
+    ],
+    "SpreadAngle": [
+     3,
+     3
+    ],
+    "Drag": 3.2,
+    "Acceleration": [
+     0,
+     -11,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -220,
+     220
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 4.0,
+    "FlipbookLayout": "Grid2x2",
+    "Size": [
+     [
+      0,
+      0.5,
+      0
+     ],
+     [
+      0.07,
+      1.9,
+      0
+     ],
+     [
+      0.2,
+      1.75,
+      0
+     ],
+     [
+      0.5,
+      1.5,
+      0
+     ],
+     [
+      0.8,
+      1.1,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.9,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Lifetime": [
+     0.8,
+     0.95
+    ],
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": true
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.03
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "red.candy_bits",
+    "kind": "red: candy_bits_2x2.png",
+    "grid": "2x2"
+   },
+   "tag": "[I] red b1 (10 emitters, identical properties)",
+   "rank": "support"
+  },
+  {
+   "name": "CandyBits05",
+   "role": "candy bits (debris)",
+   "class": "ParticleEmitter",
+   "parent": "B1_Bit05",
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Right",
+    "Speed": [
+     11,
+     14
+    ],
+    "SpreadAngle": [
+     3,
+     3
+    ],
+    "Drag": 3.2,
+    "Acceleration": [
+     0,
+     -11,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -220,
+     220
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 4.0,
+    "FlipbookLayout": "Grid2x2",
+    "Size": [
+     [
+      0,
+      0.5,
+      0
+     ],
+     [
+      0.07,
+      1.9,
+      0
+     ],
+     [
+      0.2,
+      1.75,
+      0
+     ],
+     [
+      0.5,
+      1.5,
+      0
+     ],
+     [
+      0.8,
+      1.1,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.9,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Lifetime": [
+     0.8,
+     0.95
+    ],
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": true
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.03
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "red.candy_bits",
+    "kind": "red: candy_bits_2x2.png",
+    "grid": "2x2"
+   },
+   "tag": "[I] red b1 (10 emitters, identical properties)",
+   "rank": "support"
+  },
+  {
+   "name": "CandyBits06",
+   "role": "candy bits (debris)",
+   "class": "ParticleEmitter",
+   "parent": "B1_Bit06",
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Right",
+    "Speed": [
+     11,
+     14
+    ],
+    "SpreadAngle": [
+     3,
+     3
+    ],
+    "Drag": 3.2,
+    "Acceleration": [
+     0,
+     -11,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -220,
+     220
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 4.0,
+    "FlipbookLayout": "Grid2x2",
+    "Size": [
+     [
+      0,
+      0.5,
+      0
+     ],
+     [
+      0.07,
+      1.9,
+      0
+     ],
+     [
+      0.2,
+      1.75,
+      0
+     ],
+     [
+      0.5,
+      1.5,
+      0
+     ],
+     [
+      0.8,
+      1.1,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.9,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Lifetime": [
+     0.8,
+     0.95
+    ],
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": true
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.03
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "red.candy_bits",
+    "kind": "red: candy_bits_2x2.png",
+    "grid": "2x2"
+   },
+   "tag": "[I] red b1 (10 emitters, identical properties)",
+   "rank": "support"
+  },
+  {
+   "name": "CandyBits07",
+   "role": "candy bits (debris)",
+   "class": "ParticleEmitter",
+   "parent": "B1_Bit07",
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Right",
+    "Speed": [
+     11,
+     14
+    ],
+    "SpreadAngle": [
+     3,
+     3
+    ],
+    "Drag": 3.2,
+    "Acceleration": [
+     0,
+     -11,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -220,
+     220
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 4.0,
+    "FlipbookLayout": "Grid2x2",
+    "Size": [
+     [
+      0,
+      0.5,
+      0
+     ],
+     [
+      0.07,
+      1.9,
+      0
+     ],
+     [
+      0.2,
+      1.75,
+      0
+     ],
+     [
+      0.5,
+      1.5,
+      0
+     ],
+     [
+      0.8,
+      1.1,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.9,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Lifetime": [
+     0.8,
+     0.95
+    ],
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": true
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.03
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "red.candy_bits",
+    "kind": "red: candy_bits_2x2.png",
+    "grid": "2x2"
+   },
+   "tag": "[I] red b1 (10 emitters, identical properties)",
+   "rank": "support"
+  },
+  {
+   "name": "CandyBits08",
+   "role": "candy bits (debris)",
+   "class": "ParticleEmitter",
+   "parent": "B1_Bit08",
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Right",
+    "Speed": [
+     11,
+     14
+    ],
+    "SpreadAngle": [
+     3,
+     3
+    ],
+    "Drag": 3.2,
+    "Acceleration": [
+     0,
+     -11,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -220,
+     220
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 4.0,
+    "FlipbookLayout": "Grid2x2",
+    "Size": [
+     [
+      0,
+      0.5,
+      0
+     ],
+     [
+      0.07,
+      1.9,
+      0
+     ],
+     [
+      0.2,
+      1.75,
+      0
+     ],
+     [
+      0.5,
+      1.5,
+      0
+     ],
+     [
+      0.8,
+      1.1,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.9,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Lifetime": [
+     0.8,
+     0.95
+    ],
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": true
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.03
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "red.candy_bits",
+    "kind": "red: candy_bits_2x2.png",
+    "grid": "2x2"
+   },
+   "tag": "[I] red b1 (10 emitters, identical properties)",
+   "rank": "support"
+  },
+  {
+   "name": "CandyBits09",
+   "role": "candy bits (debris)",
+   "class": "ParticleEmitter",
+   "parent": "B1_Bit09",
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Right",
+    "Speed": [
+     11,
+     14
+    ],
+    "SpreadAngle": [
+     3,
+     3
+    ],
+    "Drag": 3.2,
+    "Acceleration": [
+     0,
+     -11,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -220,
+     220
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 4.0,
+    "FlipbookLayout": "Grid2x2",
+    "Size": [
+     [
+      0,
+      0.5,
+      0
+     ],
+     [
+      0.07,
+      1.9,
+      0
+     ],
+     [
+      0.2,
+      1.75,
+      0
+     ],
+     [
+      0.5,
+      1.5,
+      0
+     ],
+     [
+      0.8,
+      1.1,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.9,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Lifetime": [
+     0.8,
+     0.95
+    ],
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": true
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.03
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "red.candy_bits",
+    "kind": "red: candy_bits_2x2.png",
+    "grid": "2x2"
+   },
+   "tag": "[I] red b1 (10 emitters, identical properties)",
+   "rank": "support"
+  },
+  {
+   "name": "CandyBits10",
+   "role": "candy bits (debris)",
+   "class": "ParticleEmitter",
+   "parent": "B1_Bit10",
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Right",
+    "Speed": [
+     11,
+     14
+    ],
+    "SpreadAngle": [
+     3,
+     3
+    ],
+    "Drag": 3.2,
+    "Acceleration": [
+     0,
+     -11,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -220,
+     220
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 4.0,
+    "FlipbookLayout": "Grid2x2",
+    "Size": [
+     [
+      0,
+      0.5,
+      0
+     ],
+     [
+      0.07,
+      1.9,
+      0
+     ],
+     [
+      0.2,
+      1.75,
+      0
+     ],
+     [
+      0.5,
+      1.5,
+      0
+     ],
+     [
+      0.8,
+      1.1,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.9,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Lifetime": [
+     0.8,
+     0.95
+    ],
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": true
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.03
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "red.candy_bits",
+    "kind": "red: candy_bits_2x2.png",
+    "grid": "2x2"
+   },
+   "tag": "[I] red b1 (10 emitters, identical properties)",
+   "rank": "support"
+  },
+  {
+   "name": "GlintTail",
+   "role": "glint tail",
+   "class": "ParticleEmitter",
+   "parent": [
+    "B1_Glint1",
+    "B1_Glint2",
+    "B1_Glint3"
+   ],
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": [
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     45
+    ],
+    "RotSpeed": [
+     -30,
+     30
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 4.0,
+    "FlipbookLayout": "Grid4x4",
+    "Size": [
+     [
+      0,
+      2.7,
+      0
+     ],
+     [
+      0.15,
+      3.1,
+      0
+     ],
+     [
+      0.6,
+      2.6,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.86,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Lifetime": [
+     0.75,
+     0.75
+    ],
+    "FlipbookMode": "OneShot"
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.365
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "red.glint_legendary",
+    "kind": "red: glint_legendary_4x4.png",
+    "grid": "4x4",
+    "frames": 16,
+    "edgeFrames": {
+     "first": 0.48,
+     "last": 0.0
+    }
+   },
+   "tag": "[I] red b1 (3 emitters)",
+   "rank": "support"
+  }
+ ],
+ "firing": {
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: the template ships every emitter, beam, trail and light Enabled false (the editor preview is off); FxPlayer clones it and never enables a burst layer"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Burst",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 30,
+     "layer": "CandyBits01",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 30,
+     "layer": "CandyBits02",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 30,
+     "layer": "CandyBits03",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 30,
+     "layer": "CandyBits04",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 30,
+     "layer": "CandyBits05",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 30,
+     "layer": "CandyBits06",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 30,
+     "layer": "CandyBits07",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 30,
+     "layer": "CandyBits08",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 30,
+     "layer": "CandyBits09",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 30,
+     "layer": "CandyBits10",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 365,
+     "layer": "GlintTail",
+     "action": "Emit(1) on the next slot"
+    },
+    {
+     "t_ms": 490,
+     "layer": "GlintTail",
+     "action": "Emit(1) on the next slot"
+    },
+    {
+     "t_ms": 615,
+     "layer": "GlintTail",
+     "action": "Emit(1) on the next slot"
+    }
+   ],
+   "cleanup_ms": 1300
+  }
+ },
+ "scale": {
+  "referenceStuds": 5,
+  "reference": "the 5-stud altar dice",
+  "s": 1
+ },
+ "unknowns": [],
+ "verify": {
+  "librarySheets": [
+   "none: the baseline run had no library study"
+  ]
+ },
+ "solids": [
+  {
+   "name": "Dice",
+   "kind": "altar_dice",
+   "center": [
+    0,
+    0,
+    0
+   ],
+   "tag": "[M] ROLL-SPEC 5.1/5.3: the 5-stud dice"
+  }
+ ]
+}

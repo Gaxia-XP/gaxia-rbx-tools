@@ -13,8 +13,23 @@ type Mover = Mover.Mover
 
 local Surfaces = {}
 
+-- Getting into water (F20): off a floor up to SWIM_IN over the surface (measured at 0.5, 4 and 12), the feet
+-- going up to SWIM_DEEP under it on the way in (6.6 from 12 over; 3.8 to 4.3 while swimming).
+Surfaces.SWIM_IN = 12
+Surfaces.SWIM_DEEP = 7
+
 export type Area = { min: vector, max: vector, cell: number }
-export type Spot = { id: number, pos: vector, normal: vector, ref: Ref, col: number, row: number, course: boolean }
+export type Spot = {
+	id: number,
+	pos: vector,
+	normal: vector,
+	ref: Ref,
+	col: number,
+	row: number,
+	course: boolean,
+	water: boolean?, -- a spot on water: swum, not stood on (the surface point)
+	head: number?, -- a water spot with something over it: the free height over the surface (to half a stud)
+}
 export type Scan = {
 	area: Area, -- the bounding box of everything scanned
 	spots: { Spot },
@@ -135,6 +150,54 @@ function Surfaces.scan(
 		return id
 	end
 
+	-- Water hit at (x, z): a spot on its surface to swim at (F20: the body swims with its feet about 4 studs
+	-- under the surface and its head just over it), unless a kill part touches that body or a solid stands in the
+	-- water there. Only the column's middle is tried for solids: the water against a bank's face is where the
+	-- body gets in and out, though its centre never comes that near.
+	-- A kill part is looked for as deep as the feet go getting in (SWIM_DEEP), not only where they swim.
+	-- What is over the water matters where the body gets in or out: `head` is the free height over the surface
+	-- when something is over it lower than a body standing on the highest floor the water is entered from.
+	local swimSize = vector.create(m.bodyWidth, Surfaces.SWIM_DEEP + 1, m.bodyWidth)
+	local swimCore = vector.create(0.5, 5, 0.5)
+	local headMax = Surfaces.SWIM_IN + m.bodyHeight
+	local function waterAt(hit: World.Hit, col: number, row: number): number?
+		local body = hit.position - vector.create(0, 1.5, 0)
+		local deep = hit.position - vector.create(0, (Surfaces.SWIM_DEEP - 1) / 2, 0)
+		if world:hazardAt(deep, swimSize) ~= nil or world:clear(body, swimCore) ~= nil then
+			return nil
+		end
+		local function free(h: number): boolean
+			return world:clear(hit.position + vector.create(0, (1 + h) / 2, 0), vector.create(0.5, h - 1, 0.5)) == nil
+		end
+		local head: number? = nil
+		if not free(headMax) then
+			local lo, hi = 1, headMax
+			while hi - lo > 0.5 do
+				local mid = (lo + hi) / 2
+				if free(mid) then
+					lo = mid
+				else
+					hi = mid
+				end
+			end
+			head = lo
+		end
+		local id = #scan.spots + 1
+		scan.spots[id] = {
+			id = id,
+			pos = hit.position,
+			normal = vector.create(0, 1, 0),
+			ref = hit.ref,
+			col = col,
+			row = row,
+			course = isCourse(hit.ref),
+			water = true,
+			head = head,
+		}
+		table.insert(added, id)
+		return id
+	end
+
 	-- Cast one column from `top` down to `bottom`: the new spot ids (top first), and whether water ended it.
 	local function castSlice(x: number, z: number, col: number, row: number, top: number, bottom: number): ({ number }, boolean)
 		local ids = {}
@@ -150,6 +213,10 @@ function Surfaces.scan(
 			end
 			if hit.water then
 				table.insert(scan.water, hit.position)
+				local id = if keep and not keep(hit.ref) then nil else waterAt(hit, col, row)
+				if id then
+					table.insert(ids, id)
+				end
 				return ids, true
 			end
 			if keep and hit.normal.y >= walkable and not keep(hit.ref) then

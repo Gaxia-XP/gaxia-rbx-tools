@@ -1,6 +1,6 @@
 # Lane: UGC and store
 
-UGC accessories and classic clothing, game passes, developer products and prices, badges, the game icon and thumbnails, and store copy.
+UGC accessories and classic clothing, game passes, developer products and prices, badges, the game icon and thumbnails, store copy, and the Content Ratings Questionnaire.
 
 Everything here spends money or publishes, so every create, update, upload and publish needs the owner's OK, item by item. Quote the fee and check the balance first.
 
@@ -19,14 +19,33 @@ Everything here spends money or publishes, so every create, update, upload and p
 ## Route deeper
 | The work is | Load | Read |
 |---|---|---|
-| UGC accessory, fees, limits, group upload | `roblox-mcp:blender-modeling` | `ugc-items.md` |
+| UGC accessory, fees, limits, group upload | `gaxia-rbx-tools:blender-modeling` | `ugc-items.md` |
 | Classic shirt or pants | — | `ugc-items.md` (classic clothing) |
-| Create or update products, passes, badges | `rbx-open-cloud-usage` (or the `monetize` tool) | `roblox-official-skills.md` |
+| Create or update products, passes, badges | `scripting/references/permissions-and-open-cloud.md` (or the `monetize` tool) | `roblox-official-skills.md` |
 | Receipt handling for a product | the systems lane | `systems.md` |
-| Icon, thumbnails, short video | no dedicated skill: Studio screenshots or Blender renders | project memory (store thumbnail style, icon approval first, no small rates) |
-| Game pass: create or reprice | `monetize` tool / `rbx-open-cloud-usage` | this file |
+| Icon and thumbnails | `gaxia-rbx-tools:game-thumbnails` (captures: Studio screenshots or Blender renders) | project memory (store thumbnail style, icon approval first, no small rates) |
+| Short video | no dedicated skill: Studio capture | project memory |
+| Store copy (name, description) | — | this file, "Store copy" |
+| Game pass: create or reprice | `monetize` tool / `scripting/references/permissions-and-open-cloud.md` | this file |
 | Game pass effect (x2, coil, VIP perk) | the systems lane | `systems.md` (ownership: `UserOwnsGamePassAsync` + `PromptGamePassPurchaseFinished`, not ProcessReceipt) |
 | Shop UI | the ui lane | `ui.md` |
+| Content Ratings Questionnaire (IARC + Roblox questions, maturity label, "Not Compliant" tag): draft the answers from read-only checks | — (the owner submits in Creator Hub) | `../content-rating.md` |
+
+## Store copy (name, description)
+- **Creator Hub never says which word it rejected.** It shows "New universe name or description has been rejected" under both fields.
+- obby-for-robux, 2026-11-15: the first mini game description failed. The retry passed after five likely triggers came out:
+  - "crack" → "melt";
+  - "can't be cashed out / no real-world value" → "in-game currencies only";
+  - "beat" → "outlast";
+  - "fights" → "throwing";
+  - the newest emoji 🟥 🧊 (2019) → 🔴 💧.
+- Which one did it is unknown, so keep all five out from the start.
+- Emoji with the U+FE0F variation character (❤️) pass: the live text already had one.
+- **If text is rejected:**
+  1. Reload the page.
+  2. Save the name alone.
+  3. Add the description one section at a time, saving after each section.
+- Keep every claim true to the code, and follow the owner's marketing rules: no small earn rates, no "Robux" in store text.
 
 ## Plan and verify
 - **Plan line:** "Create X at P R$ (group gets G); needs your OK: [list]; after OK, update + verify with `monetize list`."

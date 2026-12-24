@@ -1,4 +1,4 @@
-# คู่มือติดตั้ง Roblox MCP
+# คู่มือติดตั้ง Gaxia RBX Tools
 
 ระบบนี้ทำอะไร: พิมพ์คำสั่ง (ไทย/อังกฤษ) → AI หลายตัวแบ่งงาน → ผลลัพธ์โผล่ใน Roblox Studio ทันที
 
@@ -17,7 +17,7 @@
 
 ---
 
-> **`<REPO>`** = โฟลเดอร์ที่คุณ clone repo นี้ไว้ (เช่น `C:\dev\Roblox-MCP`)
+> **`<REPO>`** = โฟลเดอร์ที่คุณ clone repo นี้ไว้ (เช่น `C:\dev\gaxia-rbx-tools`)
 > แทนที่ `<REPO>` ในทุกคำสั่งด้วย path จริงของคุณ — โดยเฉพาะ `claude mcp add` (ขั้น 5 ทาง A) ที่ต้องใช้ path เต็ม
 
 ---
@@ -26,13 +26,40 @@
 
 พิมพ์ใน Claude Code:
 ```
-/plugin marketplace add Gaxia-XP/Roblox-MCP
-/plugin install roblox-mcp@roblox-mcp
+/plugin marketplace add Gaxia-XP/gaxia-rbx-tools
+/plugin install gaxia-rbx-tools@gaxia-rbx-tools
 ```
-รีสตาร์ต Claude Code แล้วพิมพ์ `/roblox-mcp:setup` — skill นี้จะติดตั้ง dependencies และ plugin ของ Studio (พร้อม token) ให้เอง แล้วพาเปิด HTTP ใน Studio และตรวจการเชื่อมต่อ
+รีสตาร์ต Claude Code แล้วพิมพ์ `/gaxia-rbx-tools:setup` — skill นี้จะติดตั้ง dependencies และ plugin ของ Studio (พร้อม token) ให้เอง แล้วพาเปิด HTTP ใน Studio และตรวจการเชื่อมต่อ
 ได้ครบทั้ง MCP server (`roblox`, `blender`), subagents 8 ตัว และ skills ใช้ได้ทุก project
 
 ถ้าติดตั้งแบบนี้แล้ว ข้ามขั้น 1–5 ด้านล่างได้เลย
+
+---
+
+<!-- rename-sweep: keep-start -->
+## ย้ายเครื่องที่เคยติดตั้ง `roblox-mcp` (ก่อน v8.0.0)
+
+ตั้งแต่ v8.0.0 repo, plugin และ marketplace ชื่อ `gaxia-rbx-tools` (เดิม `roblox-mcp`) ชื่อ tool จึงเปลี่ยนเป็น `mcp__plugin_gaxia-rbx-tools_roblox__*` / `mcp__plugin_gaxia-rbx-tools_blender__*` และ skill/agent เป็น `gaxia-rbx-tools:<ชื่อ>` เครื่องที่ติดตั้งชื่อเดิมไว้ต้องทำครั้งเดียว:
+
+1. ถอนชื่อเดิม (ใน terminal):
+   ```
+   claude plugin uninstall roblox-mcp@roblox-mcp
+   claude plugin marketplace remove roblox-mcp
+   ```
+2. ติดตั้งชื่อใหม่:
+   ```
+   claude plugin marketplace add Gaxia-XP/gaxia-rbx-tools
+   claude plugin install gaxia-rbx-tools@gaxia-rbx-tools
+   ```
+3. เปิด `~/.claude/settings.json` ตรวจว่า `enabledPlugins` มี `"gaxia-rbx-tools@gaxia-rbx-tools": true` และไม่มี `roblox-mcp@roblox-mcp` เหลือ และ `extraKnownMarketplaces` ไม่มี entry `roblox-mcp` แล้ว
+4. ปิดแล้วเปิด Claude Code ทุก session ใหม่ (ครั้งแรกจะ `npm install` ในโฟลเดอร์ cache ใหม่ รอสักครู่)
+5. ติดตั้ง Studio plugin ใหม่: `/gaxia-rbx-tools:setup` หรือ `.\sync-plugin.ps1` สคริปต์จะลบ `RobloxMCP.lua` ตัวเก่าให้ (ถ้ามีสองตัว Studio จะโหลดทั้งคู่) แล้ว reload plugin ในทุกหน้าต่าง Studio ปุ่ม toolbar ชื่อ **Gaxia RBX Tools** แล้ว
+6. Blender: รัน `.\sync-blender-addon.ps1` (ลบ `RobloxMCP_Blender.py` ให้) แล้วปิด **Roblox MCP Blender Bridge** เปิด **Gaxia RBX Tools Blender Bridge** แทน
+7. project อื่นที่มี allow entry หรือสคริปต์ที่เขียนชื่อ `mcp__plugin_roblox-mcp_*` ต้องแก้เป็นชื่อใหม่เอง (ไม่งั้นจะถาม permission ใหม่ หรือสคริปต์เรียก tool ไม่เจอ)
+8. (ไม่บังคับ) ใน clone เดิม: `git remote set-url origin https://github.com/Gaxia-XP/gaxia-rbx-tools.git` (GitHub redirect ให้อยู่แล้ว)
+
+ไม่ต้องย้ายอะไรใน `%LOCALAPPDATA%\Roblox-MCP` (token, refs, luau-lsp) และ env `ROBLOX_MCP_*` / `BLENDER_MCP_*` กับ port 8765/8766 ยังเหมือนเดิม
+<!-- rename-sweep: keep-end -->
 
 ---
 
@@ -58,7 +85,7 @@ cd <REPO>
 ```
 หรือคำสั่งสั้นๆ:
 ```powershell
-Copy-Item <REPO>\plugin\RobloxMCP.lua "$env:LOCALAPPDATA\Roblox\Plugins\" -Force
+Copy-Item <REPO>\plugin\GaxiaRbxTools.lua "$env:LOCALAPPDATA\Roblox\Plugins\" -Force
 Remove-Item "$env:LOCALAPPDATA\Roblox\Plugins\MultiAIPlugin.lua" -ErrorAction SilentlyContinue   # ชื่อไฟล์เก่าก่อน v7.9.0
 ```
 
@@ -87,7 +114,7 @@ Server เปิดพอร์ต `127.0.0.1:8765` และ plugin จะ **�
 - **Host check (เปิดอัตโนมัติ):** server รับเฉพาะ request ที่ Host เป็น `127.0.0.1:8765`/`localhost:8765` — กันการโจมตีแบบ DNS-rebinding จากแท็บเบราว์เซอร์
 - **Shared-secret token (ออปชัน แนะนำถ้าเครื่องมีหลาย process/หลายผู้ใช้):**
   1. server: ตั้ง env `ROBLOX_MCP_TOKEN` (เช่นใน `.mcp.json` ใส่ `"env": { "ROBLOX_MCP_TOKEN": "ค่าสุ่มยาวๆ" }`)
-  2. plugin: เปิด `plugin/RobloxMCP.lua` ตั้ง `local AUTH_TOKEN = "ค่าเดียวกัน"` แล้วรัน `sync-plugin.ps1` + reload plugin
+  2. plugin: รัน `setx ROBLOX_MCP_TOKEN "ค่าเดียวกัน"` ครั้งเดียว เปิด PowerShell ใหม่ แล้วรัน `.\sync-plugin.ps1` (มันใส่ token ให้ในไฟล์ที่ติดตั้ง และใช้ค่านี้ทุกครั้งที่ sync) + reload plugin
   - ตั้งทั้งสองฝั่งให้ตรงกัน ถ้าตั้งฝั่งเดียว plugin จะต่อไม่ติด (401). เว้นว่างทั้งคู่ = ไม่ใช้ token (ค่าเริ่มต้น)
 
 ---
@@ -99,11 +126,11 @@ Plugin **auto-connect เอง** เมื่อ Studio เปิด — ไม
 
 ตรวจที่ Output (View → Output):
 ```
-[Roblox MCP] Plugin v7.18.1 started - polling http://127.0.0.1:8765
-[Roblox MCP] Connected to http://127.0.0.1:8765
+[Gaxia RBX Tools] Plugin v8.16.0 started - polling http://localhost:8765
+[Gaxia RBX Tools] Connected to http://localhost:8765
 ```
 
-คลิกปุ่ม **Roblox MCP** ที่ toolbar เพื่อเปิดแผงของ plugin: ดูสถานะ, กด **Pause** / **Resume**, เลือก AI session ที่ควบคุมหน้าต่างนี้ และดูคำสั่งล่าสุด
+คลิกปุ่ม **Gaxia RBX Tools** ที่ toolbar เพื่อเปิดแผงของ plugin: ดูสถานะ, กด **Pause** / **Resume**, เลือก AI session ที่ควบคุมหน้าต่างนี้ และดูคำสั่งล่าสุด
 
 ### 2. เปิด Claude Code
 ถ้าติดตั้งแบบ plugin เปิด Claude Code ใน project ไหนก็ได้ — skill `orchestrator` จะทำงานเองเมื่อสั่งให้สร้าง/แก้เกม
@@ -111,9 +138,9 @@ Plugin **auto-connect เอง** เมื่อ Studio เปิด — ไม
 ตรวจ MCP — พิมพ์ `/mcp` ใน Claude Code → ควรเห็น `roblox: connected`
 หรือสั่งให้ AI เรียก `studio` action `status`:
 ```json
-{ "pluginConnected": true, "ready": true, "serverVersion": "7.18.1", "plugin": { "version": "7.18.1", ... }, ... }
+{ "pluginConnected": true, "ready": true, "serverVersion": "8.16.0", "plugin": { "version": "8.16.0", ... }, ... }
 ```
-ถ้ามี `hint` บอกว่า plugin เก่ากว่า server → รัน `.\sync-plugin.ps1` (หรือ `/roblox-mcp:setup`) แล้ว reload plugin ใน Studio
+ถ้ามี `hint` บอกว่า plugin เก่ากว่า server → รัน `.\sync-plugin.ps1` (หรือ `/gaxia-rbx-tools:setup`) แล้ว reload plugin ใน Studio
 
 **ออปชัน — ให้ AI gen ภาพ concept ได้:** ตั้ง env `OPENAI_API_KEY` หรือ `GEMINI_API_KEY` ก่อนเปิด Claude Code (ไม่ตั้งก็ยังหา reference จากเว็บและวาด sketch ได้)
 
@@ -150,12 +177,12 @@ Orchestrator จะ:
 
 | อาการ | ทางแก้ |
 |---|---|
-| Tool ใดๆ คืน `"timeout"` | สั่ง AI เรียก `studio` action `status` ก่อน — ถ้า `pluginConnected: false` → ตรวจว่า Studio เปิดอยู่ และ Output มี `[Roblox MCP] Connected` หรือไม่ (แผง Roblox MCP จะบอกสาเหตุถ้ายังต่อไม่ติด) |
+| Tool ใดๆ คืน `"timeout"` | สั่ง AI เรียก `studio` action `status` ก่อน — ถ้า `pluginConnected: false` → ตรวจว่า Studio เปิดอยู่ และ Output มี `[Gaxia RBX Tools] Connected` หรือไม่ (แผง Gaxia RBX Tools จะบอกสาเหตุถ้ายังต่อไม่ติด) |
 | Output แจ้ง `Http requests are not enabled` | ลืมเปิด HTTP ในขั้น 4 |
 | `design generate` ใช้ไม่ได้ (ไม่มี key) | ตั้ง `OPENAI_API_KEY` หรือ `GEMINI_API_KEY` แล้วเปิด Claude Code ใหม่ — หรือใช้ `design fetch` (reference จากเว็บ) / `design sketch` (วาดเอง) แทน |
 | `/mcp` ไม่เห็น `roblox` | ติดตั้งแบบ plugin (ทางลัด) หรือ `claude mcp add --scope user roblox ...` (ขั้น 5) |
 | Plugin โหลดเก่า (ฟีเจอร์ใหม่ไม่ขึ้น, error `unknown command`, หรือ `studio status` มี `hint` ว่า plugin เก่ากว่า server) | รัน `.\sync-plugin.ps1` แล้ว reload plugin ใน Studio (Plugins tab → คลิกขวา MultiAIPlugin → Reload) หรือปิด/เปิด Studio |
-| ไม่เห็นกลุ่ม Roblox MCP ใน Studio | ไฟล์ `.lua` ไม่ได้อยู่ใน plugins folder → รัน sync-plugin.ps1 |
+| ไม่เห็นกลุ่ม Gaxia RBX Tools ใน Studio | ไฟล์ `.lua` ไม่ได้อยู่ใน plugins folder → รัน sync-plugin.ps1 |
 | Plugin แสดง icon ไม่ได้ (Output มี warning) | ไม่กระทบการทำงาน — แค่ไอคอน |
 | ภาพ screenshot จับ taskbar/แอปอื่นปน | `view screenshot` จับเฉพาะหน้าต่าง Studio เสมอ (แม้ถูกบัง) — ถ้าได้ Studio ผิดตัว ดู `warning` แล้วส่ง `studio_target` |
 | Server log `FATAL: ...already in use` | มี server.mjs อีกตัวยึดพอร์ต 8765 อยู่ — ปิดตัวเก่า หรือรันตัวใหม่ด้วย env `ROBLOX_MCP_PORT=<พอร์ตอื่น>` (ถ้าเปลี่ยนพอร์ต ต้องชี้ plugin ไปพอร์ตเดียวกันด้วย ไม่งั้นต่อไม่ติด) |
@@ -171,7 +198,7 @@ Orchestrator จะ:
 
 ### ใน Roblox Studio
 - **Ctrl+Z** — Undo (AI ทุกครั้งห่อด้วย ChangeHistoryService:TryBeginRecording → Undo ใช้ได้)
-- **Roblox MCP** ปุ่ม toolbar — เปิด/ปิดแผง (สถานะ, Pause/Resume, AI sessions, คำสั่งล่าสุด)
+- **Gaxia RBX Tools** ปุ่ม toolbar — เปิด/ปิดแผง (สถานะ, Pause/Resume, AI sessions, คำสั่งล่าสุด)
 - **F5** — Play test
 
 ### Sync plugin หลังแก้
@@ -199,10 +226,12 @@ cd <REPO>
 │   ├── server.mjs                 ← MCP server entrypoint + HTTP bridge + dispatch
 │   ├── tools.mjs                  ← 18 tool schemas (แต่ละตัวมี `action`)
 │   ├── lib/actions.mjs            ← แปลง (tool, action) → คำสั่ง plugin
-│   ├── lib/design.mjs             ← design board (fetch/generate/sketch)
+│   ├── lib/assets/design.mjs      ← design board (fetch/generate/sketch)
 │   └── os-tools.mjs               ← Win32/PowerShell helpers (screenshots, input)
 ├── plugin/
-│   └── RobloxMCP.lua          ← Plugin Studio (auto-connect + status)
+│   ├── src/                       ← โค้ดของ plugin แยกตาม tool (แก้ที่นี่)
+│   ├── build.mjs                  ← รวม src/ เป็นไฟล์เดียว
+│   └── GaxiaRbxTools.lua          ← Plugin Studio ที่ build แล้ว (auto-connect + status)
 ├── blender/                       ← Blender MCP server (7 tools) + add-on
 ├── agents/                        ← Claude Code subagents 8 ตัว (designer/builder/scripter/ui/animator/fx/tester/blender-builder)
 └── skills/                        ← Claude Code skills (orchestrator, studio-tools, ui-design, modeling, mesh-modeling, animation, audio-vfx, building, scripting, asset-vetting, blender-modeling, setup)

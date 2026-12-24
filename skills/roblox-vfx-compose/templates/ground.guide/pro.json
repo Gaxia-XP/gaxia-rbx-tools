@@ -1,0 +1,1805 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "ground_guide_pro",
+  "type": "ground.guide",
+  "variant": "pro",
+  "chapter": "2.36",
+  "family": "ground",
+  "kind": "loop",
+  "style": "pro",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "ParticleEmitter3",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tag": "[M]",
+  "use": "a glowing floor pad (Oval Ring) with a 3-beam tail",
+  "about": "Path, pad and guide: a floor pad with a beam tail, and a line of arrow cards along a path"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Host",
+  "note": "the effect centre (library host part of p24u0043)",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Host",
+  "class": "Part",
+  "size": [
+   9.75,
+   1.0,
+   9.75
+  ],
+  "Transparency": 0,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the effect centre (library host part of p24u0043)",
+  "tag": "[M] p24u0043 host",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Attachment",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p24u0043 Attachment"
+  },
+  {
+   "name": "Start",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p24u0043 Start"
+  },
+  {
+   "name": "End",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    -32.875,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[I] Start + (0, -32.875, 0) from attachmentDistance 32.875; the wide capture (p24u0043_oval-ring-0-2-1_wide_peak.png) shows the beams hanging below the ring and narrowing downward (Width0 at Start > Width1) [needs Studio read]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "ParticleEmitter1",
+   "role": "card",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a card sheet in the library's style (see src)",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.5: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     2
+    ],
+    "Rate": 20,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      1.628,
+      0
+     ],
+     [
+      0.213,
+      4.141,
+      0
+     ],
+     [
+      0.481,
+      2.592,
+      0
+     ],
+     [
+      0.735,
+      3.724,
+      0
+     ],
+     [
+      1,
+      2.445,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#C13638"
+     ],
+     [
+      1,
+      "#C13638"
+     ]
+    ],
+    "LightEmission": 0.5,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 3,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     45,
+     270
+    ],
+    "RotSpeed": [
+     30,
+     30
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p24u0043 Attachment/ParticleEmitter#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p24u0043",
+     "path": "Attachment/ParticleEmitter#1",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": "Attachment",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "ParticleEmitter2",
+   "role": "card",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a card sheet in the library's style (see src)",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     2
+    ],
+    "Rate": 20,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      7,
+      2.025
+     ],
+     [
+      1,
+      7,
+      2.419
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.5,
+      0
+     ],
+     [
+      1,
+      0.5,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0B0406"
+     ],
+     [
+      1,
+      "#0B0406"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     45,
+     270
+    ],
+    "RotSpeed": [
+     30,
+     30
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p24u0043 Attachment/ParticleEmitter#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p24u0043",
+     "path": "Attachment/ParticleEmitter#2",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": "Attachment",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "ParticleEmitter3",
+   "role": "card",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a card sheet in the library's style (see src)",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.5: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     2
+    ],
+    "Rate": 20,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      5,
+      0
+     ],
+     [
+      1,
+      5,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#481314"
+     ],
+     [
+      1,
+      "#481314"
+     ]
+    ],
+    "LightEmission": 0.5,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     45,
+     270
+    ],
+    "RotSpeed": [
+     30,
+     30
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p24u0043 Attachment/ParticleEmitter#3",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p24u0043",
+     "path": "Attachment/ParticleEmitter#3",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": "Attachment",
+   "rank": "hero",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "Lightning",
+   "role": "glow",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a glow sheet in the library's style (see src)",
+    "grid": "single image",
+    "mode": "Loop",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.5: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.soft_halo"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.5,
+     2
+    ],
+    "Rate": 20,
+    "Speed": [
+     5,
+     5
+    ],
+    "SpreadAngle": {
+     "x": 180,
+     "y": 180
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      5,
+      0
+     ],
+     [
+      1,
+      5,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.375,
+      0,
+      0
+     ],
+     [
+      0.56,
+      0.238,
+      0
+     ],
+     [
+      0.784,
+      0.506,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF5757"
+     ],
+     [
+      1,
+      "#FF5757"
+     ]
+    ],
+    "LightEmission": 0.5,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 2,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     45,
+     270
+    ],
+    "RotSpeed": [
+     15,
+     15
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p24u0043 Attachment/Lightning",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p24u0043",
+     "path": "Attachment/Lightning",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.soft_halo is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": "Attachment",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.soft_halo is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "Smoke",
+   "role": "smoke",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a smoke sheet in the library's style (see src)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_puff"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     5,
+     10
+    ],
+    "Rate": 20,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      20,
+      0
+     ],
+     [
+      0.255,
+      19.12,
+      0
+     ],
+     [
+      0.575,
+      15.587,
+      0
+     ],
+     [
+      1,
+      5.253,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.99,
+      0
+     ],
+     [
+      1,
+      0.99,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#271B1C"
+     ],
+     [
+      1,
+      "#271B1C"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0.5,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     45,
+     270
+    ],
+    "RotSpeed": [
+     60,
+     60
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p24u0043 Attachment/Smoke",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p24u0043",
+     "path": "Attachment/Smoke",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [],
+   "parent": "Attachment"
+  },
+  {
+   "name": "Lines",
+   "role": "streak",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a streak sheet in the library's style (see src)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.5: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     2
+    ],
+    "Rate": 10,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.193,
+      5.191,
+      0
+     ],
+     [
+      0.424,
+      1.967,
+      0
+     ],
+     [
+      0.739,
+      4.699,
+      0
+     ],
+     [
+      1,
+      1.311,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1,
+      0.731,
+      0
+     ],
+     [
+      0.236,
+      0.344,
+      0
+     ],
+     [
+      0.6,
+      0.094,
+      0
+     ],
+     [
+      0.799,
+      0.494,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      5,
+      0
+     ],
+     [
+      1,
+      5,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#682727"
+     ],
+     [
+      1,
+      "#682727"
+     ]
+    ],
+    "LightEmission": 0.5,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     45,
+     360
+    ],
+    "RotSpeed": [
+     30,
+     60
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p24u0043 Attachment/Lines",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p24u0043",
+     "path": "Attachment/Lines",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [],
+   "parent": "Attachment"
+  },
+  {
+   "name": "Beam1",
+   "role": "light strip",
+   "class": "Beam",
+   "texture": {
+    "kind": "own art: a light strip sheet in the library's style (see src)",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 3,
+    "Width1": 1,
+    "CurveSize0": 0,
+    "CurveSize1": 0,
+    "Segments": 10,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 2,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#C13638"
+     ],
+     [
+      1,
+      "#C13638"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.079,
+      1,
+      0
+     ],
+     [
+      0.094,
+      0.675,
+      0
+     ],
+     [
+      0.105,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 0.5,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0.2,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p24u0043 Start/Beam#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p24u0043",
+     "path": "Start/Beam#1",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [],
+   "a0": "Start",
+   "a1": "End",
+   "farEnd": "[I] Start + (0, -32.875, 0) from attachmentDistance 32.875; the wide capture (p24u0043_oval-ring-0-2-1_wide_peak.png) shows the beams hanging below the ring and narrowing downward (Width0 at Start > Width1) [needs Studio read]"
+  },
+  {
+   "name": "Beam2",
+   "role": "light strip",
+   "class": "Beam",
+   "texture": {
+    "kind": "own art: a light strip sheet in the library's style (see src)",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 5,
+    "Width1": 3,
+    "CurveSize0": 0,
+    "CurveSize1": 0,
+    "Segments": 10,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 2,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#3E1112"
+     ],
+     [
+      1,
+      "#3E1112"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.079,
+      1,
+      0
+     ],
+     [
+      0.094,
+      0.675,
+      0
+     ],
+     [
+      0.105,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 0.5,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0.1,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p24u0043 Start/Beam#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p24u0043",
+     "path": "Start/Beam#2",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [],
+   "a0": "Start",
+   "a1": "End",
+   "farEnd": "[I] Start + (0, -32.875, 0) from attachmentDistance 32.875; the wide capture (p24u0043_oval-ring-0-2-1_wide_peak.png) shows the beams hanging below the ring and narrowing downward (Width0 at Start > Width1) [needs Studio read]"
+  },
+  {
+   "name": "Beam3",
+   "role": "light strip",
+   "class": "Beam",
+   "texture": {
+    "kind": "own art: a light strip sheet in the library's style (see src)",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 15,
+    "Width1": 8,
+    "CurveSize0": 0,
+    "CurveSize1": 0,
+    "Segments": 10,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 2,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.079,
+      1,
+      0
+     ],
+     [
+      0.094,
+      0.675,
+      0
+     ],
+     [
+      0.105,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p24u0043 Start/Beam#3",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p24u0043",
+     "path": "Start/Beam#3",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [],
+   "a0": "Start",
+   "a1": "End",
+   "farEnd": "[I] Start + (0, -32.875, 0) from attachmentDistance 32.875; the wide capture (p24u0043_oval-ring-0-2-1_wide_peak.png) shows the beams hanging below the ring and narrowing downward (Width0 at Start > Width1) [needs Studio read]"
+  }
+ ],
+ "firing": {
+  "source": {},
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2); beams and trails start Enabled = false"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ParticleEmitter1",
+     "action": "Enabled = true (loop, Rate 20)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ParticleEmitter2",
+     "action": "Enabled = true (loop, Rate 20)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ParticleEmitter3",
+     "action": "Enabled = true (loop, Rate 20)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Lightning",
+     "action": "Enabled = true (loop, Rate 20)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Smoke",
+     "action": "Enabled = true (loop, Rate 20)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Lines",
+     "action": "Enabled = true (loop, Rate 10)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Beam1",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Beam2",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Beam3",
+     "action": "Enabled = true (loop)"
+    }
+   ],
+   "cleanup_ms": "on stop + 10100",
+   "loop": {
+    "layers": [
+     "ParticleEmitter1",
+     "ParticleEmitter2",
+     "ParticleEmitter3",
+     "Lightning",
+     "Smoke",
+     "Lines",
+     "Beam1",
+     "Beam2",
+     "Beam3"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 10100 ms later (the longest loop Lifetime + 100 ms)"
+   }
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 6,
+    "burstParticles": 0,
+    "liveLoop": 380.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 40,
+  "reference": "the largest drawn layer: Smoke at 40 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of Smoke / 40",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E5",
+   "question": "Squash axis and scale",
+   "layers": [
+    "Lines"
+   ],
+   "fallback": "keep the library keys"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "ParticleEmitter1",
+    "ParticleEmitter2",
+    "ParticleEmitter3",
+    "Smoke"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180)",
+   "layers": [
+    "Lightning"
+   ],
+   "fallback": "if it is a full sphere, keep it; if a half cone, use (360, 360)"
+  },
+  {
+   "id": "Q2",
+   "question": "Trail/Beam texture orientation (read 2026-10-17): V (image Y) runs along a Beam and a moving Trail; V=0 sits at a Beam's Attachment0 and at a Trail's head, U=0 on a Trail's Attachment0 edge",
+   "layers": [
+    "Beam1",
+    "Beam2",
+    "Beam3"
+   ],
+   "fallback": "draw along V (axis v, stroke_axis V) with any lead end at the image top; check the strip on the first capture (Wrap phase on a moving Trail is unread)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack24_model/p24u0043_oval-ring-0-2-1_sheet.png",
+   "booth/pack24_model/p24u0043_oval-ring-0-2-1_wide_sheet.png",
+   "booth/pack24_model/p24u0043_oval-ring-0-2-1_sky_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "placementNotes": [
+  "Built by new_recipes.py straight from the catalog unit p24u0043; captures: pack24_model/p24u0043_oval-ring-0-2-1_sheet.png, pack24_model/p24u0043_oval-ring-0-2-1_wide_sheet.png, pack24_model/p24u0043_oval-ring-0-2-1_sky_sheet.png"
+ ],
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "ground.guide",
+  "variant": "pro",
+  "chapter": "2.36",
+  "family": "ground",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "colours #000000 -> #0B0820 (our ink, never pure black)",
+   "ParticleEmitter1: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "ParticleEmitter2: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "ParticleEmitter3: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "Lightning: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "ParticleEmitter1": {
+    "sizePeak": 4.141,
+    "studs1x": 4.141,
+    "studs2x": 8.282,
+    "H1x": 0.828,
+    "H2x": 1.656
+   },
+   "ParticleEmitter2": {
+    "sizePeak": 7.0,
+    "studs1x": 7.0,
+    "studs2x": 14.0,
+    "H1x": 1.4,
+    "H2x": 2.8
+   },
+   "ParticleEmitter3": {
+    "sizePeak": 5.0,
+    "studs1x": 5.0,
+    "studs2x": 10.0,
+    "H1x": 1.0,
+    "H2x": 2.0
+   },
+   "Lightning": {
+    "sizePeak": 5.0,
+    "studs1x": 5.0,
+    "studs2x": 10.0,
+    "H1x": 1.0,
+    "H2x": 2.0
+   },
+   "Smoke": {
+    "sizePeak": 20.0,
+    "studs1x": 20.0,
+    "studs2x": 40.0,
+    "H1x": 4.0,
+    "H2x": 8.0
+   },
+   "Lines": {
+    "sizePeak": 5.191,
+    "studs1x": 5.191,
+    "studs2x": 10.382,
+    "H1x": 1.038,
+    "H2x": 2.076
+   },
+   "Beam1": {
+    "width": 3.0,
+    "H": 0.6
+   },
+   "Beam2": {
+    "width": 5.0,
+    "H": 1.0
+   },
+   "Beam3": {
+    "width": 15.0,
+    "H": 3.0
+   }
+  },
+  "movers": {
+   "Lightning": {
+    "drag": 0.0,
+    "travel_noDrag": 10.0,
+    "lifetimeMax": 2.0
+   }
+  },
+  "planes": {},
+  "fps": {
+   "Smoke": [
+    1.6,
+    3.2
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    3.0,
+    "ParticleEmitter1",
+    "body"
+   ],
+   [
+    2.0,
+    "Lightning",
+    "glow"
+   ],
+   [
+    1.0,
+    "ParticleEmitter3",
+    "body"
+   ],
+   [
+    0.5,
+    "Smoke",
+    "puff"
+   ],
+   [
+    0.0,
+    "Lines",
+    "streak"
+   ],
+   [
+    0.0,
+    "ParticleEmitter2",
+    "body"
+   ]
+  ],
+  "emitTotals": {}
+ }
+}
