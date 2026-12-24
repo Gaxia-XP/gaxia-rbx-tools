@@ -26,7 +26,7 @@ import {
   createCommandQueue,
 } from "./http-bridge.mjs";
 import { classify } from "./effects.mjs";
-import { PLAY_REQUIRED, PLAY_SIDE, NO_PLAY_COPY, VIA_SERVER, sideFrom } from "./play-route.mjs";
+import { PLAY_REQUIRED, PLAY_SIDE, NO_PLAY_COPY, VIA_SERVER, WHILE_PLAYING, sideFrom } from "./play-route.mjs";
 
 // ── Constants (spec §3.6 authoritative table) ──
 const QUEUE_GRACE_MS = 120_000; // queue-wait budget on top of the call's own timeout (Shared Studio D6)
@@ -765,7 +765,7 @@ export function createBrokerCore({
         let runOn = studioId;
         const side = PLAY_SIDE[b.type];
         if (side) {
-          const copy = registry.playCopyOf(studioId, side, t)
+          const copy = registry.playCopyOf(studioId, side, t, WHILE_PLAYING.has(b.type))
             ?? (side === "client" && VIA_SERVER.has(b.type) ? registry.playCopyOf(studioId, "server", t) : null);
           if (copy) runOn = copy;
           else if (PLAY_REQUIRED.has(b.type)) {

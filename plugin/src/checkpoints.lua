@@ -1042,8 +1042,7 @@ local function checkpointApply(cx: any, plan: any): any
             table.insert(doomed, old)
         else
             pcall(function()
-                old.Parent = nil
-                old:Destroy()
+                old.Parent = nil -- left undestroyed, so undo can put it back
             end)
         end
         return new
@@ -1188,8 +1187,7 @@ local function checkpointApply(cx: any, plan: any): any
         end
         local n = 1 + #l:GetDescendants()
         local ok, err = pcall(function()
-            l.Parent = nil
-            l:Destroy()
+            l.Parent = nil -- left undestroyed, so undo can put it back
         end)
         if ok then
             destroyed += n
@@ -1200,7 +1198,6 @@ local function checkpointApply(cx: any, plan: any): any
     for _, old in doomed do
         pcall(function()
             old.Parent = nil
-            old:Destroy()
         end)
     end
     -- values: the root, then every pair and new instance, parents first

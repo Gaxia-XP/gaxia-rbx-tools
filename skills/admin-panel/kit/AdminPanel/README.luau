@@ -3,7 +3,7 @@ ADMIN PANEL: quick start
 
 1. Keep this whole "AdminPanel" folder in ServerScriptService. Nothing else to place.
 2. Press Play. The place creator (and anyone testing in Studio) is Owner.
-3. In game: click the square on the right edge or press F2 for the panel, ; for the command bar.
+3. In game: click the square on the right edge or press F4 for the panel, ; for the command bar.
 4. Give your team access in Settings > Roles (user ids, or a group rank), or in game: role <player> <role>.
 
 Make it yours (one file each)

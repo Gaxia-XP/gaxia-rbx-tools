@@ -170,13 +170,13 @@ export function createRegistry({
   const isPlayCopy = (st) => isPlaySide(st.side);
 
   /** The id of `studioId`'s play-test copy on side `want` ("server" | "client"), or null. */
-  function playCopyOf(studioId, want, t = now()) {
+  function playCopyOf(studioId, want, t = now(), whilePlaying = false) {
     const st = studios.get(studioId);
     if (!st || isPlayCopy(st)) return null;
     const copies = [...studios.values()]
       .filter((c) => isPlayCopy(c) && studioLive(c, t, () => false))
       .map((c) => ({ id: c.studioId, side: c.side, parent: c.parentId, place: c.placeId, seenAt: c.firstSeenAt }));
-    return pickPlayCopy({ id: studioId, place: st.placeId, playing: !!currentPlay(st, t) }, copies, want);
+    return pickPlayCopy({ id: studioId, place: st.placeId, playing: !!currentPlay(st, t) }, copies, want, whilePlaying);
   }
 
   function touchSession(sessionId, t = now()) {

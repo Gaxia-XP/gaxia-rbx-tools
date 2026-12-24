@@ -27,7 +27,6 @@ Before you start work in an area listed here, read its row: it says what the own
 | `ui style`, container queries | 1 | a rule nested under a query on `.Screen` loses to a plain `#Name` rule whatever the report's priority says: the engine takes the **parent** rule's priority first. The report showed 120003 beating 100037, and lint said nothing. Workaround: give the `.Screen` rule `priority: 300000` | write the parent rule above every `#Name` rule by default, and let `ui lint` flag a query rule that matches but isn't what is shown |
 | `ui lint`, spacing codes | every run | 33 to 47 `crowded` / `near_edge` / `lopsided` items on a HUD the owner approved; the real problems were among them | a way to accept an item in the sheet or by an attribute, and a summary with the hard failures (text, 44 px, off screen) first |
 | `playtest run` `client_code` in a game with no character | 2 | "no report from the client" after the whole timeout; it waits for `CharacterAdded` | run without a character when `Players.CharacterAutoLoads` is false |
-| `view screenshot` during Play | 1 | refused (`CAPTURE_IN_PLAY`); `source: "window"` worked | name `source: "window"` in the error, or fall back to it for a local Studio |
 | `playtest input` `gui` click | 1 | "hits CoreGUI" when Studio's stats bar lay over the button | say which CoreGui, and offer x/y inside the free part |
 | `script sync` and GUIs | 1 | a StyleSheet, its ScreenGui and the InputActions live only in the place: no diff, no review, lost with the place. We wrote an `.rbxm` backup by hand through `SerializationService` | a `ui export` that writes sheet and tree to files and a sync that puts them back |
 | `asset upload` creator | 3 games: two failed uploads, then our own script around it | uploads to the configured creator, not to the place's group; a group place then can't use it. `asset import` and `build texture` already take the place's owner | the same rule for `upload` |
@@ -37,4 +36,5 @@ Before you start work in an area listed here, read its row: it says what the own
 ## Done
 | Area | Fixed by |
 |---|---|
+| `view screenshot` during Play refused (`CAPTURE_IN_PLAY`) | branch `fix/live-test-bugs`: at once, and the window capture stands in on the local server |
 | Hit effect and damage at the contact, not at the release or the click | PR #223, #228, #229 (`audio-vfx/references/projectile-hits.md`) |

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { burstGifSaver, captureViewport, diffViewport, captureUnsupported, rgbaDiff } from "../../lib/studio/viewport-capture.mjs";
+import { burstGifSaver, captureViewport, diffViewport, captureUnsupported, inPlayNote, rgbaDiff } from "../../lib/studio/viewport-capture.mjs";
 
 const sendOf = (answer) => {
   const calls = [];
@@ -37,6 +37,29 @@ test("an older plugin or Studio counts as unsupported; a denied capture is an er
   const denied = await captureViewport(sendOf(() => ({ error: "Studio did not allow", code: "CAPTURE_DENIED" })).send, {});
   assert.equal(denied.isError, true);
   assert.match(denied.content[0].text, /did not allow/);
+});
+
+test("in a play test the window capture stands in, and says what it is", async () => {
+  const inPlayAnswer = () => ({ error: "Studio gave the plugin no screenshot", code: "CAPTURE_IN_PLAY" });
+  const shot = { content: [{ type: "text", text: "window" }] };
+  for (const [name, call] of [
+    ["screenshot", (opts) => captureViewport(sendOf(inPlayAnswer).send, {}, opts)],
+    ["burst", (opts) => captureViewport(sendOf(inPlayAnswer).send, { frames: 4 }, opts)],
+    ["diff", (opts) => diffViewport(sendOf(inPlayAnswer).send, {}, opts)],
+  ]) {
+    assert.equal(await call({ inPlay: async () => shot }), shot, name);
+    const cloud = await call({});
+    assert.equal(cloud.isError, true, `${name}: nothing stands in on the cloud`);
+    assert.equal(cloud.unsupported, undefined, `${name}: not an old plugin`);
+    const broken = await call({ inPlay: async () => { throw new Error("no Studio window"); } });
+    assert.match(broken.content[0].text, /CAPTURE_IN_PLAY.*no Studio window/, name);
+  }
+  // other errors never reach it
+  const denied = await captureViewport(sendOf(() => ({ error: "denied", code: "CAPTURE_DENIED" })).send, {}, { inPlay: async () => shot });
+  assert.equal(denied.isError, true);
+  assert.match(inPlayNote({}), /whole Studio window.*Tell the user.*`gui`/);
+  assert.doesNotMatch(inPlayNote({}), /burst|region/);
+  assert.match(inPlayNote({ frames: 4, region: { x: 0 } }), /one still instead of the burst and without `region`/);
 });
 
 test("diff compares two RGBA frames and returns them as PNGs", async () => {

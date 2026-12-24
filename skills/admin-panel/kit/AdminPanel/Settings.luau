@@ -10,7 +10,7 @@ return {
 	Credit = "Admin Panel",
 
 	-- Keys (Enum.KeyCode names). The on-screen launcher button always works too.
-	PanelKey = "F2",
+	PanelKey = "F4",
 	CommandKey = "Semicolon",
 
 	-- How the staff UI is laid out: "Cards" | "Palette" | "Window" | "Guided". Staff can switch it live.

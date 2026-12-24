@@ -17,6 +17,8 @@ export const PLAY_SIDE = Object.freeze({
   profile_play_mode: "server",
   virtual_input: "client",
   capture_viewport: "client",
+  // the game's log is the test's own; with no test (or no copy) the Edit window's is read
+  get_console_output: "server",
 });
 
 // Commands that only exist in a test: without a play copy they fail here
@@ -26,6 +28,10 @@ export const PLAY_REQUIRED = new Set(["virtual_input"]);
 // Client commands the test's server copy can pass on to its client copy (a
 // play client can't reach the broker over HTTP, so it often has no copy of its own).
 export const VIA_SERVER = new Set(["virtual_input"]);
+
+// Commands the Edit window answers again as soon as it reports no test: a copy
+// whose test just ended still counts as live for a while, and never answers.
+export const WHILE_PLAYING = new Set(["get_console_output"]);
 
 export const NO_PLAY_COPY =
   "needs a running play test: start one with playtest start (and click once in the game view after Studio opens), then try again";
@@ -49,10 +55,12 @@ const fits = (copySide, want) => copySide === "play_solo" || copySide === `play_
  * A copy that names `edit` as its parent wins (newest first). A copy with no
  * parent (a test the user started from Studio's buttons before the copy learned
  * its parent, or an older plugin) is used only while `edit` reports a test, and
- * only when exactly one such copy of the same place fits.
+ * only when exactly one such copy of the same place fits. `whilePlaying` holds a
+ * linked copy to the same report (WHILE_PLAYING).
  */
-export function pickPlayCopy(edit, copies, want) {
+export function pickPlayCopy(edit, copies, want, whilePlaying = false) {
   if (!edit || (want !== "server" && want !== "client")) return null;
+  if (whilePlaying && !edit.playing) return null;
   const ok = copies.filter((c) => c && c.id !== edit.id && fits(c.side, want));
   const linked = ok.filter((c) => c.parent === edit.id).sort((a, b) => (b.seenAt ?? 0) - (a.seenAt ?? 0));
   if (linked.length) return linked[0].id;

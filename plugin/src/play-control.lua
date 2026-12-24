@@ -41,6 +41,7 @@ handlers.start_stop_play = function(payload)
     local mode = tostring(payload.mode or "")
 
     if (mode == "start_play" or mode == "run_server") and not RunService:IsRunning() then
+        STOP_SIGNAL.begin()
         -- What an interrupted `playtest run` left in the place (it stays inert
         -- in this test, whose args carry no run nonce, but goes anyway)
         clearRunLeftovers()
@@ -70,7 +71,7 @@ handlers.start_stop_play = function(payload)
 
     elseif mode == "stop" then
         -- Signal the play-mode server context monitor (see top of file).
-        pcall(function() plugin:SetSetting(MCP_STOP_SIGNAL_KEY, true) end)
+        handlers.__stop_play({})
         task.wait(1.5)
         return { result = "Stop signal sent" }
     end

@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { createCommandQueue, readBody, watchdogBudget } from "../lib/broker/http-bridge.mjs";
 import { PLUGIN_TOKEN_RE, sha256Hex } from "./crypto.mjs";
-import { PLAY_REQUIRED, VIA_SERVER, PLAY_SIDE, NO_PLAY_COPY, isPlaySide, pickPlayCopy, sideFrom } from "../lib/broker/play-route.mjs";
+import { PLAY_REQUIRED, VIA_SERVER, WHILE_PLAYING, PLAY_SIDE, NO_PLAY_COPY, isPlaySide, pickPlayCopy, sideFrom } from "../lib/broker/play-route.mjs";
 
 const STUDIO_ID_RE = /^[0-9a-fA-F:-]{8,64}$/;
 
@@ -209,13 +209,13 @@ export function createRelay({
   const pub = (w) => ({ target: w.target, device: w.device, label: w.label, playing: w.playing });
 
   /** The key of `editKey`'s play-test copy on side `want` ("server" | "client"), or null. */
-  function playCopyFor(editKey, want) {
+  function playCopyFor(editKey, want, whilePlaying = false) {
     const edit = windows.get(editKey);
     if (!edit || edit.playCopy) return null;
     const copies = [...windows.values()]
       .filter((w) => w.deviceId === edit.deviceId && w.playCopy && live(w))
       .map((w) => ({ id: w.studioId, side: w.side, parent: w.parent, place: w.placeId, seenAt: w.firstSeenAt }));
-    const id = pickPlayCopy({ id: edit.studioId, place: edit.placeId, playing: edit.play }, copies, want);
+    const id = pickPlayCopy({ id: edit.studioId, place: edit.placeId, playing: edit.play }, copies, want, whilePlaying);
     return id ? `${edit.deviceId}/${id}` : null;
   }
 
@@ -223,7 +223,7 @@ export function createRelay({
   function routeKey(key, command) {
     const want = PLAY_SIDE[command];
     if (!want) return { key };
-    const copy = playCopyFor(key, want);
+    const copy = playCopyFor(key, want, WHILE_PLAYING.has(command));
     if (copy) return { key: copy, play: want };
     const relay = want === "client" && VIA_SERVER.has(command) ? playCopyFor(key, "server") : null;
     if (relay) return { key: relay, play: "server" };

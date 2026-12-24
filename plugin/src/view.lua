@@ -245,8 +245,11 @@ end
 -- answers "Feature not supported yet"): CaptureService takes the shot, an
 -- EditableImage reads it, and the plugin cuts, shrinks and zstd-packs the
 -- RGBA. It needs no permission. Studio doesn't hand plugins a shot while a
--- play test runs, so then it times out with LEGACY_PLAY.
+-- play test runs: LEGACY_PLAY, at once for a test known here, else after 10 s.
 local function legacyFrame(payload: any, maxWidth: number): (any, string?)
+    if playTestsStartedHere > 0 or RunService:IsRunning() then
+        return nil, "LEGACY_PLAY"
+    end
     local id: any = nil
     -- The plugin's own island (GaxiaRbxToolsIsland, below) stays out of the shot.
     local island: any = game:GetService("CoreGui"):FindFirstChild("GaxiaRbxToolsIsland")
@@ -311,7 +314,7 @@ function legacyCapture(payload: any, why: string): any
         local f, err = legacyFrame(payload, maxWidth)
         if not f then
             if err == "LEGACY_PLAY" then
-                return { error = "Studio gave the plugin no screenshot. While a play test runs, this Studio doesn't let plugins capture the view yet (" .. why .. "). Stop the test, or check the game with playtest player and console.", code = "CAPTURE_IN_PLAY" }
+                return { error = "Studio gave the plugin no screenshot. While a play test runs, this Studio doesn't let plugins capture the view yet (" .. why .. "). On the user's PC, view screenshot source:\"window\" still captures the whole Studio window; or stop the test.", code = "CAPTURE_IN_PLAY" }
             end
             return { error = "screenshot failed: " .. tostring(err), code = "CAPTURE_FAILED" }
         end

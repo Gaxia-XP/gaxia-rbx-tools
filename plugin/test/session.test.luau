@@ -297,6 +297,71 @@ do
     end
     check("cleared on close", settings.MultiAI_PlayRunning == false, settings.MultiAI_PlayRunning)
 
+    -- stop signals: every window's test reads the same settings, and only its own stop ends it
+    local ended = 0
+    StudioTestService.EndTest = function(_self: any, _args: any)
+        ended += 1
+    end
+    -- one 0.5 s tick of this test's watch, as the test of edit window `parent` (nil: Studio's buttons)
+    local function tick(parent: string?): number
+        playLink.parent = parent
+        local before = ended
+        coroutine.resume(spawned[3], 0.5)
+        playLink.parent = nil
+        return ended - before
+    end
+    coroutine.resume(spawned[3]) -- up to its first wait
+    -- `fn` as the edit window `id`, which started `count` tests that still run (each window has its own CoreGui)
+    local coreGuis: { [string]: any } = {}
+    local function as(id: string, count: number, fn: () -> ())
+        local was = studioId
+        studioId, playTestsStartedHere, coreGui = id, count, coreGuis[id] or {}
+        coreGuis[id] = coreGui
+        fakePlaying, fakeServer = false, false
+        fn()
+        fakePlaying, fakeServer = true, true
+        studioId, playTestsStartedHere, coreGui = was, 0, {}
+    end
+    local function stop(id: string, count: number)
+        as(id, count, function() handlers.__stop_play({}) end)
+    end
+    local function begin(id: string, count: number)
+        as(id, count, STOP_SIGNAL.begin)
+    end
+    stop("window-A", 1)
+    check("a stop leaves another window's test running", tick("window-B") == 0)
+    check("a stop leaves a test from Studio's buttons running", tick(nil) == 0)
+    check("a stop ends its own window's test", tick("window-A") == 1)
+    check("and only once", tick("window-A") == 0)
+    stop("window-A", 1)
+    stop("window-B", 1)
+    check("two windows' stops don't overwrite each other", tick("window-A") == 1 and tick("window-B") == 1)
+    stop("window-A", 0)
+    check("a stop with no test of its own spares a test another window started", tick("window-B") == 0)
+    check("it ends a test of this place started from Studio's buttons", tick(nil) == 1)
+    settings[STOP_SIGNAL.place] = `{os.time()}|0:Other place`
+    check("not one of another place", tick(nil) == 0)
+    settings[STOP_SIGNAL.place] = `{os.time() - 60}|0:Place1`
+    check("nor one that began after the stop", tick(nil) == 0)
+    local before = ended
+    handlers.__stop_play({})
+    check("a stop that reaches the test's own copy ends that test at once", ended == before + 1)
+    -- around a start
+    settings[STOP_SIGNAL.place] = nil
+    stop("window-A", 0)
+    begin("window-A", 0)
+    check("a stop sent before a start doesn't end the new test", tick("window-A") == 0)
+    stop("window-A", 0) -- the pre-playtest snapshot runs: not counted yet
+    check("a stop sent while the test is starting ends it", tick("window-A") == 1)
+    stop("window-A", 1)
+    begin("window-A", 1)
+    check("a second start doesn't drop the stop of the test that runs", tick("window-A") == 1)
+    -- the plugin reloads during the test: a new studio id, nothing counted, the same CoreGui
+    begin("window-A", 0)
+    coreGuis["window-A2"] = coreGuis["window-A"]
+    stop("window-A2", 0)
+    check("a stop after a plugin reload still ends the test", tick("window-A") == 1)
+
     task.spawn, task.wait = realSpawn, realWait
     fakePlaying, fakeServer = false, false
     table.clear(settings)

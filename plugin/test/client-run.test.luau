@@ -580,11 +580,13 @@ do
     end
     plant(place.sss, "Script", TEST_SCRIPT_NAME)
     plant(place.sps, "LocalScript", CLIENT_PREFIX .. "OLD-3")
+    settings[STOP_SIGNAL.own .. studioId] = true
     local started = handlers.start_stop_play({ mode = "start_play" })
     check("playtest start: started", started.result == "Play mode started", started.result)
     check("playtest start: its test args carry no run nonce", studio.args and studio.args.mcp_run == nil)
     check("playtest start: leftovers cleared before the test", #place.sss:GetChildren() == 0 and table.concat(names(place.sps), ",") == "Controls")
     check("playtest start: counted while it runs", playTestsStartedHere == 1, playTestsStartedHere)
+    check("playtest start: a stop sent before it is dropped", settings[STOP_SIGNAL.own .. studioId] == nil)
     studio.play = function(): any
         return { success = true }
     end
@@ -599,11 +601,16 @@ do
         coroutine.resume(blocked, {})
     end
     check("test ended: no longer counted", playTestsStartedHere == 0, playTestsStartedHere)
+    local during: any = {}
+    settings[STOP_SIGNAL.own .. studioId] = true
     studio.play = function(): any
+        during = { count = playTestsStartedHere, stop = settings[STOP_SIGNAL.own .. studioId] }
         return { success = true, value = "1" }
     end
     local after = handlers.run_script_in_play_mode({ code = "return 1" })
     check("test ended: run works again", after.success == true, after.error)
+    check("run: counted while it runs, so a stop names it", during.count == 1 and playTestsStartedHere == 0, during.count)
+    check("run: a stop sent before it is dropped", during.stop == nil)
     -- run_server, and a start that returns at once (a test already running)
     blocked = nil
     studio.play = function(): any

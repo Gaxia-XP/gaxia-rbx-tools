@@ -45,7 +45,7 @@ Over 90 % of players are on phones (iron rule, orchestrator § Global quality st
 4. Right-click once at the viewport center so keys go to the game.
 5. For each action: act → screenshot → check state (`playtest player` for health/position/leaderstats, `explore find attribute=…` for flags). Note what you saw.
 6. `playtest console channels=["Error","Warning"] lines=20`.
-7. `playtest stop`, exactly once. A stop with nothing playing ends the NEXT test early.
+7. `playtest stop`, after the console: the test's log ends with it.
 8. `view clear` if you highlighted or marked anything. Report.
 
 ## Input and coordinates

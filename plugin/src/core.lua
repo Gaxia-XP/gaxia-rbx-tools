@@ -43,7 +43,6 @@ local PLUGIN_VERSION = "8.16.0"
 
 local SERVER_URL = "http://localhost:8765" -- Studio refuses HttpService requests to private IPs such as 127.0.0.1 ("Request to private/reserved IP addresses is not allowed"); the name localhost still works
 local POLL_INTERVAL = 0.5
-local MCP_STOP_SIGNAL_KEY = "MultiAI_StopPlaySignal"
 local STUDIO_ID_KEY = "MultiAI_StudioId"
 local CONTROL_POLL_INTERVAL = 1.0
 local RETRY_INTERVAL = 2.5 -- after a failed poll
@@ -53,7 +52,7 @@ local PAUSED_INTERVAL = 0.25 -- how often a paused loop checks for Resume
 -- Studio identity: a stable per-Studio-window id the broker uses for routing.
 -- Minted via HttpService:GenerateGUID (32 hex, no braces), persisted with
 -- plugin:SetSetting (the same cross-session persistence class proven by
--- MultiAI_StopPlaySignal). NOT PlaceId (0 for unsaved / identical across
+-- STOP_SIGNAL). NOT PlaceId (0 for unsaved / identical across
 -- windows) nor JobId ("" in Edit). All persistence is pcall-guarded: if
 -- SetSetting/GetSetting fail, the id is still minted per-load (a non-persistent
 -- fallback - strictly no worse than today, which carries no identity at all).
@@ -160,8 +159,8 @@ do
     end
 end
 
--- Play tests that `playtest start` started from this copy of the plugin and
--- that still run. This is the Edit copy, whose RunService:IsRunning() stays
+-- Play tests that `playtest start` or `playtest run` started from this copy of the
+-- plugin and that still run. This is the Edit copy, whose RunService:IsRunning() stays
 -- false during a test, so `playtest run` reads this to refuse a second test.
 local playTestsStartedHere = 0
 
@@ -177,6 +176,23 @@ local playLink: { side: string, parent: string? } = {
         elseif RunService:IsServer() then "play_server"
         else "play_client",
     parent = nil,
+}
+
+-- Plugin settings that ask a running test to end. Every Studio window shares them, so
+-- each says which test it means (see the stop watch below and handlers.__stop_play).
+local STOP_SIGNAL = {
+    own = "GaxiaRbxTools_StopTest_", -- .. the studioId that started the test
+    place = "GaxiaRbxTools_StopPlaceTest", -- "<time>|<PlaceId>:<Name>", for a test started from Studio's buttons
+    -- Call first thing when starting a test: forgets a stop meant for an earlier one, and
+    -- notes on CoreGui, which outlives a reload of the plugin, whose tests this window starts.
+    begin = function()
+        if playTestsStartedHere == 0 then
+            pcall(function()
+                plugin:SetSetting("GaxiaRbxTools_StopTest_" .. studioId, nil)
+                game:GetService("CoreGui"):SetAttribute("GaxiaRbxToolsTestOwner", studioId)
+            end)
+        end
+    end,
 }
 
 -- Header table for every request to a server. ALWAYS carries x-studio-id (re-reading
@@ -263,12 +279,23 @@ if RunService:IsRunning() and not RunService:IsServer() then
         end
     end)
 end
+-- Every running test reads the stop signals (handlers.__stop_play writes them) and
+-- ends only on its own: a test an edit window started, on that window's key; a test
+-- started from Studio's buttons (no parent), on a stop for this place sent since it began.
 if RunService:IsRunning() and RunService:IsServer() then
     task.spawn(function()
+        local began = os.time()
         while task.wait(0.5) do
-            local ok, val = pcall(function() return plugin:GetSetting(MCP_STOP_SIGNAL_KEY) end)
-            if ok and val then
-                pcall(function() plugin:SetSetting(MCP_STOP_SIGNAL_KEY, false) end)
+            local parent = playLink.parent
+            local key = if parent then STOP_SIGNAL.own .. parent else STOP_SIGNAL.place
+            local ok, val = pcall(function() return plugin:GetSetting(key) end)
+            local mine = ok and val == true
+            if not parent then
+                local at, place = string.match(if ok and type(val) == "string" then val else "", "^(%d+)|(.*)$")
+                mine = at ~= nil and place == `{game.PlaceId}:{game.Name}` and (tonumber(at) or 0) >= began
+            end
+            if mine then
+                pcall(function() plugin:SetSetting(key, nil) end)
                 pcall(function() StudioTestService:EndTest({}) end)
             end
         end
@@ -1104,13 +1131,21 @@ handlers.__assign_studio_id = function(payload)
     return { ok = true, studio_id = studioId }
 end
 
--- Arm the Server-context StopPlaySignal watcher (the RunService:IsServer block
--- near the top of this file) so a second session can stop a play test even while
--- THIS plugin's command loop is yielded inside ExecutePlayModeAsync. Only
--- SetSetting - returns immediately, never blocks the control loop.
+-- Signal the Server-context stop watcher (the RunService:IsServer block near the
+-- top of this file) so a second session can stop a play test even while THIS
+-- plugin's command loop is yielded inside ExecutePlayModeAsync. Only SetSetting -
+-- returns immediately, never blocks the control loop.
 handlers.__stop_play = function(_payload)
+    if RunService:IsRunning() and RunService:IsServer() then
+        pcall(function() StudioTestService:EndTest({}) end) -- sent to the test's own copy
+        return { ok = true }
+    end
+    local okOwner, owner = pcall(function() return game:GetService("CoreGui"):GetAttribute("GaxiaRbxToolsTestOwner") end)
     pcall(function()
-        plugin:SetSetting(MCP_STOP_SIGNAL_KEY, true)
+        plugin:SetSetting(STOP_SIGNAL.own .. (if okOwner and type(owner) == "string" then owner else studioId), true)
+        if playTestsStartedHere == 0 then
+            plugin:SetSetting(STOP_SIGNAL.place, `{os.time()}|{game.PlaceId}:{game.Name}`)
+        end
     end)
     return { ok = true }
 end

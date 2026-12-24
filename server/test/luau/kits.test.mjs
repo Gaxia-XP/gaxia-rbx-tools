@@ -25,6 +25,19 @@ function fakeStudio(present) {
   return { calls, send };
 }
 
+test("the admin panel's keys are not the ones Gaxia's own panels use", () => {
+  const settings = readFileSync(join(admin.dir, admin.root, "Settings.luau"), "utf8");
+  const guide = readFileSync(join(admin.dir, "..", "..", "gaxia-packages", "playbooks", "start", "03-client-script.md"), "utf8");
+  const taken = [...guide.match(/Gaxia uses (F2 .*?)\. \|/)[1].matchAll(/\b(F\d+|[A-Z]) \(/g)].map((m) => m[1]);
+  assert.deepEqual(taken, ["F2", "F3", "P"], "the guide's list of Gaxia's keys");
+  const panelKey = settings.match(/PanelKey = "(\w+)"/)[1];
+  const commandKey = settings.match(/CommandKey = "(\w+)"/)[1];
+  assert.ok(!taken.includes(panelKey) && !taken.includes(commandKey), `${panelKey}, ${commandKey}`);
+  for (const text of [admin.next, readFileSync(join(admin.dir, admin.root, "README.luau"), "utf8"), readFileSync(join(admin.dir, "..", "SKILL.md"), "utf8")]) {
+    assert.ok(text.includes(panelKey) && !/\bF2\b/.test(text), `the docs name ${panelKey}`);
+  }
+});
+
 test("every kit has a manifest, one root folder and a real parent service", () => {
   assert.ok(admin, "the admin-panel kit ships");
   for (const kit of kits) {

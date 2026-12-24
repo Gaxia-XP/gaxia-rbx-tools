@@ -44,7 +44,6 @@ local PLUGIN_VERSION = "8.16.0"
 
 local SERVER_URL = "http://localhost:8765" -- Studio refuses HttpService requests to private IPs such as 127.0.0.1 ("Request to private/reserved IP addresses is not allowed"); the name localhost still works
 local POLL_INTERVAL = 0.5
-local MCP_STOP_SIGNAL_KEY = "MultiAI_StopPlaySignal"
 local STUDIO_ID_KEY = "MultiAI_StudioId"
 local CONTROL_POLL_INTERVAL = 1.0
 local RETRY_INTERVAL = 2.5 -- after a failed poll
@@ -54,7 +53,7 @@ local PAUSED_INTERVAL = 0.25 -- how often a paused loop checks for Resume
 -- Studio identity: a stable per-Studio-window id the broker uses for routing.
 -- Minted via HttpService:GenerateGUID (32 hex, no braces), persisted with
 -- plugin:SetSetting (the same cross-session persistence class proven by
--- MultiAI_StopPlaySignal). NOT PlaceId (0 for unsaved / identical across
+-- STOP_SIGNAL). NOT PlaceId (0 for unsaved / identical across
 -- windows) nor JobId ("" in Edit). All persistence is pcall-guarded: if
 -- SetSetting/GetSetting fail, the id is still minted per-load (a non-persistent
 -- fallback - strictly no worse than today, which carries no identity at all).
@@ -161,8 +160,8 @@ do
     end
 end
 
--- Play tests that `playtest start` started from this copy of the plugin and
--- that still run. This is the Edit copy, whose RunService:IsRunning() stays
+-- Play tests that `playtest start` or `playtest run` started from this copy of the
+-- plugin and that still run. This is the Edit copy, whose RunService:IsRunning() stays
 -- false during a test, so `playtest run` reads this to refuse a second test.
 local playTestsStartedHere = 0
 
@@ -178,6 +177,23 @@ local playLink: { side: string, parent: string? } = {
         elseif RunService:IsServer() then "play_server"
         else "play_client",
     parent = nil,
+}
+
+-- Plugin settings that ask a running test to end. Every Studio window shares them, so
+-- each says which test it means (see the stop watch below and handlers.__stop_play).
+local STOP_SIGNAL = {
+    own = "GaxiaRbxTools_StopTest_", -- .. the studioId that started the test
+    place = "GaxiaRbxTools_StopPlaceTest", -- "<time>|<PlaceId>:<Name>", for a test started from Studio's buttons
+    -- Call first thing when starting a test: forgets a stop meant for an earlier one, and
+    -- notes on CoreGui, which outlives a reload of the plugin, whose tests this window starts.
+    begin = function()
+        if playTestsStartedHere == 0 then
+            pcall(function()
+                plugin:SetSetting("GaxiaRbxTools_StopTest_" .. studioId, nil)
+                game:GetService("CoreGui"):SetAttribute("GaxiaRbxToolsTestOwner", studioId)
+            end)
+        end
+    end,
 }
 
 -- Header table for every request to a server. ALWAYS carries x-studio-id (re-reading
@@ -264,12 +280,23 @@ if RunService:IsRunning() and not RunService:IsServer() then
         end
     end)
 end
+-- Every running test reads the stop signals (handlers.__stop_play writes them) and
+-- ends only on its own: a test an edit window started, on that window's key; a test
+-- started from Studio's buttons (no parent), on a stop for this place sent since it began.
 if RunService:IsRunning() and RunService:IsServer() then
     task.spawn(function()
+        local began = os.time()
         while task.wait(0.5) do
-            local ok, val = pcall(function() return plugin:GetSetting(MCP_STOP_SIGNAL_KEY) end)
-            if ok and val then
-                pcall(function() plugin:SetSetting(MCP_STOP_SIGNAL_KEY, false) end)
+            local parent = playLink.parent
+            local key = if parent then STOP_SIGNAL.own .. parent else STOP_SIGNAL.place
+            local ok, val = pcall(function() return plugin:GetSetting(key) end)
+            local mine = ok and val == true
+            if not parent then
+                local at, place = string.match(if ok and type(val) == "string" then val else "", "^(%d+)|(.*)$")
+                mine = at ~= nil and place == `{game.PlaceId}:{game.Name}` and (tonumber(at) or 0) >= began
+            end
+            if mine then
+                pcall(function() plugin:SetSetting(key, nil) end)
                 pcall(function() StudioTestService:EndTest({}) end)
             end
         end
@@ -1105,13 +1132,21 @@ handlers.__assign_studio_id = function(payload)
     return { ok = true, studio_id = studioId }
 end
 
--- Arm the Server-context StopPlaySignal watcher (the RunService:IsServer block
--- near the top of this file) so a second session can stop a play test even while
--- THIS plugin's command loop is yielded inside ExecutePlayModeAsync. Only
--- SetSetting - returns immediately, never blocks the control loop.
+-- Signal the Server-context stop watcher (the RunService:IsServer block near the
+-- top of this file) so a second session can stop a play test even while THIS
+-- plugin's command loop is yielded inside ExecutePlayModeAsync. Only SetSetting -
+-- returns immediately, never blocks the control loop.
 handlers.__stop_play = function(_payload)
+    if RunService:IsRunning() and RunService:IsServer() then
+        pcall(function() StudioTestService:EndTest({}) end) -- sent to the test's own copy
+        return { ok = true }
+    end
+    local okOwner, owner = pcall(function() return game:GetService("CoreGui"):GetAttribute("GaxiaRbxToolsTestOwner") end)
     pcall(function()
-        plugin:SetSetting(MCP_STOP_SIGNAL_KEY, true)
+        plugin:SetSetting(STOP_SIGNAL.own .. (if okOwner and type(owner) == "string" then owner else studioId), true)
+        if playTestsStartedHere == 0 then
+            plugin:SetSetting(STOP_SIGNAL.place, `{os.time()}|{game.PlaceId}:{game.Name}`)
+        end
     end)
     return { ok = true }
 end
@@ -9307,7 +9342,11 @@ handlers.instance_delete = function(payload)
             end
             local path = pathOf(inst)
             local ok, err = pcall(function()
-                inst:Destroy()
+                -- Not Destroy(): undo has to be able to put it back. What went with an
+                -- ancestor stays in it, or undo would bring the ancestor back without it.
+                if inst:IsDescendantOf(game) then
+                    inst.Parent = nil
+                end
             end)
             if ok then
                 deleted += 1
@@ -10465,8 +10504,7 @@ local function checkpointApply(cx: any, plan: any): any
             table.insert(doomed, old)
         else
             pcall(function()
-                old.Parent = nil
-                old:Destroy()
+                old.Parent = nil -- left undestroyed, so undo can put it back
             end)
         end
         return new
@@ -10611,8 +10649,7 @@ local function checkpointApply(cx: any, plan: any): any
         end
         local n = 1 + #l:GetDescendants()
         local ok, err = pcall(function()
-            l.Parent = nil
-            l:Destroy()
+            l.Parent = nil -- left undestroyed, so undo can put it back
         end)
         if ok then
             destroyed += n
@@ -10623,7 +10660,6 @@ local function checkpointApply(cx: any, plan: any): any
     for _, old in doomed do
         pcall(function()
             old.Parent = nil
-            old:Destroy()
         end)
     end
     -- values: the root, then every pair and new instance, parents first
@@ -11075,10 +11111,11 @@ handlers.build_group = function(payload)
     return withRecording("MCP build group", function()
         local container = Instance.new(className)
         container.Name = tostring(payload.name or className)
+        -- In the place first: undo loses what was moved into a container that wasn't there yet.
+        container.Parent = parent
         for _, inst in ipairs(found) do
             inst.Parent = container
         end
-        container.Parent = parent
         local out: any = { path = pathOf(container), count = #found }
         if className == "Model" and payload.primary then
             local primary = primaryBefore
@@ -11134,7 +11171,9 @@ handlers.build_csg = function(payload)
         union.Parent = base.Parent
         if not payload.keep_originals then
             for _, p in ipairs(found) do
-                p:Destroy()
+                if p:IsDescendantOf(game) then -- not one that went with its ancestor
+                    p.Parent = nil -- undoable, unlike Destroy()
+                end
             end
         end
         return { ok = true, path = pathOf(union), bounds = boundsTable(union) }
@@ -11500,9 +11539,11 @@ handlers.build_scatter = function(payload)
         end
         local params = RaycastParams.new()
         params.FilterType = Enum.RaycastFilterType.Exclude
-        local exclude: { Instance } = { parent }
-        for _, t in ipairs(templates) do
-            table.insert(exclude, t)
+        -- Copies never land on what `parent` holds, unless it is Workspace, which
+        -- holds the ground too: then only the templates and this call's copies are left out.
+        local exclude: { Instance } = table.clone(templates)
+        if parent ~= workspace then
+            table.insert(exclude, parent)
         end
         params.FilterDescendantsInstances = exclude
         params.IgnoreWater = false
@@ -11574,6 +11615,9 @@ handlers.build_scatter = function(payload)
             end
             copy:PivotTo(CFrame.new(hit.Position + up * lift) * rot)
             copy.Parent = parent
+            if parent == workspace then
+                params:AddToFilter(copy)
+            end
             table.insert(placed, hit.Position)
         end
         for k, v in pairs(skipped) do
@@ -11584,6 +11628,9 @@ handlers.build_scatter = function(payload)
         local out: any = { ok = #placed > 0, placed = #placed, attempts = attempts, parent = pathOf(parent), skipped = skipped }
         if #placed < count then
             out.note = "placed fewer than asked; loosen spacing/max_slope/surfaces or widen min..max (y range must span the ground)"
+            if skipped.miss == attempts and parent ~= workspace then
+                out.note ..= `. Ground inside parent ({pathOf(parent)}) doesn't count: pass a folder that doesn't hold the ground`
+            end
         end
         return out
     end)
@@ -11777,7 +11824,7 @@ handlers.build_texture = function(payload)
             for _, part in ipairs(parts) do
                 for _, child in ipairs(part:GetChildren()) do
                     if child:IsA("Texture") and child.Name == name then
-                        child:Destroy()
+                        child.Parent = nil -- undoable, unlike Destroy()
                         removed += 1
                     end
                 end
@@ -11824,7 +11871,7 @@ handlers.build_texture = function(payload)
         for _, part in ipairs(parts) do
             for _, child in ipairs(part:GetChildren()) do
                 if child:IsA("Texture") and child.Name == name then
-                    child:Destroy()
+                    child.Parent = nil -- undoable, unlike Destroy()
                 end
             end
             if part.Transparency > 0 then
@@ -14018,7 +14065,7 @@ local function removeEnvironmentPart(name: string)
     if name == "clouds" then
         for _, c in ipairs(workspace.Terrain:GetChildren()) do
             if c:IsA("Clouds") then
-                c:Destroy()
+                c.Parent = nil -- undoable, unlike Destroy()
             end
         end
         return
@@ -14029,7 +14076,7 @@ local function removeEnvironmentPart(name: string)
     end
     for _, c in ipairs(Lighting:GetChildren()) do
         if c.ClassName == className then
-            c:Destroy()
+            c.Parent = nil -- undoable, unlike Destroy()
         end
     end
 end
@@ -15322,7 +15369,7 @@ do
                 local old = parent and parent:FindFirstChild(root.name)
                 if old then
                     table.insert(replaced, pathOf(old))
-                    old:Destroy()
+                    old.Parent = nil -- undoable, unlike Destroy()
                 end
             end
             for _, root in GAXIA_ROOTS do
@@ -15330,7 +15377,7 @@ do
                 for _, old in parent:GetChildren() do
                     if old.Name == root.name then
                         table.insert(replaced, pathOf(old))
-                        old:Destroy()
+                        old.Parent = nil -- undoable, unlike Destroy()
                     end
                 end
                 local inst = byName[root.name]
@@ -17522,7 +17569,7 @@ local function mergeGui(inst: Instance, spec: any, tokens: { [string]: any }, er
         if c:IsA("GuiObject") and not claimed[c] then
             if counter.prune then
                 table.insert(counter.pruned, pathOf(c) :: string)
-                c:Destroy()
+                c.Parent = nil -- undoable, unlike Destroy()
             else
                 table.insert(counter.extra, pathOf(c) :: string)
             end
@@ -17597,7 +17644,7 @@ handlers.ui_build = function(payload)
             if payload.replace and type(spec) == "table" and spec.name then
                 local old = parent:FindFirstChild(tostring(spec.name))
                 if old then
-                    old:Destroy()
+                    old.Parent = nil -- undoable, unlike Destroy()
                 end
             end
             local deferred = {}
@@ -18534,7 +18581,7 @@ handlers.ui_style = function(payload)
             end
             for _, c in ipairs(sheet:GetChildren()) do
                 if c:IsA("StyleDerive") and not keep[c] then
-                    c:Destroy()
+                    c.Parent = nil -- undoable, unlike Destroy()
                 end
             end
         end
@@ -18622,8 +18669,8 @@ handlers.ui_style = function(payload)
             else
                 local count = 0
                 for _, d in ipairs(sheet:GetDescendants()) do
-                    if d:IsA("StyleRule") and d.Parent and (d :: any).Selector == s then
-                        d:Destroy()
+                    if d:IsA("StyleRule") and d:IsDescendantOf(sheet) and (d :: any).Selector == s then
+                        d.Parent = nil -- undoable, unlike Destroy()
                         count += 1
                     end
                 end
@@ -20604,8 +20651,7 @@ local function exportApply(root: Instance, sheetName: string, data: any, inferre
     local removed = 0
     for i = 1, #data.nodes do
         for _, c in ipairs(data.comps[i]) do
-            if c.inst.Parent == nil then
-                c.inst:Destroy()
+            if c.inst.Parent == nil then -- left detached, not destroyed, so undo can put it back
                 removed += 1
             end
         end
@@ -21514,7 +21560,7 @@ local function removeRigidJoints(a: BasePart, b: BasePart)
             if j:IsA("WeldConstraint") or j:IsA("Weld") then
                 local p0, p1 = (j :: any).Part0, (j :: any).Part1
                 if (p0 == a and p1 == b) or (p0 == b and p1 == a) then
-                    j:Destroy()
+                    (j :: Instance).Parent = nil -- undoable, unlike Destroy()
                 end
             end
         end
@@ -21582,7 +21628,7 @@ handlers.anim_rig = function(payload)
                 removeRigidJoints(a, b)
                 local old = b:FindFirstChild(j.name or b.Name)
                 if old and old:IsA("Motor6D") then
-                    old:Destroy()
+                    old.Parent = nil -- undoable, unlike Destroy()
                 end
                 local pivotPos = toVector3(j.pivot) or b.Position
                 local pivotCf = CFrame.new(pivotPos)
@@ -21921,7 +21967,7 @@ handlers.anim_create = function(payload)
         end
         local old = parent:FindFirstChild(ks.Name)
         if old and old:IsA("KeyframeSequence") then
-            old:Destroy()
+            old.Parent = nil -- undoable, unlike Destroy()
         end
         ks.Parent = parent
         local length = if #keyframes > 0 then keyframes[#keyframes].Time else 0
@@ -22468,7 +22514,7 @@ handlers.vfx_create = function(payload)
             local folder = ensureChild(game:GetService("ReplicatedStorage"), "Folder", "VFX")
             local old = folder:FindFirstChild(name)
             if old then
-                old:Destroy()
+                old.Parent = nil -- undoable, unlike Destroy()
             end
             if isArea then
                 local part = invisiblePart(name, Vector3.new(80, 1, 80), Vector3.zero)
@@ -22874,7 +22920,7 @@ end
 -- (server/lib/luau/vet.mjs). Collection fails closed: what a cap or the byte budget
 -- cuts is marked, and an error fails the whole command.
 
-local VET_BUDGET = 6 * 1024 * 1024 -- encoded JSON bytes per collect; the bridge takes 8 MB
+local VET_BUDGET = 900 * 1024 -- encoded JSON bytes per collect; Studio refuses to post about 1000 KB
 local VET_MAX_NODES = 20000
 local VET_STRING_CAP = 4096 -- names, attribute strings, Value, Text
 local VET_SOURCE_CAP = 256 * 1024
@@ -23395,7 +23441,7 @@ handlers.asset_release = function(payload)
         end
         local folder = container :: Instance
         if target and string.sub(folder.Name, 1, 11) == "Quarantine_" and #folder:GetChildren() == 0 then
-            folder:Destroy()
+            folder.Parent = nil -- not Destroy(): undo puts the assets back in it
         end
         return { ok = true, roots = paths, released = target ~= nil, verdict = verdict }
     end)
@@ -31289,8 +31335,11 @@ end
 -- answers "Feature not supported yet"): CaptureService takes the shot, an
 -- EditableImage reads it, and the plugin cuts, shrinks and zstd-packs the
 -- RGBA. It needs no permission. Studio doesn't hand plugins a shot while a
--- play test runs, so then it times out with LEGACY_PLAY.
+-- play test runs: LEGACY_PLAY, at once for a test known here, else after 10 s.
 local function legacyFrame(payload: any, maxWidth: number): (any, string?)
+    if playTestsStartedHere > 0 or RunService:IsRunning() then
+        return nil, "LEGACY_PLAY"
+    end
     local id: any = nil
     -- The plugin's own island (GaxiaRbxToolsIsland, below) stays out of the shot.
     local island: any = game:GetService("CoreGui"):FindFirstChild("GaxiaRbxToolsIsland")
@@ -31355,7 +31404,7 @@ function legacyCapture(payload: any, why: string): any
         local f, err = legacyFrame(payload, maxWidth)
         if not f then
             if err == "LEGACY_PLAY" then
-                return { error = "Studio gave the plugin no screenshot. While a play test runs, this Studio doesn't let plugins capture the view yet (" .. why .. "). Stop the test, or check the game with playtest player and console.", code = "CAPTURE_IN_PLAY" }
+                return { error = "Studio gave the plugin no screenshot. While a play test runs, this Studio doesn't let plugins capture the view yet (" .. why .. "). On the user's PC, view screenshot source:\"window\" still captures the whole Studio window; or stop the test.", code = "CAPTURE_IN_PLAY" }
             end
             return { error = "screenshot failed: " .. tostring(err), code = "CAPTURE_FAILED" }
         end
@@ -32256,6 +32305,7 @@ handlers.start_stop_play = function(payload)
     local mode = tostring(payload.mode or "")
 
     if (mode == "start_play" or mode == "run_server") and not RunService:IsRunning() then
+        STOP_SIGNAL.begin()
         -- What an interrupted `playtest run` left in the place (it stays inert
         -- in this test, whose args carry no run nonce, but goes anyway)
         clearRunLeftovers()
@@ -32285,7 +32335,7 @@ handlers.start_stop_play = function(payload)
 
     elseif mode == "stop" then
         -- Signal the play-mode server context monitor (see top of file).
-        pcall(function() plugin:SetSetting(MCP_STOP_SIGNAL_KEY, true) end)
+        handlers.__stop_play({})
         task.wait(1.5)
         return { result = "Stop signal sent" }
     end
@@ -33106,6 +33156,7 @@ handlers.run_script_in_play_mode = function(payload)
         code = debugBody(code, cfg.nonce, timeout)
     end
     local runMode = tostring(payload.mode or "start_play")
+    STOP_SIGNAL.begin()
     local checkpoint: (any) -> any = if payload.checkpoint == false
         then function(r: any): any
             return r
@@ -33167,6 +33218,7 @@ handlers.run_script_in_play_mode = function(payload)
     -- Start play; this yields until EndTest (or natural stop). A debug run's
     -- settings ride in the test args (armPlayDebugger reads them).
     local testArgs: { [string]: any } = { mcp_run = nonce, mcp_debug = debugCfg, gaxia_parent = studioId }
+    playTestsStartedHere += 1
     local success, result = pcall(function()
         if runMode == "run_server" then
             return StudioTestService:ExecuteRunModeAsync(testArgs)
@@ -33174,6 +33226,7 @@ handlers.run_script_in_play_mode = function(payload)
             return StudioTestService:ExecutePlayModeAsync(testArgs)
         end
     end)
+    playTestsStartedHere -= 1
 
     -- Cleanup
     clearRunLeftovers()
@@ -33251,7 +33304,8 @@ handlers.get_console_output = function(payload)
             table.insert(results, 1, { type = short, message = string.sub(msg, 1, 1000), t = entry.timestamp })
         end
     end
-    return { messages = results, counts = counts }
+    -- During a test the server's copy answers: its log has no client lines.
+    return { messages = results, counts = counts, from = if RunService:IsRunning() then "play server" else nil }
 end
 end -- run_script_in_play_mode
 

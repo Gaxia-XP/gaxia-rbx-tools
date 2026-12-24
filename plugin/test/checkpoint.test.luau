@@ -178,7 +178,7 @@ check("restore: reply", r.ok and r.kept == 1 and r.patched == 3 and r.replaced =
 check("restore: not_restorable is a list, empty here", type(r.not_restorable) == "table" and next(r.not_restorable) == nil and r.not_restorable_hint == nil)
 check("restore: one recording, committed, and never Undo", recordings() == "begin MCP restore a|finish Commit", recordings())
 check("restore: patched in place, identity kept", f.p1.CFrame == CFrame.new(0, 1, 0) and f.p2.Color == GREEN and f.p1.Parent == f.T and f.p2.Parent == f.T)
-check("restore: the live-only part is destroyed", p4.Parent == nil and tree.state(p4).destroyed)
+check("restore: the live-only part is gone, but undo can put it back", p4.Parent == nil and not tree.state(p4).destroyed)
 check("restore: the script text, through the editor-aware writer", f.S.Source == "print(1)\n" and r.scripts and r.scripts[1].path == "Workspace.T.S"
     and r.scripts[1].hash == fnv1a("print(1)\n") and r.scripts[1].previous_hash == fnv1a("print(2)\n"))
 check("restore: the script's texts are kept for script revert", scriptSnapshots.get("Workspace.T.S", fnv1a("print(2)\n")) == "print(2)\n")
