@@ -20,7 +20,7 @@ limits the server holds, or a permission. Removing a button on the client is nev
 |---|---|
 | A normal player fires the remote | `Loader`: no role, no run; they also never received the staff code |
 | Staff flood the server | token bucket per player in `Loader` |
-| A moderator targets an admin or the owner | rank guard in `Registry` (`guarded`), creator check for `user` arguments |
+| A moderator targets an admin or the owner | rank guard in `Registry` (`guarded`). For a `user`, who may be offline, `Permissions.rankOfUser` reads the Settings rules, their group rank and their saved role |
 | A moderator gives themself Owner | `role` only gives roles below the giver's own; a Settings rule can't be lowered in game |
 | Unfiltered text reaches other players | `ctx.host.filter` in `announce`, `poll`, `msg`, `warn`, `kick`, `ban` |
 | Huge numbers, NaN, infinite values | `number` parsing in `Registry`, `Limits.MaxAmount` |
@@ -47,6 +47,9 @@ limits the server holds, or a permission. Removing a button on the client is nev
 
 ## Known limits
 
+- A `ban` needs the target's group rank and saved role. When Roblox can't return them (an outage, or a
+  Studio test without DataStore access) it is refused, also for the Owner. Try again, or ban on the
+  Creator Dashboard. Players on the server are not affected.
 - Roles given in game are read when a player joins; a role changed on another server applies at
   their next join.
 - Logs are per server and in memory unless `Api.onLog` stores them.

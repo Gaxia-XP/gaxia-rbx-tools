@@ -106,13 +106,25 @@ test("an existing copy is refused without force; force overwrites and creates no
   assert.equal(yes.scripts, plan.scripts.length);
 });
 
-test("another parent, a missing parent, an unknown kit, and a Studio error", async () => {
-  const elsewhere = fakeStudio(new Set(["ServerStorage"]));
-  const moved = await runInstall({ kit: "admin-panel", path: "ServerStorage" }, { send: elsewhere.send });
-  assert.equal(moved.path, "ServerStorage.AdminPanel");
+test("a parent where the kit's server scripts never run is refused before Studio is asked", async () => {
+  for (const path of ["ServerStorage", "ServerStorage.ServerScriptService", "Workspace.Map", "ServerScriptServiceOld", "game.ReplicatedStorage"]) {
+    const studio = fakeStudio(new Set([path]));
+    const no = await runInstall({ kit: "admin-panel", path }, { send: studio.send });
+    assert.match(no.error, /admin-panel only runs under ServerScriptService/, path);
+    assert.match(no.hint, /inside ServerScriptService/);
+    assert.equal(studio.calls.length, 0);
+  }
+});
 
-  const nowhere = await runInstall({ kit: "admin-panel", path: "ServerStorage.Nope" }, { send: fakeStudio(new Set()).send });
-  assert.match(nowhere.error, /parent not found: ServerStorage\.Nope/);
+test("another parent, a missing parent, an unknown kit, and a Studio error", async () => {
+  for (const path of ["ServerScriptService.Systems", "game.ServerScriptService.Systems"]) {
+    const elsewhere = fakeStudio(new Set(["ServerScriptService.Systems"]));
+    const moved = await runInstall({ kit: "admin-panel", path }, { send: elsewhere.send });
+    assert.equal(moved.path, "ServerScriptService.Systems.AdminPanel");
+  }
+
+  const nowhere = await runInstall({ kit: "admin-panel", path: "ServerScriptService.Nope" }, { send: fakeStudio(new Set()).send });
+  assert.match(nowhere.error, /parent not found: ServerScriptService\.Nope/);
 
   const unknown = await runInstall({ kit: "nope" }, { send: fakeStudio(new Set()).send });
   assert.match(unknown.error, /no kit called "nope"/);

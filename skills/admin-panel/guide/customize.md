@@ -99,7 +99,7 @@ return true
 |---|---|---|
 | `player` | `Player` | one online player: name, display name, a unique prefix, or `me` |
 | `players` | `{ Player }` | also `all`, `others` |
-| `user` | `{ userId, name }` | a name or user id, may be offline (bans) |
+| `user` | `{ userId, name }` | a name or user id, may be offline (bans). Refused for the same or a higher role, like a player; `target = false` when the command does nothing to them (`morph` only copies their look) |
 | `number` | `number` | `min`, `max`; `presets` are the picker's shortcuts |
 | `choice` | `string` | `choices = { "a", "b" }`, or `list = "key"` of a live list (`Api.registerChoices`) |
 | `text` | `string` | last argument only; `max` characters |

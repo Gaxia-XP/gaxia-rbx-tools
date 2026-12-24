@@ -54,6 +54,9 @@ function Palette.build(stage: Frame, rebuild: () -> ())
 	local function setBar(open: boolean, prefill: string?): ()
 		card.Visible = open
 		controller.active = open
+		if open then
+			controller.opened()
+		end
 		if open and prefill then
 			box:CaptureFocus()
 			-- deferred: the key that opened the bar must not end up typed into it

@@ -150,6 +150,7 @@ function Window.build(stage: Frame, rebuild: () -> ())
 		win.Visible = open
 		controller.active = open
 		if open then
+			controller.opened()
 			renderSide()
 			renderMain()
 		else

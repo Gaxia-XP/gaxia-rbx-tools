@@ -30,6 +30,7 @@ export type Controller = {
 	selected: number, -- index into view.suggestions, 0 = none
 	active: boolean, -- set false while the bar is hidden: it stops taking focus back
 	accept: (index: number) -> (),
+	opened: () -> (), -- a layout calls it when it shows the bar
 	destroy: () -> (),
 }
 
@@ -120,7 +121,7 @@ end
 --- Keys while it has focus: Tab completes, Up / Down select (or walk the history), Enter runs,
 --- Esc calls `onClose`.
 function Entry.bind(box: TextBox, onView: (View, number) -> (), onClose: () -> ()): Controller
-	local controller: Controller = { view = Entry.analyze(""), selected = 0, active = true, accept = nil :: any, destroy = nil :: any }
+	local controller: Controller = { view = Entry.analyze(""), selected = 0, active = true, accept = nil :: any, opened = nil :: any, destroy = nil :: any }
 	local history: { string } = {}
 	local historyAt = 0
 
@@ -142,6 +143,16 @@ function Entry.bind(box: TextBox, onView: (View, number) -> (), onClose: () -> (
 			box:CaptureFocus()
 			box.CursorPosition = #box.Text + 1
 		end
+	end
+
+	--- Reloads the live pick lists: a currency or a custom choice may have appeared since the last time.
+	function controller.opened(): ()
+		task.spawn(function()
+			State.refreshChoices()
+			if controller.active and controller.view.def then
+				refresh() -- a value is being typed: show the new ones
+			end
+		end)
 	end
 
 	local function run(): ()

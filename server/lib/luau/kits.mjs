@@ -84,7 +84,8 @@ export function planInstall(tree, parentPath) {
 const failed = (step, r) => ({ error: `script install: ${step} failed: ${r?.error ?? "Studio didn't answer"}`, hint: "check the connection with studio status, then install again with force: true" });
 
 /**
- * Installs the kit `a.kit` under `a.path` (default: the kit's own parent).
+ * Installs the kit `a.kit` under `a.path` (default: the kit's own parent). Another path must be inside
+ * that parent: elsewhere (ServerStorage, say) the kit's server scripts would never run.
  * An existing copy is left alone unless `a.force`; then its scripts are overwritten and anything
  * the user added stays. send(command, payload, timeoutMs) reaches the pinned Studio.
  */
@@ -94,7 +95,10 @@ export async function runInstall(a, { send, skillsDir }) {
   if (!kit) {
     return { error: `script install: no kit called "${a.kit}"`, kits: kits.map((k) => ({ kit: k.name, summary: k.summary })) };
   }
-  const parent = a.path ?? kit.parent;
+  const parent = (a.path ?? kit.parent).replace(/^game\./, "");
+  if (parent !== kit.parent && !parent.startsWith(`${kit.parent}.`) && !parent.startsWith(`${kit.parent}[`)) {
+    return { error: `script install: ${kit.name} only runs under ${kit.parent}, not ${parent}`, hint: `leave path out, or name a folder inside ${kit.parent}` };
+  }
   const plan = planInstall(kitTree(join(kit.dir, kit.root), kit.root), parent);
   const target = `${parent}.${kit.root}`;
 

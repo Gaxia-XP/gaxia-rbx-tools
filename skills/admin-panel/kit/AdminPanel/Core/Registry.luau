@@ -163,11 +163,15 @@ local function parse(actor: Player, def: Command, spec: Args.ArgSpec, token: str
 				id = result
 			end
 		end
-		if guarded then
-			local online = Players:GetPlayerByUserId(id :: number)
+		if guarded and spec.target ~= false and id ~= actor.UserId then
 			local isCreator = game.CreatorType == Enum.CreatorType.User and id == game.CreatorId
-			if isCreator or (online and outranks(online, actor)) then
+			-- they may be offline, so their role is looked up, not read from this server's list
+			local rank = Permissions.rankOfUser(id :: number)
+			if isCreator or (rank and rank >= Permissions.rankOf(actor)) then
 				return nil, `{name} has the same or a higher role`
+			end
+			if not rank then
+				return nil, `Couldn't check {name}'s staff role, so nothing was done. Try again`
 			end
 		end
 		return { userId = id :: number, name = name } :: User, nil

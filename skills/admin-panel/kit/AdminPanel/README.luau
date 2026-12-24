@@ -47,7 +47,8 @@ How it stays safe
   In a Studio test without DataStore access a given role lasts for that session and the command says so.
 - The kit loads no remote code and makes no web requests.
 
-Needs no uploaded assets: icons are text, avatars are Roblox thumbnails, sounds ship with Roblox.
+Nothing to upload: the icons are the kit's own images (Client/ui/Icons), avatars are Roblox thumbnails and
+sounds ship with Roblox.
 ]]
 
 return {}

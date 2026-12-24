@@ -100,7 +100,7 @@ Api.registerCommand({
 	name = "morph",
 	category = "fun",
 	desc = "Make a player look like another user",
-	args = { { name = "player", type = "player" }, { name = "user", type = "user" } },
+	args = { { name = "player", type = "player" } :: Api.ArgSpec, { name = "user", type = "user", target = false } },
 	run = function(_ctx: Context, target: Player, user: Api.User): string?
 		morph(target, user.userId)
 		return `{target.Name} now looks like {user.name}`

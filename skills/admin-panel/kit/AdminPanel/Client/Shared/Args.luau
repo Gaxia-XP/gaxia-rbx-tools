@@ -11,6 +11,7 @@ export type ArgSpec = {
 	max: number?, -- number: highest value; text: most characters
 	presets: { number }?, -- number: shortcuts a picker shows
 	choices: { string }?, -- choice: the values, written here
+	target: boolean?, -- user: false = the command does nothing to them (whose look to copy), so any role may be named
 	list: string?, -- choice: or the key of a live list ("role", "currency"...; Api.registerChoices)
 }
 

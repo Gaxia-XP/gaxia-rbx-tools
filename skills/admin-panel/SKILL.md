@@ -21,6 +21,8 @@ Then press Play: the place creator, and anyone in a Studio test, is Owner. Click
 right edge of the screen or press F2.
 
 Keep one copy per place, and don't rename the folder's children: the scripts find each other by path.
+`ReplicatedStorage.AdminPanel` is the kit's: when the place already has something by that name, the
+panel doesn't start and Output says so.
 
 ## What is in the folder
 

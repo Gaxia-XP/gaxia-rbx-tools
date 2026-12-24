@@ -7,6 +7,13 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+-- The clients find the kit by this name. A second one would leave them waiting on the wrong folder.
+local SHARED = "AdminPanel"
+local taken = ReplicatedStorage:FindFirstChild(SHARED)
+if taken then
+	error(`[AdminPanel] not started: ReplicatedStorage already has a {taken.ClassName} called "{SHARED}". Rename it, or remove the second copy of this kit.`, 0)
+end
+
 local Root = script.Parent
 local Settings = require(Root.Settings)
 local Host = require(Root.Core.Host)
@@ -22,7 +29,7 @@ local LIMITS = Settings.Limits
 -- ── Shared folder and remotes ──────────────────────────────────────────
 
 local shared = Instance.new("Folder")
-shared.Name = "AdminPanel"
+shared.Name = SHARED
 shared:SetAttribute("Theme", Settings.Theme)
 
 local function remote(class: string, name: string): any
