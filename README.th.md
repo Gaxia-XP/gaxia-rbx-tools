@@ -1,6 +1,17 @@
-# Gaxia RBX Tools (v8.15.1)
+# Gaxia RBX Tools (v8.16.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.16.0 — ส่งของในเกมจาก client ไป server ผ่าน Net ได้
+
+Gaxia Packages ที่มาพร้อมกันอัปเป็นรุ่นล่าสุด (`1.0.0+7d53550`):
+
+- **`Net` รับ Instance จาก client ได้:** ใส่ `allowInstances = true` ใน `Net.Server.RegisterEvent` หรือ `RegisterFunction` แล้ว client จะส่ง ProximityPrompt หรือ model ที่ผู้เล่นแตะมาได้ โดยไม่ต้องสร้าง RemoteEvent เอง ต้องมี `validate` ด้วยเสมอ
+- **ของเดิมไม่เปลี่ยน:** endpoint ที่ไม่ได้เปิดยังปฏิเสธ Instance เหมือนเดิม และ CFrame, Color3 ฯลฯ ยังส่งจาก client ไม่ได้
+- **ต้องเช็กเอง:** ของที่ server เพิ่งลบอาจยังส่งมาถึง ให้เช็กใน `handler` ว่ายังอยู่ใน `workspace`
+- **ยังไม่ได้ทดสอบ:** `install_gaxia` กับชุดใหม่นี้ใน Studio
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วเปิด session ใหม่ plugin ใน Studio, add-on ของ Blender และตัวกลางเปลี่ยนแค่เลขรุ่น เกมที่มี Gaxia อยู่แล้วยังใช้ของเดิม จนกว่าจะสั่ง `install_gaxia` แบบ force
 
 ### v8.15.1 — เงินไม่หายเมื่อกระเป๋าเต็ม
 
