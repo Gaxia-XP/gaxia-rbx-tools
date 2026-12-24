@@ -1,0 +1,1230 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "energy_projectile_pro",
+  "type": "energy.projectile",
+  "variant": "pro",
+  "chapter": "2.33",
+  "family": "energy",
+  "kind": "loop",
+  "style": "pro",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "Smoke1",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "the travel body: a 0.5-stud host part moved by the script; smoke and sparks locked to it, a trail behind it",
+  "about": "Projectile, cast and impact: a travel layer locked to a moving part, a muzzle or cast beat, and an impact handoff"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Host",
+  "note": "the effect centre (library host part of p02u0003)",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Host",
+  "class": "Part",
+  "size": [
+   0.5,
+   0.5,
+   0.5
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the effect centre (library host part of p02u0003)",
+  "tag": "[M] p02u0003 host",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Main",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p02u0003 Main"
+  },
+  {
+   "name": "Attachment1",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    -2.582,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[I] centred on the host, 5.163 apart along Y (attachmentDistance [M])"
+  },
+  {
+   "name": "Attachment2",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    2.581,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[I] Attachment1 + (0, 5.163, 0) from attachmentDistance 5.163"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Smoke1",
+   "role": "smoke",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a smoke sheet in the library's style (see src)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_puff"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     2
+    ],
+    "Rate": 100,
+    "Speed": [
+     0.563,
+     11.251
+    ],
+    "SpreadAngle": {
+     "x": -90,
+     "y": 90
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 10,
+    "Size": [
+     [
+      0,
+      1.723,
+      0
+     ],
+     [
+      0.303,
+      4.254,
+      0.281
+     ],
+     [
+      1,
+      4.852,
+      0.774
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.5,
+      0
+     ],
+     [
+      0.214,
+      0,
+      0
+     ],
+     [
+      0.491,
+      0,
+      0
+     ],
+     [
+      0.773,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      0.216,
+      "#AA55FF"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0.395,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 5
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0003 Main/Smoke#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p02u0003",
+     "path": "Main/Smoke#1",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    },
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid8x8",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.sugar_puff is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": "Main",
+   "rank": "hero",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid8x8",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_puff is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid8x8, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  },
+  {
+   "name": "Smoke2",
+   "role": "smoke",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a smoke sheet in the library's style (see src)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_puff"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.3,
+     0.7
+    ],
+    "Rate": 100,
+    "Speed": [
+     0.412,
+     4.122
+    ],
+    "SpreadAngle": {
+     "x": -90,
+     "y": 90
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 100,
+    "Size": [
+     [
+      0,
+      0.337,
+      0
+     ],
+     [
+      0.301,
+      1.146,
+      0
+     ],
+     [
+      1,
+      1.146,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      0.054,
+      "#693D9C"
+     ],
+     [
+      0.185,
+      "#AC63FF"
+     ],
+     [
+      0.499,
+      "#AC63FF"
+     ],
+     [
+      0.606,
+      "#8B50CE"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 100,
+    "ZOffset": 0.459,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 60
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0003 Main/Smoke#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p02u0003",
+     "path": "Main/Smoke#2",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ],
+   "parent": "Main"
+  },
+  {
+   "name": "Spark1",
+   "role": "spark",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a spark sheet in the library's style (see src)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.5: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.7,
+     0.7
+    ],
+    "Rate": 31,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      5,
+      0
+     ],
+     [
+      1,
+      5,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.634,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      -1,
+      0
+     ],
+     [
+      1,
+      -1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#AC62FF"
+     ],
+     [
+      1,
+      "#AC62FF"
+     ]
+    ],
+    "LightEmission": 0.5,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 3,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0003 Main/Spark#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p02u0003",
+     "path": "Main/Spark#1",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ],
+   "parent": "Main"
+  },
+  {
+   "name": "Spark2",
+   "role": "spark",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a spark sheet in the library's style (see src)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.5: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.7,
+     0.7
+    ],
+    "Rate": 31,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      5,
+      0
+     ],
+     [
+      1,
+      5,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.634,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      -1,
+      0
+     ],
+     [
+      1,
+      -1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#AA55FF"
+     ],
+     [
+      1,
+      "#AA55FF"
+     ]
+    ],
+    "LightEmission": 0.5,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 3,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     90,
+     90
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0003 Main/Spark#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p02u0003",
+     "path": "Main/Spark#2",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ],
+   "parent": "Main"
+  },
+  {
+   "name": "Trail",
+   "role": "trail",
+   "class": "Trail",
+   "texture": {
+    "kind": "own art: a trail sheet in the library's style (see src)",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Lifetime": 0.25,
+    "MinLength": 0.1,
+    "MaxLength": 0,
+    "WidthScale": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.044,
+      0.188,
+      0
+     ],
+     [
+      0.164,
+      1,
+      0
+     ],
+     [
+      0.285,
+      0.287,
+      0
+     ],
+     [
+      0.421,
+      0.131,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "FaceCamera": true,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      0.083,
+      "#AAAAFF"
+     ],
+     [
+      0.275,
+      "#AA55FF"
+     ],
+     [
+      0.9,
+      "#010203"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 4.5,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "window",
+    "note": "trail (Enabled while moving)"
+   },
+   "placement": {},
+   "from": "p02u0003 Trail",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p02u0003",
+     "path": "Trail",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [],
+   "a0": "Attachment1",
+   "a1": "Attachment2",
+   "farEnd": "[I] Attachment1 + (0, 5.163, 0) from attachmentDistance 5.163"
+  }
+ ],
+ "firing": {
+  "source": {},
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2); beams and trails start Enabled = false"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Smoke1",
+     "action": "Emit(5)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Smoke2",
+     "action": "Emit(60)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Spark1",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Spark2",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Trail",
+     "action": "Enabled = true (loop)"
+    }
+   ],
+   "cleanup_ms": 2100,
+   "loop": {
+    "layers": [
+     "Trail"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 350 ms later (the longest loop Lifetime + 100 ms)"
+   }
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 4,
+    "burstParticles": 67,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 10,
+  "reference": "the largest drawn layer: Spark1 at 10 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of Spark1 / 10",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "Smoke1",
+    "Smoke2"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E5",
+   "question": "Squash axis and scale",
+   "layers": [
+    "Spark1",
+    "Spark2"
+   ],
+   "fallback": "keep the library keys"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "Smoke1",
+    "Smoke2"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "Q2",
+   "question": "Trail/Beam texture orientation (read 2026-10-17): V (image Y) runs along a Beam and a moving Trail; V=0 sits at a Beam's Attachment0 and at a Trail's head, U=0 on a Trail's Attachment0 edge",
+   "layers": [
+    "Trail"
+   ],
+   "fallback": "draw along V (axis v, stroke_axis V) with any lead end at the image top; check the strip on the first capture (Wrap phase on a moving Trail is unread)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack02_vfx2/p02u0003_projectile_sheet.png",
+   "booth/pack02_vfx2/p02u0003_projectile_sky_sheet.png",
+   "booth/pack02_vfx2/p02u0003_projectile_asplaced_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "placementNotes": [
+  "Built by new_recipes.py straight from the catalog unit p02u0003; captures: pack02_vfx2/p02u0003_projectile_sheet.png, pack02_vfx2/p02u0003_projectile_sky_sheet.png, pack02_vfx2/p02u0003_projectile_asplaced_sheet.png"
+ ],
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "energy.projectile",
+  "variant": "pro",
+  "chapter": "2.33",
+  "family": "energy",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "colours #000000 -> #0B0820 (our ink, never pure black)",
+   "Smoke1: props.Flipbook* {'FlipbookLayout': 'Grid8x8', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Smoke1": {
+    "sizePeak": 4.852,
+    "studs1x": 4.852,
+    "studs2x": 9.704,
+    "H1x": 0.97,
+    "H2x": 1.941
+   },
+   "Smoke2": {
+    "sizePeak": 1.146,
+    "studs1x": 1.146,
+    "studs2x": 2.292,
+    "H1x": 0.229,
+    "H2x": 0.458
+   },
+   "Spark1": {
+    "sizePeak": 5.0,
+    "studs1x": 5.0,
+    "studs2x": 10.0,
+    "H1x": 1.0,
+    "H2x": 2.0
+   },
+   "Spark2": {
+    "sizePeak": 5.0,
+    "studs1x": 5.0,
+    "studs2x": 10.0,
+    "H1x": 1.0,
+    "H2x": 2.0
+   },
+   "Trail": {
+    "width": 5.163,
+    "H": 1.033
+   }
+  },
+  "movers": {
+   "Smoke1": {
+    "reach_exp": 1.125,
+    "reach_half": 1.623,
+    "t90_exp": 0.23,
+    "t90_half": 0.332,
+    "lifetimeMax": 2.0
+   },
+   "Smoke2": {
+    "reach_exp": 0.041,
+    "reach_half": 0.059,
+    "t90_exp": 0.023,
+    "t90_half": 0.033,
+    "lifetimeMax": 0.7
+   }
+  },
+  "planes": {},
+  "fps": {
+   "Smoke1": [
+    8.0,
+    16.0
+   ],
+   "Smoke2": [
+    22.857,
+    53.333
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    3.0,
+    "Spark1",
+    "streak"
+   ],
+   [
+    3.0,
+    "Spark2",
+    "streak"
+   ],
+   [
+    0.459,
+    "Smoke2",
+    "puff"
+   ],
+   [
+    0.395,
+    "Smoke1",
+    "puff"
+   ]
+  ],
+  "emitTotals": {
+   "Smoke1": {
+    "perCopy": 5,
+    "instances": 1,
+    "total": 5
+   },
+   "Smoke2": {
+    "perCopy": 60,
+    "instances": 1,
+    "total": 60
+   },
+   "Spark1": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "Spark2": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   }
+  }
+ }
+}

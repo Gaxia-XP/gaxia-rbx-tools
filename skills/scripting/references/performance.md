@@ -6,12 +6,12 @@ Patterns behind the code rules in the scripting skill (§3.2). Each one is a com
 
 Measure before optimizing anything non-trivial, and after, with the same test.
 
-- **Micro-benchmarks** (pure Luau), with Gaxia when the place has it:
+- **Micro-benchmarks** (pure Luau), with Gaxia (`script install_gaxia` puts it in the place):
 
   ```luau
   --!strict
   const ReplicatedStorage = game:GetService("ReplicatedStorage")
-  const Gaxia = require(ReplicatedStorage.Gaxia_Packages.init)
+  const Gaxia = require(ReplicatedStorage.__GaxPkgs)
 
   const COUNT = 10_000
   const result = Gaxia.Bench.Compare({
@@ -110,7 +110,7 @@ Instances that are created and destroyed often (projectiles, hit effects, damage
 ```luau
 --!strict
 const ReplicatedStorage = game:GetService("ReplicatedStorage")
-const Gaxia = require(ReplicatedStorage.Gaxia_Packages.init)
+const Gaxia = require(ReplicatedStorage.__GaxPkgs)
 
 const PARKED = CFrame.new(0, 10_000, 0) -- far above the map; parts wait here between uses
 const bulletTemplate = ReplicatedStorage.Templates.Bullet :: BasePart
@@ -292,7 +292,7 @@ The dispatcher splits the NPCs into one batch per worker and sends each batch wi
 const Players = game:GetService("Players")
 const ReplicatedStorage = game:GetService("ReplicatedStorage")
 const RunService = game:GetService("RunService")
-const Gaxia = require(ReplicatedStorage.Gaxia_Packages.init)
+const Gaxia = require(ReplicatedStorage.__GaxPkgs)
 
 -- Weak keys: an entry disappears once its character is gone.
 const lastHitAt: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
@@ -307,3 +307,78 @@ Players.PlayerAdded:Connect(function(player: Player)
 	end)
 end)
 ```
+
+## More patterns from roblox-dev (MIT)
+
+> Adapted from [roblox-dev](https://github.com/ivar-anon/roblox-dev) by ivar-anon (MIT); see THIRD_PARTY_NOTICES.md. This section only: the rest of this file is ours.
+
+Most lag is one of four things: leaked connections, garbage made every frame, unbatched network traffic, or too many instances each doing a little. Find which one (`profiling.md`, `debugging.md` §4) before optimizing.
+
+### Connections that outlive their owner
+
+- `Destroy()` disconnects the destroyed instance's **own** signals only. Connections made on other objects for it (a `Heartbeat` that updates its health bar, a `Players` event) and threads spawned for it keep running and keep it alive.
+- Everything keyed by a `Player` is cleared on `Players.PlayerRemoving`; character connections are cleaned on `CharacterRemoving` or respawn, not only on leave.
+- Per-instance loops stop on `instance.Destroying` (or belong to the instance's `Trove`).
+- A table keyed by instances needs a guaranteed removal path, or weak keys on purpose (§Cleanup above).
+- When you write a frame loop, a spawner, an effect or any `Connect`, the cleanup goes in the same edit.
+
+### Not everything needs 60 Hz
+
+Health bars update fine at 10 Hz and a minimap at 4 Hz. Accumulate `dt` and return early:
+
+```luau
+--!strict
+const RunService = game:GetService("RunService")
+
+const INTERVAL = 0.1 -- seconds: health bars at 10 Hz
+local sinceLast = 0
+
+local function refreshHealthBars(): ()
+	-- read health values and resize bars here
+end
+
+RunService.Heartbeat:Connect(function(dt: number)
+	sinceLast += dt
+	if sinceLast < INTERVAL then
+		return
+	end
+	sinceLast = 0
+	refreshHealthBars()
+end)
+```
+
+- Schedule off `Heartbeat` with accumulated time, not `task.wait()` in a tight loop.
+- Easing and fades: `TweenService` (runs in the engine, cancels cleanly) over hand-written per-frame interpolation. Keep a frame loop only for what a tween can't express.
+- `GetChildren()` and `GetDescendants()` build a new table on every call: don't call them in a loop or every frame (cache the list, or track it with tag signals).
+
+### Network
+
+- Never fire a remote every frame or on every mouse move: batch into snapshots (about 10 Hz) or send on change.
+- Replicate results, not the simulation: "enemy 12 died", not every enemy's health every frame.
+- High-frequency payloads are arrays of ids and numbers, not dictionaries with string keys (keys travel too), or a packed `buffer` (§Buffers).
+- Visual-only effects (tweens, particles, camera shake) run on clients, started by one small event. A tween on the server sends a property update every step.
+
+### Instances and physics
+
+- Server-driven NPCs and moving parts: `part:SetNetworkOwner(nil)`, so ownership doesn't flip between nearby players and a client can't drag them with physics.
+- Temporary objects get a guaranteed end (`task.delay(seconds, part.Destroy, part)` or `Debris:AddItem`), and the number alive at once is capped. Frequent ones come from a pool (§Pools).
+- One script per entity doesn't scale: one manager per behaviour, finding its objects by tag.
+- StreamingEnabled on: client code treats every Workspace object as possibly missing (the checklist in `roblox-dev/references/roblox-official-skills.md` → Streaming); `player:RequestStreamAroundAsync(position)` before moving a player far.
+
+### Measuring in Studio
+
+- MicroProfiler (Ctrl+F6): which band spikes (scripts, physics, render). Label your hot loops (`profiling.md` §2).
+- Developer Console (F9) → Memory: `LuaHeap` rising while idle means closures or tables kept alive; `Instances` rising means objects never destroyed.
+- Script Performance panel: activity per script. A script at 3% that runs in 200 copies is the frame budget.
+- Load like production: one player and 30 enemies in Studio says little about 40 players and 600 enemies. Test with that many NPCs or bots.
+
+### Red flags when reading code
+
+- `Connect` inside `PlayerAdded` or `CharacterAdded` with no matching cleanup: a leak per join or respawn.
+- `while true do task.wait() end` polling for a condition an event already reports.
+- `FindFirstChild` chains every frame: cache the reference outside the loop.
+- `TweenService` on world objects from the server.
+- A remote fired in `RenderStepped` or on mouse move.
+- Tables keyed by `Player` or `Instance` with no removal.
+- `Instance.new` per frame for effects.
+- `#x:GetChildren() > 0` style checks in loops.

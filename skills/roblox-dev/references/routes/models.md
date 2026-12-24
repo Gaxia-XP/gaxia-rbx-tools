@@ -16,12 +16,12 @@ Make-and-place requests stay in this lane; run the world lane's done checks on t
 ## Route deeper
 | The work is | Load | Read |
 |---|---|---|
-| Choosing the approach and style | `roblox-mcp:modeling` | `working-rules.md` (Blender rules), `quality-gates.md` |
-| Studio sculpt (rocks, trees, huts, creatures) | `roblox-mcp:mesh-modeling` | `persistent-meshes.md` (McpMesh boxes after a restart) |
-| Blender model, UV, textures | `roblox-mcp:blender-modeling` | `persistent-meshes.md` (Open Cloud / CreateAssetAsync upload) |
-| Soft Facet style (faceted pastel with soft edge lines) | `roblox-mcp:blender-modeling` | `soft-facet.md` |
-| Replacing part-built art with meshes | `roblox-mcp:building` | `art-swap.md` |
-| A free model or Creator Store asset | `roblox-mcp:asset-vetting` | — |
+| Choosing the approach and style | `gaxia-rbx-tools:modeling` | `working-rules.md` (Blender rules), `quality-gates.md` |
+| Studio sculpt (rocks, trees, huts, creatures) | `gaxia-rbx-tools:mesh-modeling` | `persistent-meshes.md` (McpMesh boxes after a restart) |
+| Blender model, UV, textures | `gaxia-rbx-tools:blender-modeling` | `persistent-meshes.md` (Open Cloud / CreateAssetAsync upload) |
+| Soft Facet style (faceted pastel with soft edge lines) | `gaxia-rbx-tools:blender-modeling` | `soft-facet.md` |
+| Replacing part-built art with meshes | `gaxia-rbx-tools:building` | `art-swap.md` |
+| A free model or Creator Store asset | `gaxia-rbx-tools:asset-vetting` | — |
 | Rigging or animating the model | the motion-fx lane | `motion-fx.md` |
 | A model that becomes a UGC item | the ugc-store lane | `ugc-store.md` |
 

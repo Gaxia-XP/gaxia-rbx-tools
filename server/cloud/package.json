@@ -1,0 +1,16 @@
+{
+  "name": "gaxia-rbx-tools-cloud",
+  "version": "8.3.0",
+  "type": "module",
+  "private": true,
+  "description": "Gaxia RBX Tools cloud server (optional). Needs ../ (server) installed too.",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "node main.mjs",
+    "oauth-client": "node scripts/oauth-client.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "postgres": "^3.4.5"
+  }
+}

@@ -584,7 +584,7 @@ async function askUser(elicit, label, findings, timeoutMs) {
   const shown = findings.slice(0, 12);
   const lines = shown.map((f) => `- ${f.capability} at ${where(f)}: ${f.excerpt} (${f.why})`);
   if (findings.length > shown.length) lines.push(`- and ${findings.length - shown.length} more`);
-  const message = `${label}: the Roblox MCP security check flagged this call.\n${lines.join("\n")}\nAllow it only if you asked for this.`;
+  const message = `${label}: the Gaxia RBX Tools security check flagged this call.\n${lines.join("\n")}\nAllow it only if you asked for this.`;
   const requestedSchema = {
     type: "object",
     properties: { allow: { type: "boolean", title: "Allow this call", description: `Run ${label} with: ${capsOf(findings).join(", ")}`, default: false } },
@@ -687,7 +687,7 @@ const HASH = /^[0-9a-f]{8}$/;
 const OUTDATED_PREVIEW = {
   error: "guard_failed",
   why: "the Studio plugin has no script_edit_preview",
-  hint: "The Studio plugin is older than this server, so script edit can't be checked; nothing was changed. Update the plugin (roblox-mcp:setup), reload it in Studio, then repeat the edit.",
+  hint: "The Studio plugin is older than this server, so script edit can't be checked; nothing was changed. Update the plugin (gaxia-rbx-tools:setup), reload it in Studio, then repeat the edit.",
 };
 
 // script edit's preview: null when it gave the edited text, else what to return instead.

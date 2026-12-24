@@ -1,0 +1,616 @@
+// Cloud MCP sessions that run through a companion: an MCP client on /mcp, the real cloud
+// app with a memory store, the real link (companion/link.mjs), and fake child servers.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { CallToolRequestSchema, ElicitRequestSchema, ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
+import { createCloudApp } from "../cloud/app.mjs";
+import { createCompanionSession, GIF_MAX_BYTES } from "../cloud/companion-session.mjs";
+import { SERVER_VERSION } from "../cloud/cloud-tools.mjs";
+import { createSigner, randomSecret, sha256Hex } from "../cloud/crypto.mjs";
+import { createMemoryStore } from "../cloud/store-memory.mjs";
+import { createLink } from "../../companion/link.mjs";
+
+const OWNER = "1001";
+const COOKIE_SECRET = "c".repeat(40);
+const TEXT = {
+  COMPANION_OFFLINE: "The companion on Home PC isn't running or has no internet. Turn the PC on and sign in to Windows; it starts by itself.",
+  NOT_DELIVERED: "The command didn't reach the PC. Nothing ran; try again.",
+  OUTCOME_UNKNOWN: "The PC went away while this ran. It may have finished: check the place before trying again.",
+};
+const BLENDER_TEXT = {
+  OUTCOME_UNKNOWN: "The PC went away while this ran. It may have finished: check Blender (blender_scene list) before trying again.",
+  COMPANION_OUTDATED: "The companion on Home PC is older than the cloud and can't do this yet. Run its install command again on the PC (/gaxia-rbx-tools:setup).",
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function until(check, what, ms = 8000) {
+  const deadline = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > deadline) assert.fail(`timed out waiting for ${what}`);
+    await sleep(5);
+  }
+}
+
+// ── the pieces ──
+
+async function startCloud(t, { clock = { ahead: 0 }, ...companionOptions } = {}) {
+  const store = createMemoryStore();
+  await store.upsertUser({ id: OWNER, name: "Maker" }, Date.now());
+  await store.addClient({ client_id: "test", secret_hash: "x", name: "Claude", redirect_uris: [] }, Date.now());
+  const server = http.createServer((req, res) => app.handle(req, res));
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const logs = [];
+  const app = createCloudApp({
+    store, publicUrl: base, cookieSecret: COOKIE_SECRET, roblox: {}, allowedUserIds: new Set([OWNER]),
+    now: () => Date.now() + clock.ahead, log: (line) => logs.push(line),
+    relayOptions: { pollHoldMs: 100, controlHoldMs: 100 },
+    companionOptions: { pollHoldMs: 100, ...companionOptions },
+  });
+  t.after(async () => {
+    await app.close();
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+  });
+  return { app, base, clock, logs, store };
+}
+
+/** A paired device of `kind`: { id, token }. */
+async function pair({ store }, kind, name = "Home PC", options) {
+  const token = randomSecret("rbp");
+  const code = sha256Hex(token + "code");
+  await store.putPending({ token_hash: sha256Hex(token), code_hash: code, label: "", kind, expires_at: Date.now() + 60_000 });
+  const { id } = await store.approvePending(code, OWNER, name, Date.now(), options);
+  return { id, token };
+}
+
+/** Post a form as the signed-in owner. */
+async function post({ base }, path, fields) {
+  const cookie = `rbx_s=${createSigner(COOKIE_SECRET).sign({ t: "s", uid: OWNER, name: "Maker", sid: "web" }, Date.now() + 60_000)}`;
+  const page = await (await fetch(`${base}/pair`, { headers: { cookie } })).text();
+  const csrf = /name="csrf" value="([^"]+)"/.exec(page)[1];
+  return fetch(base + path, {
+    method: "POST", redirect: "manual", headers: { cookie, origin: base, "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ csrf, ...fields }).toString(),
+  });
+}
+
+const textResult = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+
+/** The companion's program: the real link, with children that are MCP servers in this process. `serve(params, child)` answers a call. */
+async function startPc(t, { app, base }, device, { serve = ({ name }) => textResult({ did: name }), version = SERVER_VERSION, ...options } = {}) {
+  const children = [];
+  const spawnChild = ({ server, session, client, onMessage, onExit }) => {
+    const mcp = new Server({ name: "fake", version: "1.0.0" }, { capabilities: { tools: {} } });
+    const transport = { start: async () => {}, send: async (message) => onMessage(message), close: async () => transport.onclose?.() };
+    const child = {
+      server, session, client, mcp, calls: [], cancelled: 0, stopped: false,
+      send: (message) => transport.onmessage(message),
+      stop: async () => { child.stopped = true; await mcp.close(); },
+      die: () => { child.stopped = true; onExit({ code: 1, signal: null, stderr: "" }); },
+    };
+    mcp.setRequestHandler(CallToolRequestSchema, (req, { signal }) => {
+      child.calls.push(req.params);
+      signal.addEventListener("abort", () => { child.cancelled++; });
+      return serve(req.params, child);
+    });
+    mcp.connect(transport);
+    children.push(child);
+    return child;
+  };
+  const link = createLink({ server: base, token: device.token, version, spawnChild, ...options });
+  t.after(() => link.stop());
+  link.start();
+  await until(() => app.companionRelay.online(device.id), "the companion's first poll");
+  return { children, link };
+}
+
+/** An MCP client on /mcp. `answer(params)` makes it one that can be asked. */
+async function connect(t, { base, store }, { name = "Claude Test", answer } = {}) {
+  const token = randomSecret("rba");
+  await store.putTokens([{ token_hash: sha256Hex(token), kind: "access", client_id: "test", user_id: OWNER, family_id: "f", expires_at: Date.now() + 3_600_000 }]);
+  const client = new Client({ name, version: "1.0.0" }, { capabilities: answer ? { elicitation: {} } : {} });
+  if (answer) client.setRequestHandler(ElicitRequestSchema, (req) => answer(req.params));
+  const heard = { listChanged: 0 };
+  client.setNotificationHandler(ToolListChangedNotificationSchema, () => { heard.listChanged++; });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+  t.after(() => client.close().catch(() => {}));
+  const call = (tool, args, options) => client.callTool({ name: tool, arguments: args }, undefined, options);
+  return { client, heard, call, status: () => call("studio", { action: "status" }) };
+}
+
+async function paired(t, pcOptions, cloudOptions) {
+  const cloud = await startCloud(t, cloudOptions);
+  const device = await pair(cloud, "companion");
+  return { cloud, device, ...(await startPc(t, cloud, device, pcOptions)) };
+}
+
+const json = (result) => JSON.parse(result.content[0].text);
+function assertError(result, code, text = TEXT[code]) {
+  assert.equal(result.isError, true, JSON.stringify(result));
+  assert.deepEqual(json(result), { error: text, code });
+}
+const never = () => new Promise(() => {});
+const commands = (cloud) => cloud.store.audit.filter((row) => row.kind === "command");
+
+// ── the way through ──
+
+test("with a companion the list comes from the cloud and a call runs on the PC", async (t) => {
+  const cloud = await startCloud(t);
+  const device = await pair(cloud, "companion");
+  const { client, call } = await connect(t, cloud);
+  assert.equal(client.getServerCapabilities().tools.listChanged, true);
+  const { tools } = await client.listTools(); // no companion runs yet
+  const actions = tools.find((tool) => tool.name === "studio").inputSchema.properties.action.enum;
+  assert.ok(actions.includes("lease"));
+  assert.ok(!tools.some((tool) => tool.name === "design"));
+
+  const { children } = await startPc(t, cloud, device);
+  const args = { action: "tree", path: "game.Workspace", note: "ด่าน 1" };
+  assert.deepEqual(await call("explore", args), textResult({ did: "explore" }));
+  assert.deepEqual(children[0].calls, [{ name: "explore", arguments: args }]);
+  assert.equal(children[0].client, "Claude Test");
+  assert.equal(children[0].mcp.getClientVersion().name, "Claude Test");
+  assert.equal(children[0].mcp.getClientCapabilities().elicitation, undefined);
+  await call("explore", args);
+  assert.equal(children.length, 1, "one child per session");
+});
+
+test("a refusal of the companion comes back as it is", async (t) => {
+  const { children, cloud } = await paired(t);
+  const { call } = await connect(t, cloud);
+  const result = await call("script", { action: "sync" });
+  assert.equal(result.isError, true);
+  assert.equal(json(result).code, "FILES_OFF");
+  assert.deepEqual(children[0].calls, []);
+});
+
+test("the child's question reaches the MCP client and the answer goes back", async (t) => {
+  const ask = { message: "ลบแมพ?", requestedSchema: { type: "object", properties: { allow: { type: "boolean" } } } };
+  const { children, cloud } = await paired(t, { serve: async (_params, child) => textResult(await child.mcp.elicitInput(ask)) });
+  const asked = [];
+  const { call } = await connect(t, cloud, { answer: (params) => { asked.push(params); return { action: "accept", content: { allow: true } }; } });
+  assert.deepEqual(json(await call("script", { action: "run" })), { action: "accept", content: { allow: true } });
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].message, ask.message);
+  assert.ok(children[0].mcp.getClientCapabilities().elicitation);
+});
+
+test("with only a Studio device the old path is used; the path changes between calls", async (t) => {
+  const cloud = await startCloud(t);
+  await pair(cloud, "studio", "Studio PC");
+  const { client, heard, status } = await connect(t, cloud);
+  const actionsNow = async () => (await client.listTools()).tools.find((tool) => tool.name === "studio").inputSchema.properties.action.enum;
+  assert.ok(!(await actionsNow()).includes("lease"));
+  assert.equal(json(await status()).mode, "cloud");
+  assert.equal(cloud.app.companionRelay.links.size, 0);
+  assert.equal(heard.listChanged, 0);
+
+  const device = await pair(cloud, "companion");
+  const { children } = await startPc(t, cloud, device);
+  assert.equal(json(await status()).did, "studio");
+  await until(() => heard.listChanged === 1, "the news of another list");
+  assert.ok((await actionsNow()).includes("lease"));
+
+  assert.equal((await post(cloud, "/devices/revoke", { id: device.id })).status, 302);
+  await until(() => children[0].stopped, "the child's end");
+  assert.equal(json(await status()).mode, "cloud");
+  await until(() => heard.listChanged === 2, "the news of the old list");
+});
+
+// ── Blender ──
+
+const enumOf = (tools, name) => tools.find((tool) => tool.name === name)?.inputSchema.properties.action.enum;
+
+test("paired with a companion the list has Blender", async (t) => {
+  const cloud = await startCloud(t);
+  await pair(cloud, "companion");
+  const { client } = await connect(t, cloud);
+  const { tools } = await client.listTools();
+  const scene = enumOf(tools, "blender_scene");
+  assert.ok(scene.includes("list") && !scene.includes("save"));
+  assert.deepEqual(enumOf(tools, "blender_export"), ["check", "export"]);
+  assert.ok(!tools.some((tool) => tool.name === "blender_python"));
+  assert.ok(enumOf(tools, "studio").includes("lease"), "the Studio tools come too");
+  assert.equal(new Set(tools.map((tool) => tool.name)).size, tools.length);
+
+  const studioOnly = await startCloud(t);
+  await pair(studioOnly, "studio", "Studio PC");
+  const direct = await connect(t, studioOnly);
+  assert.ok(!(await direct.client.listTools()).tools.some((tool) => tool.name.startsWith("blender_")));
+});
+
+test("a Blender call goes to a Blender child, a Studio call to a Studio child", async (t) => {
+  const { children, cloud } = await paired(t, { serve: ({ name }, child) => textResult({ did: name, server: child.server }) });
+  const { call } = await connect(t, cloud);
+  assert.deepEqual(json(await call("blender_scene", { action: "list" })), { did: "blender_scene", server: "blender" });
+  assert.deepEqual(json(await call("explore", { action: "tree" })), { did: "explore", server: "roblox" });
+  assert.deepEqual(json(await call("blender_model", { action: "primitive", kind: "cube" })), { did: "blender_model", server: "blender" });
+  assert.deepEqual(children.map((child) => child.server), ["blender", "roblox"]);
+  assert.deepEqual(children[0].calls.map((c) => c.name), ["blender_scene", "blender_model"]);
+  assert.deepEqual(children[1].calls.map((c) => c.name), ["explore"]);
+  assert.equal(children[0].mcp.getClientVersion().name, "Claude Test");
+  assert.notEqual(children[0].session, children[1].session);
+});
+
+test("a hidden Blender action called anyway gets the PC's refusal", async (t) => {
+  const { children, cloud } = await paired(t);
+  const { call } = await connect(t, cloud);
+  assert.equal(json(await call("blender_export", { action: "export", names: ["A"], path: "C:/a.glb" })).code, "FILES_OFF");
+  assert.equal(json(await call("blender_python", { code: "print(1)" })).code, "ACTION_OFF");
+  assert.equal(json(await call("blender_model", { action: "modifier", name: "A", type: ["BEVEL"] })).code, "ACTION_OFF");
+  assert.ok(children.every((child) => child.calls.length === 0));
+});
+
+test("a Blender call cut after it was sent: OUTCOME_UNKNOWN in Blender's words", async (t) => {
+  const { children, cloud, link } = await paired(t, { serve: never }, { offlineMs: 400 });
+  const { call } = await connect(t, cloud);
+  const running = call("blender_scene", { action: "list" });
+  await until(() => children[0]?.calls.length === 1, "the call");
+  await link.stop();
+  assertError(await running, "OUTCOME_UNKNOWN", BLENDER_TEXT.OUTCOME_UNKNOWN);
+});
+
+test("the audit row names the Blender action", async (t) => {
+  const { cloud, device } = await paired(t);
+  const { call } = await connect(t, cloud);
+  await call("blender_scene", { action: "list", names: ["SECRET"] });
+  await call("blender_python", { code: "SECRET" });
+  await call("blender_scene", { action: "SECRET" });
+  const row = (type, ok) => ({ user_id: OWNER, device_id: device.id, kind: "command", detail: { type, ok } });
+  assert.deepEqual(commands(cloud), [row("blender_scene list", true), row("blender_python", false), row("blender_scene", false)]);
+});
+
+// ── what goes wrong ──
+
+test("no companion running: COMPANION_OFFLINE, and the next call works once it runs", async (t) => {
+  const cloud = await startCloud(t);
+  const device = await pair(cloud, "companion");
+  const { status } = await connect(t, cloud);
+  assertError(await status(), "COMPANION_OFFLINE");
+  await startPc(t, cloud, device);
+  assert.equal(json(await status()).did, "studio");
+});
+
+test("the store fails for a moment: its words stay here, and the next call works", async (t) => {
+  const { cloud } = await paired(t);
+  const { status } = await connect(t, cloud);
+  const { companionOf } = cloud.store;
+  cloud.store.companionOf = async () => { throw new Error("db.internal refused"); };
+  await assert.rejects(status(), /nothing ran, try again/);
+  cloud.store.companionOf = companionOf;
+  assert.equal(json(await status()).did, "studio");
+});
+
+test("the PC goes away while a call runs: OUTCOME_UNKNOWN", async (t) => {
+  const { children, cloud, link } = await paired(t, { serve: never }, { offlineMs: 400 });
+  const { status } = await connect(t, cloud);
+  const running = status();
+  await until(() => children[0]?.calls.length === 1, "the call");
+  await link.stop();
+  assertError(await running, "OUTCOME_UNKNOWN");
+});
+
+test("revoking ends the call in flight; the next one takes the Studio path", async (t) => {
+  const { children, cloud, device } = await paired(t, { serve: never });
+  const { status } = await connect(t, cloud);
+  const running = status();
+  await until(() => children[0]?.calls.length === 1, "the call");
+  await post(cloud, "/devices/revoke", { id: device.id });
+  assertError(await running, "OUTCOME_UNKNOWN");
+  const after = json(await status());
+  assert.equal(after.mode, "cloud");
+  assert.equal(after.pluginConnected, false);
+  assert.equal(cloud.app.companionRelay.links.size, 0);
+});
+
+test("pairing another PC in its place ends the old one's calls and the next goes to the new one", async (t) => {
+  const { children, cloud } = await paired(t, { serve: never });
+  const { heard, status } = await connect(t, cloud);
+  const running = status();
+  await until(() => children[0]?.calls.length === 1, "the call");
+  const start = await (await fetch(`${cloud.base}/studio/pair/start`, { method: "POST", body: JSON.stringify({ kind: "companion" }) })).json();
+  assert.equal((await post(cloud, "/pair", { code: start.code, name: "New PC", replace: "1" })).status, 200);
+  assertError(await running, "OUTCOME_UNKNOWN");
+  const { id, name } = await cloud.store.companionOf(OWNER);
+  assert.equal(name, "New PC");
+  await startPc(t, cloud, { id, token: start.token });
+  assert.equal(json(await status()).did, "studio");
+  assert.equal(heard.listChanged, 0, "the list is the same");
+});
+
+test("revoke-all forgets the companion and ends the sessions", async (t) => {
+  const { children, cloud } = await paired(t);
+  const { status } = await connect(t, cloud);
+  await status();
+  await post(cloud, "/devices/revoke-all", {});
+  await until(() => children[0].stopped, "the child's end");
+  assert.equal(cloud.app.companionRelay.links.size, 0);
+  assert.equal(cloud.app.sessions.size, 0);
+});
+
+test("a channel that closed is opened again under a new name, once for calls that come together", async (t) => {
+  const { children, cloud } = await paired(t);
+  const { status } = await connect(t, cloud);
+  await Promise.all([status(), status(), status()]);
+  assert.equal(children.length, 1);
+  children[0].die();
+  await until(() => channels(cloud) === 0, "the close");
+  const results = await Promise.all([status(), status(), status()]);
+  assert.deepEqual(results.map((r) => json(r).did), ["studio", "studio", "studio"]);
+  assert.equal(children.length, 2);
+  assert.notEqual(children[0].session, children[1].session);
+  for (const { session } of children) assert.match(session, /^[A-Za-z0-9_-]{8,80}$/);
+});
+
+const channels = (cloud) => [...cloud.app.companionRelay.links.values()].reduce((sum, link) => sum + link.channels.size, 0);
+
+test("TOO_MANY_SESSIONS comes with the PC's own words, and the next call asks again", async (t) => {
+  let release;
+  const { children, cloud } = await paired(t, { maxSessions: 1, serve: () => new Promise((r) => { release = () => r(textResult({ did: "it" })); }) });
+  const first = await connect(t, cloud);
+  const second = await connect(t, cloud);
+  const running = first.status();
+  await until(() => children[0]?.calls.length === 1, "the first call");
+  assertError(await second.status(), "TOO_MANY_SESSIONS", "This PC already runs as many cloud sessions as it can, and all are busy. Try again when one is done.");
+  release();
+  await running;
+  const again = second.status();
+  await until(() => children[1]?.calls.length === 1, "the second session's child");
+  release();
+  assert.equal(json(await again).did, "it");
+});
+
+test("an answer too large to send says that the command ran", async (t) => {
+  const { cloud } = await paired(t, { serve: () => textResult("x".repeat(15 * 1024 * 1024)) });
+  const { status } = await connect(t, cloud);
+  assertError(await status(), "ANSWER_TOO_LARGE", "The answer is too large to send. The command ran.");
+});
+
+test("an answer that is no tool result becomes a tool error without a stack", async (t) => {
+  const { cloud } = await paired(t, {
+    serve: ({ arguments: { action } }, child) => {
+      if (action === "list") throw new Error("boom\n    at secret.mjs:1");
+      child.mcp.transport.send({ jsonrpc: "2.0", id: 1, result: { content: "nonsense" } });
+      return never();
+    },
+  });
+  const { call, status } = await connect(t, cloud);
+  assertError(await status(), "OUTCOME_UNKNOWN");
+  assertError(await call("studio", { action: "list" }), "OUTCOME_UNKNOWN");
+  assert.ok(!cloud.logs.join("\n").includes("secret"));
+});
+
+test("a call the client cancels is cancelled on the PC", async (t) => {
+  const { children, cloud } = await paired(t, { serve: ({ name }) => (name === "view" ? never() : textResult({ did: name })) });
+  const { call, status } = await connect(t, cloud);
+  const giveUp = new AbortController();
+  const running = call("view", { action: "camera" }, { signal: giveUp.signal });
+  await until(() => children[0]?.calls.length === 1, "the call");
+  giveUp.abort();
+  await assert.rejects(running);
+  await until(() => children[0].cancelled === 1, "the cancel");
+  assert.equal(json(await status()).did, "studio");
+  assert.equal(children.length, 1);
+});
+
+test("ending the MCP session ends its child, also with a call in flight", async (t) => {
+  const { children, cloud } = await paired(t, { serve: never });
+  const { client, status } = await connect(t, cloud);
+  status().catch(() => {});
+  await until(() => children[0]?.calls.length === 1, "the call");
+  await client.transport.terminateSession();
+  await until(() => children[0].stopped, "the child's end");
+  assert.equal(channels(cloud), 0);
+});
+
+// ── the results ──
+
+test("studio status names the companion, with a hint only when it is older", async (t) => {
+  const cloud = await startCloud(t);
+  const device = await pair(cloud, "companion");
+  const serve = () => textResult({ ready: true, hint: "Update the plugin." });
+  const { call, status } = await connect(t, cloud);
+  const old = await startPc(t, cloud, device, { serve, version: "1.2.0" });
+  const { hint, ...rest } = json(await status());
+  assert.deepEqual(rest, { ready: true, companion: { device: "Home PC", version: "1.2.0" } });
+  assert.match(hint, /^Update the plugin\. The companion on the PC \(v1\.2\) is older than this MCP server/);
+  assert.equal(json(await call("studio", { action: "list" })).companion, undefined);
+  await old.link.stop();
+  await startPc(t, cloud, device, { serve, version: "99.0.0" });
+  await until(() => cloud.app.companionRelay.online(device.id)?.version === "99.0.0", "the new version");
+  assert.deepEqual(json(await status()), { ready: true, hint: "Update the plugin.", companion: { device: "Home PC", version: "99.0.0" } });
+});
+
+test("a GIF gets its link; what isn't one is left alone", async (t) => {
+  const gif = Buffer.concat([Buffer.from("GIF89a"), Buffer.alloc(50, 7)]);
+  const image = (bytes, mimeType = "image/gif") => ({ type: "image", data: bytes.toString("base64"), mimeType });
+  const large = Buffer.alloc(GIF_MAX_BYTES + 1);
+  gif.copy(large);
+  const blocks = {
+    screenshot: [image(Buffer.from("png"), "image/png"), image(gif)],
+    diff: [image(Buffer.from("<script>"))],
+    camera: [image(gif, "image/png")],
+    select: [image(large)],
+  };
+  const { cloud } = await paired(t, {
+    serve: ({ arguments: { action } }) => ({ content: [...textResult({ gif: { file: "C:\\b.gif" }, n: 1 }).content, ...blocks[action]] }),
+  });
+  const { call } = await connect(t, cloud);
+  const shot = await call("view", { action: "screenshot" });
+  const info = json(shot);
+  assert.equal(info.n, 1);
+  assert.match(info.gif.url, /\/burst\/[A-Za-z0-9_-]{22}\.gif$/);
+  assert.deepEqual(shot.content.slice(1), blocks.screenshot);
+  assert.deepEqual(Buffer.from(await (await fetch(info.gif.url)).arrayBuffer()), gif);
+  for (const action of ["diff", "camera", "select"]) {
+    const result = await call("view", { action });
+    assert.deepEqual(json(result).gif, { file: "C:\\b.gif" }, action);
+    assert.equal(result.content.length, 2);
+  }
+});
+
+test("the audit has the names of tool and action, and nothing else of the call", async (t) => {
+  const { cloud, device } = await paired(t);
+  const { call } = await connect(t, cloud);
+  await call("explore", { action: "tree", path: "SECRET" });
+  await call("explore", { action: "SECRET" });
+  await call("SECRET", { action: "tree" });
+  await call("script", { action: "sync", path: "SECRET" });
+  const row = (type, ok) => ({ user_id: OWNER, device_id: device.id, kind: "command", detail: { type, ok } });
+  assert.deepEqual(commands(cloud), [row("explore tree", true), row("explore", false), row("unknown", false), row("script sync", false)]);
+});
+
+test("a companion that polls is seen, at most once in 5 minutes", async (t) => {
+  const { cloud, device } = await paired(t);
+  const seen = async () => (await cloud.store.listDevices(OWNER)).find((d) => d.id === device.id).last_seen_at;
+  assert.equal(await seen(), null);
+  await cloud.app.sweep();
+  const first = await seen();
+  assert.ok(first);
+  cloud.clock.ahead = 4 * 60_000;
+  await until(() => cloud.app.companionRelay.online(device.id), "a poll on the new clock");
+  await cloud.app.sweep();
+  assert.equal(await seen(), first);
+  cloud.clock.ahead = 6 * 60_000;
+  await until(() => cloud.app.companionRelay.online(device.id), "a poll on the new clock");
+  await cloud.app.sweep();
+  assert.ok(await seen() > first);
+});
+
+// ── with a relay written by hand ──
+
+/** A session on a relay whose channels answer "initialize"; `onCall(message, channel)` gets the rest. */
+function scripted(onCall, { initialize, ...options } = {}) {
+  const opened = [];
+  const ended = [];
+  const relay = {
+    online: () => ({ version: SERVER_VERSION }),
+    endSession(deviceId, identity) { ended.push({ deviceId, identity, open: opened.filter((c) => !c.closed).length }); },
+    open(_deviceId, { session, identity, server }) {
+      const channel = {
+        session, identity, server, closed: false, got: [],
+        async start() {},
+        async send(message) {
+          channel.got.push(message);
+          if (message.method === "initialize" && initialize?.(message, channel)) return;
+          if (message.method === "initialize") {
+            const result = { protocolVersion: message.params.protocolVersion, capabilities: {}, serverInfo: { name: "x", version: "1" } };
+            channel.onmessage({ jsonrpc: "2.0", id: message.id, result });
+          } else if (message.method === "tools/call") onCall(message, channel);
+        },
+        async close() { if (!channel.closed) { channel.closed = true; channel.onclose?.(); } },
+      };
+      opened.push(channel);
+      return channel;
+    },
+  };
+  const server = { getClientVersion: () => undefined, getClientCapabilities: () => undefined };
+  const session = createCompanionSession({ relay, deviceId: "pc", deviceName: "Home PC", server, session: "session-1", log: () => {}, saveGif: () => null, ...options });
+  return { opened, ended, session };
+}
+const STATUS = { params: { name: "studio", arguments: { action: "list" } } };
+const answerError = (code, message) => ({ id }, channel) => channel.onmessage({ jsonrpc: "2.0", id, error: { code: -32000, message, data: { code } } });
+
+test("a call that gets no answer ends with OUTCOME_UNKNOWN and is cancelled", async () => {
+  const { opened, session } = scripted(() => {}, { callTimeoutMs: 30 });
+  assertError(await session.callTool(STATUS), "OUTCOME_UNKNOWN");
+  assert.equal(opened[0].got.at(-1).method, "notifications/cancelled");
+  session.close();
+  assert.equal(opened[0].closed, true);
+});
+
+test("each code of the link has its text", async () => {
+  for (const code of ["NOT_DELIVERED", "OUTCOME_UNKNOWN"]) {
+    const { session } = scripted(answerError(code, "other words"));
+    assertError(await session.callTool(STATUS), code);
+    session.close();
+  }
+  // The companion is there, only too much waits: "isn't running" would be wrong.
+  const { session } = scripted(answerError("COMPANION_OFFLINE", "too many messages are waiting"));
+  assertError(await session.callTool(STATUS), "COMPANION_OFFLINE", "too many messages are waiting");
+  session.close();
+  const odd = scripted(answerError("constructor", "x\n  at y"));
+  assertError(await odd.session.callTool(STATUS), "OUTCOME_UNKNOWN");
+  odd.session.close();
+});
+
+test("a session that closed, or a call given up before, opens nothing", async () => {
+  const { opened, session } = scripted(() => {});
+  await session.callTool(STATUS, { signal: AbortSignal.abort() });
+  session.close();
+  assertError(await session.callTool(STATUS), "NOT_DELIVERED");
+  assert.equal(opened.length, 0);
+});
+
+test("every channel of one session carries its identity, and closing the session ends it once, after its channel", async () => {
+  const { opened, ended, session } = scripted(answerError("NOT_DELIVERED", "x"));
+  await session.callTool(STATUS);
+  await opened[0].close(); // the channel closed (an idle child): the next call opens another
+  await session.callTool(STATUS);
+  assert.equal(opened.length, 2);
+  assert.notEqual(opened[0].session, opened[1].session);
+  assert.deepEqual(opened.map((c) => c.identity), ["session-1", "session-1"]);
+  session.close();
+  session.close();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(ended, [{ deviceId: "pc", identity: "session-1", open: 0 }]);
+});
+
+const BLENDER_LIST = { params: { name: "blender_scene", arguments: { action: "list" } } };
+
+test("an older companion that refuses Blender: COMPANION_OUTDATED, and Studio still works", async () => {
+  const refuse = (message, channel) => {
+    if (channel.server !== "blender") return false;
+    channel.onmessage({ jsonrpc: "2.0", id: message.id, error: { code: -32000, message: "Cloud sessions can't use this server.", data: { code: "SERVER_OFF" } } });
+    return true;
+  };
+  const { opened, session } = scripted(({ id }, channel) => channel.onmessage({ jsonrpc: "2.0", id, result: textResult({ did: "studio" }) }), { initialize: refuse });
+  assertError(await session.callTool(BLENDER_LIST), "COMPANION_OUTDATED", BLENDER_TEXT.COMPANION_OUTDATED);
+  assert.deepEqual(json(await session.callTool(STATUS)), { did: "studio" });
+  assertError(await session.callTool(BLENDER_LIST), "COMPANION_OUTDATED", BLENDER_TEXT.COMPANION_OUTDATED);
+  assert.deepEqual(opened.map((c) => c.server), ["blender", "roblox", "blender"], "a refused channel is opened again by the next call");
+  session.close();
+});
+
+test("each server has its own channel; closing the session closes both, then ends it once", async () => {
+  const { opened, ended, session } = scripted(answerError("NOT_DELIVERED", "x"));
+  await session.callTool(STATUS);
+  await session.callTool(BLENDER_LIST);
+  await session.callTool(STATUS);
+  await session.callTool(BLENDER_LIST);
+  assert.deepEqual(opened.map((c) => c.server), ["roblox", "blender"]);
+  assert.deepEqual(opened.map((c) => c.identity), ["session-1", "session-1"]);
+  await opened[1].close(); // the Blender child went idle: only Blender's channel is opened again
+  await session.callTool(BLENDER_LIST);
+  assert.deepEqual(opened.map((c) => c.server), ["roblox", "blender", "blender"]);
+  assert.equal(new Set(opened.map((c) => c.session)).size, 3);
+  session.close();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(opened.every((c) => c.closed));
+  assert.deepEqual(ended, [{ deviceId: "pc", identity: "session-1", open: 0 }]);
+});
+
+test("a companion that refuses what this cloud allows is older: COMPANION_OUTDATED; a refused path stays FILES_OFF", async () => {
+  const refusal = { isError: true, ...textResult({ error: "blender_export export works on files on the PC, which cloud sessions can't use yet.", code: "FILES_OFF" }) };
+  const { session } = scripted(({ id }, channel) => channel.onmessage({ jsonrpc: "2.0", id, result: refusal }));
+  const call = (name, args) => session.callTool({ params: { name, arguments: args } });
+  assertError(await call("blender_export", { action: "export", names: ["A"], path: "chest" }), "COMPANION_OUTDATED", BLENDER_TEXT.COMPANION_OUTDATED);
+  assertError(await call("asset", { action: "import", file: "chest" }), "COMPANION_OUTDATED", BLENDER_TEXT.COMPANION_OUTDATED);
+  assert.equal(json(await call("asset", { action: "import", file: "C:/chest.glb" })).code, "FILES_OFF");
+  session.close();
+});
+
+test("the shell goes only to a companion that knows it", async (t) => {
+  const old = await paired(t, { version: "8.12.1" });
+  assert.equal(json(await (await connect(t, old.cloud)).call("shell", { action: "output" })).code, "COMPANION_OUTDATED");
+  assert.equal(old.children.length, 0, "no channel: it would be ignored and the caller left waiting");
+  const now = await paired(t, { version: "8.13.0" });
+  assert.deepEqual(json(await (await connect(t, now.cloud)).call("shell", { action: "output" })), { did: "shell" });
+  assert.equal(now.children[0].server, "shell");
+});

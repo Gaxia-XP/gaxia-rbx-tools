@@ -8,7 +8,7 @@ Routing has three levels:
 3. **Deeper route.** The lane file names the plugin skill to load and the roblox-dev references to read for the exact case.
 
 ## Rules for every lane
-- **One owner per task.** Pick the lane whose result is the deliverable. Example: "a shop that sells coils" is the ui lane when the ask is the window, and the systems lane when the ask is the purchase logic. A task that needs 3 or more lanes at once goes to the game-design lane (it plans and runs `roblox-mcp:orchestrator`).
+- **One owner per task.** Pick the lane whose result is the deliverable. Example: "a shop that sells coils" is the ui lane when the ask is the window, and the systems lane when the ask is the purchase logic. A task that needs 3 or more lanes at once goes to the game-design lane (it plans and runs `gaxia-rbx-tools:orchestrator`).
 - **Recall before you ask.** Read project memory, the project's `CLAUDE.md`, MAP-Design.md and UI-Design.md first. Never ask what they already answer.
 - **Ask until it is clear (hard rule).** Intake ends only when the clarity check in `SKILL.md` standing rule 15 passes: what, where, bounds and done are all known. If the answers leave a gap, or raise a new one, ask another round. Repeat as many rounds as it takes. **Never start building on a guess.**
 - **Each round is short:**

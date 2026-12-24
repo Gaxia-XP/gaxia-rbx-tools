@@ -1,0 +1,1132 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "element_fire_flame_source_pro",
+  "type": "element.fire.flame_source",
+  "variant": "pro",
+  "chapter": "2.26",
+  "family": "element",
+  "kind": "loop",
+  "style": "pro",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "Body",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tag": "[M]",
+  "use": "torch, brazier, burning object, fire-element hit (loop); switch the body to a burst for a one-shot hit",
+  "about": "fire / flames"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Host",
+  "note": "the contact point (feet for a landing, the hit point for an impact); for a ground fire lift the host so the sheet's base sits on the fuel (+1.752 over a 4x4x0.5",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Host",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the contact point (feet for a landing, the hit point for an impact); for a ground fire lift the host so the sheet's base sits on the fuel (+1.752 over a 4x4x0.5 plate [M campfire])",
+  "tag": "[M] p07u0078 (1x1x1 host)",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Main",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] library Main"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Body",
+   "role": "flame body (tongue sheet)",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "OWN: 4x4 OneShot flame tongue sheet (rise, lick, break off)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.floss_boil"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     30,
+     30
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.5,
+     0.5
+    ],
+    "Rate": 10,
+    "Speed": [
+     1.5,
+     1.5
+    ],
+    "SpreadAngle": {
+     "x": -360,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 5,
+    "Size": [
+     [
+      0,
+      2,
+      0
+     ],
+     [
+      1,
+      2,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.695,
+      0,
+      0
+     ],
+     [
+      0.769,
+      0.538,
+      0
+     ],
+     [
+      0.862,
+      0.844,
+      0
+     ],
+     [
+      0.933,
+      0.95,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      -0.12,
+      0.24
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF7D5C"
+     ],
+     [
+      1,
+      "#FF7D5C"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 4.2,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -30,
+     30
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p07u0078 Main/Fire-01",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "LE 0 + Brightness 4.2 keeps the full hue on a bright sky (S 1.00) [M]; opaque until 0.69 of life, then a fast cut, so each tongue snaps off instead of fading [M]"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0078",
+     "path": "Main/Fire-01",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "rank": "hero"
+  },
+  {
+   "name": "DarkTwin",
+   "role": "flame body dark twin",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "same sheet as Body",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.floss_boil"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     30,
+     30
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.5,
+     0.5
+    ],
+    "Rate": 10,
+    "Speed": [
+     1.5,
+     1.5
+    ],
+    "SpreadAngle": {
+     "x": -360,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 5,
+    "Size": [
+     [
+      0,
+      1.937,
+      0
+     ],
+     [
+      1,
+      2.5,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.695,
+      0,
+      0
+     ],
+     [
+      0.769,
+      0.538,
+      0
+     ],
+     [
+      0.862,
+      0.844,
+      0
+     ],
+     [
+      0.933,
+      0.95,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      -0.12,
+      0.24
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 0,
+    "ZOffset": -1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -30,
+     30
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p07u0078 Main/Fire-02",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "same sheet, black, 0.97 -> 1.25 x the body, drawn behind: on the sky it reads as ink licks around the flame (darker 0.99 at t = 0.10) [S][M]",
+    "twinOf Body: inferred from the study's role text 'flame body dark twin' (same texture role)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0078",
+     "path": "Main/Fire-02",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "twinOf": "Body"
+  },
+  {
+   "name": "Glow",
+   "role": "glow / core",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "OWN: soft round glow, single image",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.soft_halo"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.5,
+     1
+    ],
+    "Rate": 50,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     5,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      2.125,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.5,
+      0.95,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF5A0E"
+     ],
+     [
+      1,
+      "#FF5A0E"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 6.605,
+    "ZOffset": -2,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 5
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0078 Main/Glow",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "peak opacity only 0.05: a warm tint behind everything (Z -2), never a white blob [M]"
+   ],
+   "extra": {
+    "loopVariant": {
+     "Enabled": true,
+     "Rate": 5,
+     "tag": "[Choice] a looping source needs the glow to repeat; the library median glow rate for loops is 5.55 [M]"
+    }
+   },
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0078",
+     "path": "Main/Glow",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ]
+  },
+  {
+   "name": "Specks",
+   "role": "embers / specks",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "OWN: tiny hard dot or spark, single image",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.375,
+     0.625
+    ],
+    "Rate": 100,
+    "Speed": [
+     11,
+     11
+    ],
+    "SpreadAngle": {
+     "x": 100,
+     "y": 100
+    },
+    "Acceleration": [
+     0,
+     -15,
+     0
+    ],
+    "Drag": 5,
+    "Size": [
+     [
+      0,
+      0.125,
+      0.025
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.25,
+      0.2,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      1
+     ],
+     [
+      1,
+      0,
+      1
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF8113"
+     ],
+     [
+      1,
+      "#FF8113"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 4.2,
+    "ZOffset": 0,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -45,
+     45
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 25
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0078 Main/Specks",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "0.24-stud dots (0.05 H) thrown 11 studs/s, stopped by Drag 5 and pulled down by -15: a short spray that stays inside about 2 studs [M]"
+   ],
+   "extra": {
+    "loopVariant": {
+     "Enabled": true,
+     "Rate": 25,
+     "tag": "[Choice] for a loop; library loop specks run at rate 125 [25.5-144] [M], 25 keeps it calm"
+    }
+   },
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0078",
+     "path": "Main/Specks",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "kind": "loop + one burst",
+   "script": "Body and DarkTwin Enabled; Glow and Specks Emit(EmitCount) on start (the Yona pack) or run as loops (loopVariant)",
+   "tag": "[M]",
+   "timeline_ms": {
+    "bodyCycle": 500,
+    "tongueCut": "345-500 of each tongue",
+    "glowLife": "500-1000",
+    "specksLife": "375-625",
+    "tag": "[M]"
+   }
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Body",
+     "action": "Enabled = true (loop, Rate 10)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "DarkTwin",
+     "action": "Enabled = true (loop, Rate 10)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Glow",
+     "action": "Emit(5)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Specks",
+     "action": "Emit(25)"
+    }
+   ],
+   "cleanup_ms": 1100,
+   "loop": {
+    "layers": [
+     "Body",
+     "DarkTwin"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 600 ms later (the longest loop Lifetime + 100 ms)"
+   }
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 4,
+    "burstParticles": 30,
+    "liveLoop": 10.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 5.0,
+  "reference": "the largest drawn layer: DarkTwin at 5.0 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of DarkTwin / 5.0",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "Body",
+    "DarkTwin",
+    "Specks"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E5",
+   "question": "Squash axis and scale",
+   "layers": [
+    "Body",
+    "DarkTwin"
+   ],
+   "fallback": "keep the library keys"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "Body",
+    "DarkTwin"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "Body",
+    "DarkTwin"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack07_yona-vfx-pack/p07u0078_fire-03_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0078_fire-03_sky_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0078_fire-03_asplaced_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "extra": {
+  "optionalGroundScorch": {
+   "role": "ground scorch / crack (flat)",
+   "from": "p08u0001 fire :: floor/Realistic_Contrast",
+   "props": {
+    "Orientation": "VelocityPerpendicular",
+    "Size": [
+     [
+      0,
+      8
+     ],
+     [
+      1,
+      8
+     ]
+    ],
+    "Lifetime": [
+     2,
+     2
+    ],
+    "LightEmission": 0.25,
+    "Brightness": 10,
+    "Color": [
+     [
+      0,
+      "#FF9429"
+     ],
+     [
+      0.5,
+      "#883015"
+     ],
+     [
+      1,
+      "#000000"
+     ]
+    ],
+    "Rotation": [
+     180,
+     180
+    ],
+    "Transparency": [
+     [
+      0,
+      1
+     ],
+     [
+      0.16,
+      0
+     ],
+     [
+      0.86,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "ZOffset": 0,
+    "LockedToPart": true
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "tag": "[M]; the crack appears after the Emit at t = +0.25 on p08u0001_fire_sheet [S]"
+  },
+  "variants": {
+   "limbAura": {
+    "from": "p02u0092 VFX2/Auras/Fire-Aura-01 (one emitter per limb Part)",
+    "props": {
+     "Orientation": "FacingCamera",
+     "Rate": 20,
+     "Lifetime": [
+      1,
+      1
+     ],
+     "Speed": [
+      0.001,
+      0.001
+     ],
+     "Size": [
+      [
+       0,
+       1.1
+      ],
+      [
+       1,
+       1.1
+      ]
+     ],
+     "Transparency": [
+      [
+       0,
+       1
+      ],
+      [
+       0.5,
+       0
+      ],
+      [
+       1,
+       1
+      ]
+     ],
+     "Color": [
+      [
+       0,
+       "#FF5015"
+      ],
+      [
+       1,
+       "#FF5015"
+      ]
+     ],
+     "LightEmission": 0.5,
+     "Brightness": 2,
+     "LockedToPart": true,
+     "FlipbookLayout": "Grid4x4",
+     "FlipbookMode": "OneShot",
+     "Rotation": [
+      -360,
+      360
+     ]
+    },
+    "zOffset": {
+     "Head": -2,
+     "Torso": -2,
+     "Arms": -1,
+     "Legs": -1
+    },
+    "tag": "[M]; negative ZOffset draws the flames behind the body so the silhouette stays readable [S p02u0092_fire-aura-01_sheet]",
+    "candyNight": "[Choice] LightEmission 0.2 (library 0.5 turned pale on the sky, S 0.29 [M]); add the DarkTwin at Z -1.1 as Love Aura does (p26u0003 Fire1#1) [M]"
+   }
+  }
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "element.fire.flame_source",
+  "variant": "pro",
+  "chapter": "2.26",
+  "family": "element",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "DarkTwin: twinOf Body (inferred)",
+   "colours #000000 -> #0B0820 (our ink, never pure black)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Body": {
+    "sizePeak": 2.0,
+    "studs1x": 2.0,
+    "studs2x": 4.0,
+    "H1x": 0.4,
+    "H2x": 0.8
+   },
+   "DarkTwin": {
+    "sizePeak": 2.5,
+    "studs1x": 2.5,
+    "studs2x": 5.0,
+    "H1x": 0.5,
+    "H2x": 1.0
+   },
+   "Glow": {
+    "sizePeak": 2.125,
+    "studs1x": 2.125,
+    "studs2x": 4.25,
+    "H1x": 0.425,
+    "H2x": 0.85
+   },
+   "Specks": {
+    "sizePeak": 0.125,
+    "studs1x": 0.125,
+    "studs2x": 0.25,
+    "H1x": 0.025,
+    "H2x": 0.05
+   }
+  },
+  "movers": {
+   "Body": {
+    "reach_exp": 0.3,
+    "reach_half": 0.433,
+    "t90_exp": 0.461,
+    "t90_half": 0.664,
+    "lifetimeMax": 0.5
+   },
+   "DarkTwin": {
+    "reach_exp": 0.3,
+    "reach_half": 0.433,
+    "t90_exp": 0.461,
+    "t90_half": 0.664,
+    "lifetimeMax": 0.5
+   },
+   "Specks": {
+    "reach_exp": 2.2,
+    "reach_half": 3.174,
+    "t90_exp": 0.461,
+    "t90_half": 0.664,
+    "lifetimeMax": 0.625
+   }
+  },
+  "planes": {},
+  "fps": {
+   "Body": [
+    32.0,
+    32.0
+   ],
+   "DarkTwin": [
+    32.0,
+    32.0
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    1.0,
+    "Body",
+    "fire"
+   ],
+   [
+    0.0,
+    "Specks",
+    "mote"
+   ],
+   [
+    -1.0,
+    "DarkTwin",
+    "twin"
+   ],
+   [
+    -2.0,
+    "Glow",
+    "glow"
+   ]
+  ],
+  "emitTotals": {
+   "Glow": {
+    "perCopy": 5,
+    "instances": 1,
+    "total": 5
+   },
+   "Specks": {
+    "perCopy": 25,
+    "instances": 1,
+    "total": 25
+   }
+  }
+ }
+}

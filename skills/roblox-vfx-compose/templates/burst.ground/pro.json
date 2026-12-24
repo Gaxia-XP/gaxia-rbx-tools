@@ -1,0 +1,1561 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "burst_ground_pro",
+  "type": "burst.ground",
+  "variant": "pro",
+  "chapter": "2.6",
+  "family": "burst",
+  "kind": "burst",
+  "style": "pro",
+  "job": "reward",
+  "class": "reward",
+  "focal": "FloorRing",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "",
+  "about": "Ground impact: a flat crack or ring decal on the floor (VelocityPerpendicular Top), an ash/fire twin that pops from the surface, optional dim giant flares."
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Host",
+  "note": "bottom face on the floor (host centre 0.5 above the floor); for a character-centred slam use the HRP with FloorAtt at (0, -3, 0) [I from p21u0001 -3.254]",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Host",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "bottom face on the floor (host centre 0.5 above the floor); for a character-centred slam use the HRP with FloorAtt at (0, -3, 0) [I from p21u0001 -3.254]",
+  "tag": "[M] p02u0044 (1x1x1 host)",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "FloorAtt",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    -0.6,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p02u0044 Main",
+   "note": "0.1 below the host's bottom face = on the floor; p07u0036 (Crack) and p12u0001 (FloorRing) layers are moved here [I]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Crack",
+   "role": "ground crack",
+   "class": "ParticleEmitter",
+   "parent": "FloorAtt",
+   "texture": {
+    "kind": "crack decal 4x4 OneShot (spreads over the life)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.x.ground_crack"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     32,
+     32
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     3,
+     3
+    ],
+    "Rate": 1,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      30,
+      0
+     ],
+     [
+      1,
+      30,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 0,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0036 Main/Crack",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0036",
+     "path": "Main/Crack",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "Impact",
+   "role": "ring (flat card)",
+   "class": "ParticleEmitter",
+   "parent": "FloorAtt",
+   "texture": {
+    "kind": "burst ring",
+    "grid": "Grid4x4",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.frosting_ring",
+    "frames": 16,
+    "mode": "OneShot"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.3,
+     0.3
+    ],
+    "Rate": 15,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      12,
+      0
+     ],
+     [
+      1,
+      12,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.2,
+      0,
+      0
+     ],
+     [
+      0.5,
+      0,
+      0
+     ],
+     [
+      0.801,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF2903"
+     ],
+     [
+      1,
+      "#FF2903"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 2,
+    "ZOffset": 1,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Inward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Bottom",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 2
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0044 Main/Impact1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0044",
+     "path": "Main/Impact1",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "attribute EmitCount",
+     "library": null,
+     "recipe": 2,
+     "kind": "runtime",
+     "why": "the library loops Impact1 at Rate 15 (a showcase loop); fired here as one burst of 2 [I]"
+    },
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    },
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  },
+  {
+   "name": "ImpactDark",
+   "role": "ring (flat card), dark twin",
+   "class": "ParticleEmitter",
+   "parent": "FloorAtt",
+   "texture": {
+    "kind": "burst ring",
+    "grid": "Grid4x4",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.frosting_ring",
+    "frames": 16,
+    "mode": "OneShot"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.3,
+     0.3
+    ],
+    "Rate": 15,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      20,
+      0
+     ],
+     [
+      1,
+      20,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.2,
+      0,
+      0
+     ],
+     [
+      0.5,
+      0,
+      0
+     ],
+     [
+      0.801,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0.5,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Inward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Bottom",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 2
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0044 Main/Impact2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "twinOf Impact: inferred from the study's role text 'ring (flat card), dark twin' (name stem)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0044",
+     "path": "Main/Impact2",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "attribute EmitCount",
+     "library": null,
+     "recipe": 2,
+     "kind": "runtime",
+     "why": "the library loops Impact2 at Rate 15; fired here as one burst of 2 [I]"
+    },
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    },
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "twinOf": "Impact",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  },
+  {
+   "name": "Ash",
+   "role": "smoke (surface pop)",
+   "class": "ParticleEmitter",
+   "parent": "FloorAtt",
+   "texture": {
+    "kind": "ash puff 4x4 OneShot",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_puff"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": true,
+    "Lifetime": [
+     0.5,
+     0.5
+    ],
+    "Rate": 250,
+    "Speed": [
+     30,
+     50
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 2,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.252,
+      0,
+      0
+     ],
+     [
+      0.458,
+      3.446,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0.6,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Surface",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 25
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0044 Main/Ash1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0044",
+     "path": "Main/Ash1",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "attribute EmitCount",
+     "library": null,
+     "recipe": 25,
+     "kind": "runtime",
+     "why": "the library loops Ash1 at Rate 250; EmitCount 25 = what 0.1 s of that loop emits [I]"
+    },
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ]
+  },
+  {
+   "name": "Fire",
+   "role": "fire twin",
+   "class": "ParticleEmitter",
+   "parent": "FloorAtt",
+   "texture": {
+    "kind": "fire puff 4x4 OneShot",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.1: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_puff"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": true,
+    "Lifetime": [
+     0.5,
+     0.5
+    ],
+    "Rate": 250,
+    "Speed": [
+     30,
+     50
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 2,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.252,
+      0,
+      0
+     ],
+     [
+      0.458,
+      3.446,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF350C"
+     ],
+     [
+      1,
+      "#FF350C"
+     ]
+    ],
+    "LightEmission": 0.1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0.7,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Surface",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 25
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0044 Main/Fire1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "twinOf Ash: inferred from the study's role text 'fire twin' (same texture role)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0044",
+     "path": "Main/Fire1",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "attribute EmitCount",
+     "library": null,
+     "recipe": 25,
+     "kind": "runtime",
+     "why": "the library loops Fire1 at Rate 250; EmitCount 25 = what 0.1 s of that loop emits [I]"
+    },
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ],
+   "twinOf": "Ash"
+  },
+  {
+   "name": "FloorRing",
+   "role": "ring (flat card)",
+   "class": "ParticleEmitter",
+   "parent": "FloorAtt",
+   "texture": {
+    "kind": "floor ring 4x4 OneShot",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.frosting_ring"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.2,
+     0.4
+    ],
+    "Rate": 20,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      15,
+      0
+     ],
+     [
+      0.1,
+      16.602,
+      0
+     ],
+     [
+      0.2,
+      18.115,
+      0
+     ],
+     [
+      0.3,
+      19.529,
+      0
+     ],
+     [
+      0.4,
+      20.831,
+      0
+     ],
+     [
+      0.5,
+      22.005,
+      0
+     ],
+     [
+      0.6,
+      23.031,
+      0
+     ],
+     [
+      0.7,
+      23.881,
+      0
+     ],
+     [
+      0.8,
+      24.52,
+      0
+     ],
+     [
+      0.9,
+      24.902,
+      0
+     ],
+     [
+      1,
+      25,
+      0
+     ],
+     [
+      1,
+      25,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.827,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#644FFF"
+     ],
+     [
+      1,
+      "#644FFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p12u0001 Floor/Impact6222#1; p12u0001 Floor/1/Impact6222",
+   "tag": "[M] composite",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "composite",
+   "src": [
+    {
+     "unit": "p12u0001",
+     "path": "Floor/Impact6222#1",
+     "props": "all"
+    },
+    {
+     "unit": "p12u0001",
+     "path": "Floor/1/Impact6222",
+     "props": [
+      "Brightness"
+     ]
+    }
+   ],
+   "changed": [
+    {
+     "prop": "attribute EmitCount",
+     "library": null,
+     "recipe": 1,
+     "kind": "runtime",
+     "why": "the library loops the floor ring at Rate 20; fired here as one burst of 1 [I]"
+    },
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ],
+   "rank": "hero"
+  }
+ ],
+ "firing": {
+  "source": {
+   "summary": "Emit at t=0; the crack lingers by Lifetime (3 s), not by re-emitting [M p07u0036]"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Crack",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Impact",
+     "action": "Emit(2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ImpactDark",
+     "action": "Emit(2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Ash",
+     "action": "Emit(25)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Fire",
+     "action": "Emit(25)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "FloorRing",
+     "action": "Emit(1)"
+    }
+   ],
+   "cleanup_ms": 3100
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 6,
+    "burstParticles": 56,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 60,
+  "reference": "the largest drawn layer: Crack at 60 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of Crack / 60",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "Ash",
+    "Fire"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "Ash",
+    "Crack",
+    "Fire",
+    "FloorRing",
+    "Impact",
+    "ImpactDark"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "Ash",
+    "Fire",
+    "Impact",
+    "ImpactDark"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E17",
+   "question": "Inward on an Attachment",
+   "layers": [
+    "Impact",
+    "ImpactDark"
+   ],
+   "fallback": "treat as a point burst with a tiny spread"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "Ash",
+    "Fire"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack02_vfx2/p02u0044_big-crack-01_sheet.png",
+   "booth/pack02_vfx2/p02u0044_big-crack-01_wide_sheet.png",
+   "booth/pack02_vfx2/p02u0044_big-crack-01_sky_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0036_ground-crack-01_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0036_ground-crack-01_wide_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0036_ground-crack-01_sky_sheet.png",
+   "booth/pack12_gravity/p12u0001_gravity_sheet.png",
+   "booth/pack12_gravity/p12u0001_gravity_wide_sheet.png",
+   "booth/pack12_gravity/p12u0001_gravity_sky_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "burst.ground",
+  "variant": "pro",
+  "chapter": "2.6",
+  "family": "burst",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "ImpactDark: twinOf Impact (inferred)",
+   "Fire: twinOf Ash (inferred)",
+   "colours #000000 -> #0B0820 (our ink, never pure black)",
+   "Impact: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "ImpactDark: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Crack": {
+    "sizePeak": 30.0,
+    "studs1x": 30.0,
+    "studs2x": 60.0,
+    "H1x": 6.0,
+    "H2x": 12.0
+   },
+   "Impact": {
+    "sizePeak": 12.0,
+    "studs1x": 12.0,
+    "studs2x": 24.0,
+    "H1x": 2.4,
+    "H2x": 4.8
+   },
+   "ImpactDark": {
+    "sizePeak": 20.0,
+    "studs1x": 20.0,
+    "studs2x": 40.0,
+    "H1x": 4.0,
+    "H2x": 8.0
+   },
+   "Ash": {
+    "sizePeak": 3.446,
+    "studs1x": 3.446,
+    "studs2x": 6.892,
+    "H1x": 0.689,
+    "H2x": 1.378
+   },
+   "Fire": {
+    "sizePeak": 3.446,
+    "studs1x": 3.446,
+    "studs2x": 6.892,
+    "H1x": 0.689,
+    "H2x": 1.378
+   },
+   "FloorRing": {
+    "sizePeak": 25.0,
+    "studs1x": 25.0,
+    "studs2x": 50.0,
+    "H1x": 5.0,
+    "H2x": 10.0
+   }
+  },
+  "movers": {
+   "Ash": {
+    "reach_exp": 25.0,
+    "reach_half": 36.068,
+    "t90_exp": 1.151,
+    "t90_half": 1.661,
+    "lifetimeMax": 0.5
+   },
+   "Fire": {
+    "reach_exp": 25.0,
+    "reach_half": 36.068,
+    "t90_exp": 1.151,
+    "t90_half": 1.661,
+    "lifetimeMax": 0.5
+   }
+  },
+  "planes": {
+   "Crack": {
+    "deg": 16.474,
+    "camera": "booth_wide"
+   },
+   "Impact": {
+    "deg": 16.474,
+    "camera": "booth_wide"
+   },
+   "ImpactDark": {
+    "deg": 16.474,
+    "camera": "booth_wide"
+   },
+   "FloorRing": {
+    "deg": 16.474,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {
+   "Crack": [
+    5.333,
+    5.333
+   ],
+   "Impact": [
+    53.333,
+    53.333
+   ],
+   "ImpactDark": [
+    53.333,
+    53.333
+   ],
+   "Ash": [
+    32.0,
+    32.0
+   ],
+   "Fire": [
+    32.0,
+    32.0
+   ],
+   "FloorRing": [
+    40.0,
+    80.0
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    1.0,
+    "Impact",
+    "ring"
+   ],
+   [
+    0.7,
+    "Fire",
+    "twin"
+   ],
+   [
+    0.6,
+    "Ash",
+    "puff"
+   ],
+   [
+    0.5,
+    "ImpactDark",
+    "twin"
+   ],
+   [
+    0.0,
+    "Crack",
+    "ground"
+   ],
+   [
+    0.0,
+    "FloorRing",
+    "ring"
+   ]
+  ],
+  "emitTotals": {
+   "Crack": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "Impact": {
+    "perCopy": 2,
+    "instances": 1,
+    "total": 2
+   },
+   "ImpactDark": {
+    "perCopy": 2,
+    "instances": 1,
+    "total": 2
+   },
+   "Ash": {
+    "perCopy": 25,
+    "instances": 1,
+    "total": 25
+   },
+   "Fire": {
+    "perCopy": 25,
+    "instances": 1,
+    "total": 25
+   },
+   "FloorRing": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   }
+  }
+ }
+}

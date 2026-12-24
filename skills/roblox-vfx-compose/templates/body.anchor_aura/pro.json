@@ -1,0 +1,2796 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "body_anchor_aura_pro",
+  "type": "body.anchor_aura",
+  "variant": "pro",
+  "chapter": "2.9",
+  "family": "body loop",
+  "kind": "loop",
+  "style": "pro",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "CrownBurst",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tag": "[M]",
+  "use": "",
+  "about": "RNG-style frame aura: a few large, slow cards and beams on attachments around the HumanoidRootPart (ground under the feet, flanks at waist height, a crown over the head). Nothing is emitted from the body."
+ },
+ "anchor": {
+  "kind": "character",
+  "ref": "character.HumanoidRootPart",
+  "note": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig part (FxPlayer opts.bind)"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "HumanoidRootPart",
+  "class": "Part",
+  "size": [
+   2,
+   2,
+   1
+  ],
+  "where": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig (p02u0094, p07u0010)",
+  "weld": "none: the layers go on this existing part and move with it",
+  "existing": true,
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Bottom",
+   "parent": "HumanoidRootPart",
+   "pos": [
+    0.0,
+    -3.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p02u0094 HumanoidRootPart/Main"
+  },
+  {
+   "name": "Left",
+   "parent": "HumanoidRootPart",
+   "pos": [
+    4.5,
+    0.5,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p02u0095 Left"
+  },
+  {
+   "name": "Right",
+   "parent": "HumanoidRootPart",
+   "pos": [
+    -4.5,
+    0.5,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p02u0095 Right"
+  },
+  {
+   "name": "Top",
+   "parent": "HumanoidRootPart",
+   "pos": [
+    0.0,
+    5.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p02u0095 Top",
+   "note": "Right->Top distance 6.364 = the catalog attachmentDistance: the far end is catalog-backed"
+  },
+  {
+   "name": "RingA",
+   "parent": "HumanoidRootPart",
+   "pos": [
+    0.0,
+    -2.5,
+    -3.751
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p02u0094 BeamAttachment#1"
+  },
+  {
+   "name": "RingB",
+   "parent": "HumanoidRootPart",
+   "pos": [
+    0.0,
+    -2.5,
+    3.749
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[I] Axis +X for both ends so CurveSize +-5 bulges the halves along X (U9.3); [needs Studio read]",
+   "tag": "[I from attachmentDistance 7.5]",
+   "note": "RingA + (0, 0, 7.5): the two half-circle beams need their ends on a diameter; the catalog stores the distance, not the far position"
+  },
+  {
+   "name": "Pillar1A",
+   "parent": "HumanoidRootPart",
+   "pos": [
+    -1.5,
+    -3.0,
+    -2.251
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p02u0094 BeamAttachment#3"
+  },
+  {
+   "name": "Pillar1B",
+   "parent": "HumanoidRootPart",
+   "pos": [
+    -1.5,
+    0.0,
+    -2.251
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[I] Pillar1A + (0, 3, 0) from attachmentDistance 3"
+  },
+  {
+   "name": "Pillar2A",
+   "parent": "HumanoidRootPart",
+   "pos": [
+    2.0,
+    -3.0,
+    -1.251
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p02u0094 BeamAttachment#6"
+  },
+  {
+   "name": "Pillar2B",
+   "parent": "HumanoidRootPart",
+   "pos": [
+    2.0,
+    2.0,
+    -1.251
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[I] Pillar2A + (0, 5, 0) from attachmentDistance 5"
+  },
+  {
+   "name": "Pillar3A",
+   "parent": "HumanoidRootPart",
+   "pos": [
+    1.0,
+    -3.0,
+    1.749
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p02u0094 BeamAttachment#8"
+  },
+  {
+   "name": "Pillar3B",
+   "parent": "HumanoidRootPart",
+   "pos": [
+    1.0,
+    1.5,
+    1.749
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[I] Pillar3A + (0, 4.5, 0) from attachmentDistance 4.5"
+  },
+  {
+   "name": "Pillar4A",
+   "parent": "HumanoidRootPart",
+   "pos": [
+    -2.0,
+    -3.0,
+    0.749
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p02u0094 BeamAttachment#10"
+  },
+  {
+   "name": "Pillar4B",
+   "parent": "HumanoidRootPart",
+   "pos": [
+    -2.0,
+    0.5,
+    0.749
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[I] Pillar4A + (0, 3.5, 0) from attachmentDistance 3.5"
+  }
+ ],
+ "layers": [
+  {
+   "name": "FloorDisc",
+   "role": "ground",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Bottom",
+   "texture": {
+    "kind": "ring or sigil drawn flat",
+    "grid": "Grid4x4",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.frosting_ring",
+    "frames": 16,
+    "mode": "OneShot"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 1.5,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      3.155,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.293,
+      0,
+      0
+     ],
+     [
+      0.497,
+      0,
+      0
+     ],
+     [
+      0.701,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#D174FF"
+     ],
+     [
+      1,
+      "#D174FF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0094 HumanoidRootPart/Main/Floor1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0094",
+     "path": "HumanoidRootPart/Main/Floor1",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  },
+  {
+   "name": "FloorRing",
+   "role": "ground",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Bottom",
+   "texture": {
+    "kind": "ring drawn flat",
+    "grid": "Grid4x4",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.frosting_ring",
+    "frames": 16,
+    "mode": "OneShot"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 1.5,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      4.2,
+      0
+     ],
+     [
+      1,
+      4.2,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.497,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#D174FF"
+     ],
+     [
+      1,
+      "#D174FF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0094 HumanoidRootPart/Main/Floor2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0094",
+     "path": "HumanoidRootPart/Main/Floor2",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  },
+  {
+   "name": "FlankStar",
+   "role": "frame",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": [
+    "Left",
+    "Right"
+   ],
+   "texture": {
+    "kind": "4-point star card",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 1.5,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      2,
+      0
+     ],
+     [
+      1,
+      2,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.293,
+      0,
+      0
+     ],
+     [
+      0.497,
+      0,
+      0
+     ],
+     [
+      0.701,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFDD54"
+     ],
+     [
+      1,
+      "#FFDD54"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 2,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0095 HumanoidRootPart/Right/Star",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0095",
+     "path": "HumanoidRootPart/Right/Star",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "fixes": [
+    {
+     "prop": "copies",
+     "from": 2,
+     "to": 1,
+     "rule": "G3",
+     "why": "the study's copies counts every instance; the schema's copies is per parent (instances = parents x copies)"
+    }
+   ]
+  },
+  {
+   "name": "FlankCircle",
+   "role": "frame",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": [
+    "Left",
+    "Right"
+   ],
+   "texture": {
+    "kind": "circle card",
+    "grid": "Grid4x4",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.frosting_ring",
+    "frames": 16,
+    "mode": "OneShot"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 1.5,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      2.5,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.293,
+      0,
+      0
+     ],
+     [
+      0.497,
+      0,
+      0
+     ],
+     [
+      0.701,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFDD54"
+     ],
+     [
+      1,
+      "#FFDD54"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 2,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0095 HumanoidRootPart/Right/Circle",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0095",
+     "path": "HumanoidRootPart/Right/Circle",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "copies",
+     "from": 2,
+     "to": 1,
+     "rule": "G3",
+     "why": "the study's copies counts every instance; the schema's copies is per parent (instances = parents x copies)"
+    },
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  },
+  {
+   "name": "CrownBurst",
+   "role": "frame",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Top",
+   "texture": {
+    "kind": "burst card",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 5,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3,
+      0
+     ],
+     [
+      0.007,
+      0,
+      0
+     ],
+     [
+      1,
+      3.981,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.293,
+      0,
+      0
+     ],
+     [
+      0.497,
+      0,
+      0
+     ],
+     [
+      0.701,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFDD54"
+     ],
+     [
+      1,
+      "#FFDD54"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 2,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -500,
+     -500
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0095 HumanoidRootPart/Top/Collide",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0095",
+     "path": "HumanoidRootPart/Top/Collide",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "rank": "hero"
+  },
+  {
+   "name": "CrownStars",
+   "role": "glint",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Top",
+   "texture": {
+    "kind": "small star",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 15,
+    "Speed": [
+     4,
+     4
+    ],
+    "SpreadAngle": {
+     "x": 360,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0.874,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.293,
+      0,
+      0
+     ],
+     [
+      0.497,
+      0,
+      0
+     ],
+     [
+      0.701,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFDD54"
+     ],
+     [
+      1,
+      "#FFDD54"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 2,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0095 HumanoidRootPart/Top/Stars",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0095",
+     "path": "HumanoidRootPart/Top/Stars",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "FlankBeamWideR",
+   "role": "beam",
+   "class": "Beam",
+   "texture": {
+    "kind": "soft vertical streak strip",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 0.5,
+    "Width1": 5,
+    "CurveSize0": 0,
+    "CurveSize1": 0,
+    "Segments": 10,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 3,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#FFFF5D"
+     ],
+     [
+      1,
+      "#FFFF5D"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0095 HumanoidRootPart/Right/Beam#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "A0-A1 distance 6.364; the second beam on the same pair has Width1 3.",
+    "split from 'FlankBeamWide' (one layer per emitter)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0095",
+     "path": "HumanoidRootPart/Right/Beam#1",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Right",
+   "a1": "Top",
+   "farEnd": "[M] p02u0095 Top"
+  },
+  {
+   "name": "FlankBeamNarrowR",
+   "role": "beam",
+   "class": "Beam",
+   "texture": {
+    "kind": "soft vertical streak strip",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 0.5,
+    "Width1": 3,
+    "CurveSize0": 0,
+    "CurveSize1": 0,
+    "Segments": 10,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 3,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#FFFF5D"
+     ],
+     [
+      1,
+      "#FFFF5D"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0095 HumanoidRootPart/Right/Beam#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "A0-A1 distance 6.364; the second beam on the same pair has Width1 3.",
+    "split from 'FlankBeamWide' (one layer per emitter)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0095",
+     "path": "HumanoidRootPart/Right/Beam#2",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Right",
+   "a1": "Top",
+   "farEnd": "[M] p02u0095 Top"
+  },
+  {
+   "name": "FlankBeamNarrowL",
+   "role": "beam",
+   "class": "Beam",
+   "texture": {
+    "kind": "soft vertical streak strip",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 0.5,
+    "Width1": 3,
+    "CurveSize0": 0,
+    "CurveSize1": 0,
+    "Segments": 10,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 3,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#FFFF5D"
+     ],
+     [
+      1,
+      "#FFFF5D"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0095 HumanoidRootPart/Left/Beam#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "A0-A1 distance 6.364; the second beam on the same pair has Width1 3.",
+    "split from 'FlankBeamWide' (one layer per emitter)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0095",
+     "path": "HumanoidRootPart/Left/Beam#1",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Left",
+   "a1": "Top",
+   "farEnd": "[M] p02u0095 Top"
+  },
+  {
+   "name": "FlankBeamWideL",
+   "role": "beam",
+   "class": "Beam",
+   "texture": {
+    "kind": "soft vertical streak strip",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 0.5,
+    "Width1": 5,
+    "CurveSize0": 0,
+    "CurveSize1": 0,
+    "Segments": 10,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 3,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#FFFF5D"
+     ],
+     [
+      1,
+      "#FFFF5D"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0095 HumanoidRootPart/Left/Beam#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "A0-A1 distance 6.364; the second beam on the same pair has Width1 3.",
+    "split from 'FlankBeamWide' (one layer per emitter)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0095",
+     "path": "HumanoidRootPart/Left/Beam#2",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Left",
+   "a1": "Top",
+   "farEnd": "[M] p02u0095 Top"
+  },
+  {
+   "name": "GroundCircleHalfA",
+   "role": "beam",
+   "class": "Beam",
+   "texture": {
+    "kind": "thin ring line strip",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 7.5,
+    "Width1": 7.5,
+    "CurveSize0": -5,
+    "CurveSize1": 5,
+    "Segments": 50,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 1,
+    "FaceCamera": false,
+    "Color": [
+     [
+      0,
+      "#D174FF"
+     ],
+     [
+      1,
+      "#D174FF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.5,
+      0
+     ],
+     [
+      1,
+      0.5,
+      0
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0094 HumanoidRootPart/BeamAttachment#1/Beam#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "Two beams on the same pair, CurveSize -5/+5 and +5/-5: two half circles make a 3.75-radius ground circle; |CurveSize| = 0.67 x the 7.5 distance [M]. Attachment orientation not in the catalog (Studio read).",
+    "split from 'GroundCircleHalf' (one layer per emitter)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0094",
+     "path": "HumanoidRootPart/BeamAttachment#1/Beam#1",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "RingA",
+   "a1": "RingB",
+   "farEnd": "[I from attachmentDistance 7.5]"
+  },
+  {
+   "name": "GroundCircleHalfB",
+   "role": "beam",
+   "class": "Beam",
+   "texture": {
+    "kind": "thin ring line strip",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 7.5,
+    "Width1": 7.5,
+    "CurveSize0": 5,
+    "CurveSize1": -5,
+    "Segments": 50,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 1,
+    "FaceCamera": false,
+    "Color": [
+     [
+      0,
+      "#D174FF"
+     ],
+     [
+      1,
+      "#D174FF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.5,
+      0
+     ],
+     [
+      1,
+      0.5,
+      0
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0094 HumanoidRootPart/BeamAttachment#1/Beam#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "Two beams on the same pair, CurveSize -5/+5 and +5/-5: two half circles make a 3.75-radius ground circle; |CurveSize| = 0.67 x the 7.5 distance [M]. Attachment orientation not in the catalog (Studio read).",
+    "split from 'GroundCircleHalf' (one layer per emitter)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0094",
+     "path": "HumanoidRootPart/BeamAttachment#1/Beam#2",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "RingA",
+   "a1": "RingB",
+   "farEnd": "[I from attachmentDistance 7.5]"
+  },
+  {
+   "name": "Pillar1",
+   "role": "beam",
+   "class": "Beam",
+   "texture": {
+    "kind": "vertical light pillar strip",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 2,
+    "Width1": 2,
+    "CurveSize0": 0,
+    "CurveSize1": 0,
+    "Segments": 50,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 1,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#D174FF"
+     ],
+     [
+      1,
+      "#D174FF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.701,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0094 HumanoidRootPart/BeamAttachment#3/Beam",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "Lengths 3, 5, 4.5, 3.5 at (-1.5,-3,-2.251), (2,-3,-1.251), (1,-3,1.749), (-2,-3,0.749): uneven heights on purpose [M].",
+    "split from 'Pillar' (one layer per emitter)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0094",
+     "path": "HumanoidRootPart/BeamAttachment#3/Beam",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Pillar1A",
+   "a1": "Pillar1B",
+   "farEnd": "[I] Pillar1A + (0, 3, 0) from attachmentDistance 3"
+  },
+  {
+   "name": "Pillar2",
+   "role": "beam",
+   "class": "Beam",
+   "texture": {
+    "kind": "vertical light pillar strip",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 2,
+    "Width1": 2,
+    "CurveSize0": 0,
+    "CurveSize1": 0,
+    "Segments": 50,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 1,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#D174FF"
+     ],
+     [
+      1,
+      "#D174FF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.701,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0094 HumanoidRootPart/BeamAttachment#6/Beam",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "Lengths 3, 5, 4.5, 3.5 at (-1.5,-3,-2.251), (2,-3,-1.251), (1,-3,1.749), (-2,-3,0.749): uneven heights on purpose [M].",
+    "split from 'Pillar' (one layer per emitter)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0094",
+     "path": "HumanoidRootPart/BeamAttachment#6/Beam",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Pillar2A",
+   "a1": "Pillar2B",
+   "farEnd": "[I] Pillar2A + (0, 5, 0) from attachmentDistance 5"
+  },
+  {
+   "name": "Pillar3",
+   "role": "beam",
+   "class": "Beam",
+   "texture": {
+    "kind": "vertical light pillar strip",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 2,
+    "Width1": 2,
+    "CurveSize0": 0,
+    "CurveSize1": 0,
+    "Segments": 50,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 1,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#D174FF"
+     ],
+     [
+      1,
+      "#D174FF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.701,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0094 HumanoidRootPart/BeamAttachment#8/Beam",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "Lengths 3, 5, 4.5, 3.5 at (-1.5,-3,-2.251), (2,-3,-1.251), (1,-3,1.749), (-2,-3,0.749): uneven heights on purpose [M].",
+    "split from 'Pillar' (one layer per emitter)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0094",
+     "path": "HumanoidRootPart/BeamAttachment#8/Beam",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Pillar3A",
+   "a1": "Pillar3B",
+   "farEnd": "[I] Pillar3A + (0, 4.5, 0) from attachmentDistance 4.5"
+  },
+  {
+   "name": "Pillar4",
+   "role": "beam",
+   "class": "Beam",
+   "texture": {
+    "kind": "vertical light pillar strip",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 2,
+    "Width1": 2,
+    "CurveSize0": 0,
+    "CurveSize1": 0,
+    "Segments": 50,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 1,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#D174FF"
+     ],
+     [
+      1,
+      "#D174FF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.701,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0094 HumanoidRootPart/BeamAttachment#10/Beam",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "Lengths 3, 5, 4.5, 3.5 at (-1.5,-3,-2.251), (2,-3,-1.251), (1,-3,1.749), (-2,-3,0.749): uneven heights on purpose [M].",
+    "split from 'Pillar' (one layer per emitter)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0094",
+     "path": "HumanoidRootPart/BeamAttachment#10/Beam",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Pillar4A",
+   "a1": "Pillar4B",
+   "farEnd": "[I] Pillar4A + (0, 3.5, 0) from attachmentDistance 3.5"
+  }
+ ],
+ "firing": {
+  "source": {
+   "loop": "all layers; overlap 1.5 per card (Rate 1.5 x Life 1) with a 0.29-0.70 plateau = one steady pulse every 0.67 s [M]; no attributes on any layer [M]"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2); beams and trails start Enabled = false"
+    },
+    {
+     "t_ms": 0,
+     "layer": "FloorDisc",
+     "action": "Enabled = true (loop, Rate 1.5)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "FloorRing",
+     "action": "Enabled = true (loop, Rate 1.5)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "FlankStar",
+     "action": "Enabled = true (loop, Rate 1.5)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "FlankCircle",
+     "action": "Enabled = true (loop, Rate 1.5)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CrownBurst",
+     "action": "Enabled = true (loop, Rate 5)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CrownStars",
+     "action": "Enabled = true (loop, Rate 15)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "FlankBeamWideR",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "FlankBeamNarrowR",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "FlankBeamNarrowL",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "FlankBeamWideL",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "GroundCircleHalfA",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "GroundCircleHalfB",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Pillar1",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Pillar2",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Pillar3",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Pillar4",
+     "action": "Enabled = true (loop)"
+    }
+   ],
+   "cleanup_ms": "on stop + 1100",
+   "loop": {
+    "layers": [
+     "FloorDisc",
+     "FloorRing",
+     "FlankStar",
+     "FlankCircle",
+     "CrownBurst",
+     "CrownStars",
+     "FlankBeamWideR",
+     "FlankBeamNarrowR",
+     "FlankBeamNarrowL",
+     "FlankBeamWideL",
+     "GroundCircleHalfA",
+     "GroundCircleHalfB",
+     "Pillar1",
+     "Pillar2",
+     "Pillar3",
+     "Pillar4"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 1100 ms later (the longest loop Lifetime + 100 ms)"
+   }
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "firstStudy": {
+   "budget_live": 29.0
+  },
+  "firstStudyNote": "the first study's hand counts; `computed` replaces them (critic P2-4)",
+  "computed": {
+   "all": {
+    "layers": 6,
+    "burstParticles": 0,
+    "liveLoop": 29.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 5.0,
+  "reference": "the R6 character (H = 5 studs); the largest layer, FloorRing, draws 8.4 studs",
+  "s": "s = target character height / 5",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E19",
+   "question": "Beam P2 = P3 - A1.WorldAxis x CurveSize1",
+   "layers": [
+    "GroundCircleHalfA",
+    "GroundCircleHalfB"
+   ],
+   "fallback": "set both end axes as the attachment table says and compare the arc with the capture"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "CrownStars"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps = frames x TimeScale / Lifetime, FlipbookFramerate ignored?",
+   "layers": [
+    "FlankCircle",
+    "FloorDisc",
+    "FloorRing"
+   ],
+   "fallback": "set FlipbookFramerate to frames x TimeScale / Lifetime (30 at most): both readings then play alike (U10.5)"
+  },
+  {
+   "id": "Q2",
+   "question": "Trail/Beam texture orientation (read 2026-10-17): V (image Y) runs along a Beam and a moving Trail; V=0 sits at a Beam's Attachment0 and at a Trail's head, U=0 on a Trail's Attachment0 edge",
+   "layers": [
+    "FlankBeamNarrowL",
+    "FlankBeamNarrowR",
+    "FlankBeamWideL",
+    "FlankBeamWideR",
+    "GroundCircleHalfA",
+    "GroundCircleHalfB",
+    "Pillar1",
+    "Pillar2",
+    "Pillar3",
+    "Pillar4"
+   ],
+   "fallback": "draw along V (axis v, stroke_axis V) with any lead end at the image top; check the strip on the first capture (Wrap phase on a moving Trail is unread)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark",
+   "as-placed on a character"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "body cover <= 5% of the character's pixels on the as-placed capture (U5.4)"
+  ]
+ },
+ "tiers": {},
+ "placementNotes": [
+  "Built from two units: p02u0094 RNG-Aura-01 (floor, ring beams, pillars) and p02u0095 RNG-Aura-02 (flanks, crown). Neither unit has a capture [M only]."
+ ],
+ "extra": {
+  "base_units": [
+   "VFX2/Auras/RNG-Aura-01 (p02u0094)",
+   "VFX2/Auras/RNG-Aura-02 (p02u0095)",
+   "VFX2/Auras/RNG-Aura-03 (p02u0096)"
+  ]
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "body.anchor_aura",
+  "variant": "pro",
+  "chapter": "2.9",
+  "family": "body loop",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "FlankStar: copies 2 -> 1 per parent",
+   "FlankCircle: copies 2 -> 1 per parent",
+   "FloorDisc: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "FloorRing: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "FlankCircle: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "FloorDisc": {
+    "sizePeak": 3.155,
+    "studs1x": 3.155,
+    "studs2x": 6.31,
+    "H1x": 0.631,
+    "H2x": 1.262
+   },
+   "FloorRing": {
+    "sizePeak": 4.2,
+    "studs1x": 4.2,
+    "studs2x": 8.4,
+    "H1x": 0.84,
+    "H2x": 1.68
+   },
+   "FlankStar": {
+    "sizePeak": 2.0,
+    "studs1x": 2.0,
+    "studs2x": 4.0,
+    "H1x": 0.4,
+    "H2x": 0.8
+   },
+   "FlankCircle": {
+    "sizePeak": 2.5,
+    "studs1x": 2.5,
+    "studs2x": 5.0,
+    "H1x": 0.5,
+    "H2x": 1.0
+   },
+   "CrownBurst": {
+    "sizePeak": 3.981,
+    "studs1x": 3.981,
+    "studs2x": 7.962,
+    "H1x": 0.796,
+    "H2x": 1.592
+   },
+   "CrownStars": {
+    "sizePeak": 0.874,
+    "studs1x": 0.874,
+    "studs2x": 1.748,
+    "H1x": 0.175,
+    "H2x": 0.35
+   },
+   "FlankBeamWideR": {
+    "width": 5.0,
+    "H": 1.0
+   },
+   "FlankBeamNarrowR": {
+    "width": 3.0,
+    "H": 0.6
+   },
+   "FlankBeamNarrowL": {
+    "width": 3.0,
+    "H": 0.6
+   },
+   "FlankBeamWideL": {
+    "width": 5.0,
+    "H": 1.0
+   },
+   "GroundCircleHalfA": {
+    "width": 7.5,
+    "H": 1.5
+   },
+   "GroundCircleHalfB": {
+    "width": 7.5,
+    "H": 1.5
+   },
+   "Pillar1": {
+    "width": 2.0,
+    "H": 0.4
+   },
+   "Pillar2": {
+    "width": 2.0,
+    "H": 0.4
+   },
+   "Pillar3": {
+    "width": 2.0,
+    "H": 0.4
+   },
+   "Pillar4": {
+    "width": 2.0,
+    "H": 0.4
+   }
+  },
+  "movers": {
+   "CrownStars": {
+    "drag": 0.0,
+    "travel_noDrag": 4.0,
+    "lifetimeMax": 1.0
+   }
+  },
+  "planes": {
+   "FloorDisc": {
+    "deg": 22.154,
+    "camera": "booth_wide"
+   },
+   "FloorRing": {
+    "deg": 22.154,
+    "camera": "booth_wide"
+   },
+   "GroundCircleHalfA": {
+    "deg": 21.003,
+    "camera": "booth_wide"
+   },
+   "GroundCircleHalfB": {
+    "deg": 21.003,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {
+   "FloorDisc": [
+    16.0,
+    16.0
+   ],
+   "FloorRing": [
+    16.0,
+    16.0
+   ],
+   "FlankCircle": [
+    16.0,
+    16.0
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    2.0,
+    "CrownBurst",
+    "body"
+   ],
+   [
+    2.0,
+    "CrownStars",
+    "glint"
+   ],
+   [
+    2.0,
+    "FlankCircle",
+    "ground"
+   ],
+   [
+    2.0,
+    "FlankStar",
+    "glint"
+   ],
+   [
+    0.0,
+    "FloorDisc",
+    "ground"
+   ],
+   [
+    0.0,
+    "FloorRing",
+    "ground"
+   ]
+  ],
+  "emitTotals": {}
+ }
+}

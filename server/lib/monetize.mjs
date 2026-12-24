@@ -44,7 +44,9 @@ export function openCloudKey(env = process.env) {
 
 /** The error every call returns when the key isn't set. */
 export const missingKey = () => ({
-  error: `monetize needs an Open Cloud API key: set ROBLOX_OPEN_CLOUD_API_KEY in the environment that launches Claude Code. The key needs these scopes for the experience: ${SCOPES}.`,
+  error: process.env.ROBLOX_MCP_SESSION_KIND === "cloud"
+    ? "monetize needs an Open Cloud API key, and a cloud session gets none for it: use a Claude session on the PC."
+    : `monetize needs an Open Cloud API key: set ROBLOX_OPEN_CLOUD_API_KEY in the Windows user environment (on another system, where this server is started), then restart the app that runs it. The key needs these scopes for the experience: ${SCOPES}.`,
 });
 
 // {key} or {error}. A key with spaces, line breaks, or non-ASCII inside can't

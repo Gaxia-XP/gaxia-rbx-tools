@@ -39,6 +39,7 @@ end)
 Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and ZonePlus, plus ProfileStore when data arrives. Record the choices in `docs/packages.md`.
 
 ## HUD
+- **Game-neutral UI kit:** `ui-handbook` holds the general rules (sizes, the three screen areas, phone dead zones, short screens), the UI bugs that come back in every project with their fixes, and drop-in components (SafeArea, WindowStack, SideRail, CardGrid, Motion, Toast). This file keeps what was specific to one game.
 - **Measure the core GUI first.** At 1280×720, chat covers x 8–484 and y 5–233, and the player list starts at x≈1110. Put the race HUD at top centre and the feed at bottom centre.
 - **Results**: hide the race UI during Results, and hold 2 s (ALL_DONE_HOLD) before showing them so the finish banner is seen.
 - **Layout and styling**:
@@ -369,3 +370,15 @@ Everyone plays at one height (5 studs) whatever their avatar.
 ## Turn loops (Last Letter)
 - **Tag each turn; don't match on the waiting thread.** A loop where `waitForWord` sets `t.waiter = coroutine.running()` waits on the same match thread every turn, so `t.waiter == thread` can't tell turns apart: a bot still typing when its turn timed out resolved the next player's turn with its word. Capture a per-turn token (the turn number) and the current participant, and check both before resolving.
 - **Typing without a TextBox**: on your turn, capture keys with ContextActionService (priority `Enum.ContextActionPriority.High.Value + 50`, return Sink), map physical keys to the layout in code (Thai Kedmanee in last-letter's `ReplicatedStorage.Modules.KeyLayouts`), swallow Space so the player stays seated, and repeat Backspace. Touch-only devices fall back to a TextBox.
+
+## A HUD built by a Luau builder (human-vs-machine Arcade Pop, 2026-11-15)
+- **One ModuleScript builds the structure and the StyleSheet** (about 450 rules). `Instance.new("StyleRule")`, `.Selector`, `.Priority = specificity * 1000 + ordinal` (#Name 100, .tag or :state 10, a bare class 1), `:SetProperty(name, value or "$Token")`, `:SetDefaultPropertyTransition(TweenInfo)`; tokens are attributes on the sheet, linked with a StyleLink. Write sizes as pixel boxes of the 1280×720 mockup (`box(pw, ph, x, y, w, h)` → Scale). Change the builder and re-run it (studio-gotchas.md: run it by literal path); never edit the built instances. `ui lint` and `ui style sheet=` still read the result.
+- **`#Name` selectors are global**: a card child named `Ring` took the skill button's `#Ring` rule. Unique names for every `#`-styled element; style repeated templates by tag.
+- **`ScrollingFrame.CanvasSize` scale is a share of the frame's PARENT**, and the rows scale with the canvas: for "no scrolling" set CanvasSize Y = list height / parent height.
+- **Container buttons** (they only hold children): a TextButton with `Text = ""`; an ImageButton with no Image trips lint `empty_image`. Fill strokes take `ApplyStrokeMode = Border`.
+- **Check a rewritten controller in Edit**: list every `WaitForChild` path it resolves, `FindFirstChild` each on the built tree, and compare the Studio script with the disk copy by hash.
+- **Hide from the signal too**: a GUI shown or hidden only from RenderStepped stays visible one frame after a replicated phase attribute changes (2 of 1,813 frames in a playtest count); also hide it from the attribute's changed signal.
+- **State that follows a panel**: panels open and close in many places (buttons, the round start, other panels), so a nav button's "open" look is a tag set from each panel's `GetPropertyChangedSignal("Visible")` (and once at start), with sheet rules on the tag (K2 nav: lift 14 px, `::UIScale` 1.08, the name on a white chip).
+- **A count drawn on top of images needs its own child label**: with ZIndexBehavior Sibling a child always draws above its parent, so a TextLabel badge cannot sit on top of its burst images; make the badge an ImageLabel with the burst and a child TextLabel for the number, and write that child's Text.
+- **Hide-by-tag helpers leave `Visible` true**: layout code must test `Visible and not HasTag("Hidden")` (obby-for-robux, 2026-11-10: a band shifted by −73 / −270 px).
+- **A draw every player sees the same** (the round roll): the server picks the results and replicates them in one attribute with a server-time start and per-slot spin times; each client draws the spin as a pure function of `workspace:GetServerTimeNow()`, so late joiners see the rest and nothing drifts with ping.

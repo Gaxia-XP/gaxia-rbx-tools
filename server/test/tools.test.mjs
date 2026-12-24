@@ -94,8 +94,11 @@ test("monetize declares every argument its translator reads", () => {
 test("tool descriptions stay within a sane size budget", () => {
   // 63,000 until 2026-10-04; build lint added about 750 characters, uikit about 2,100.
   // 2026-10-06: descriptions shrunk from 65,964 to ~54,500 so new actions fit (cap kept).
+  // 2026-12-12: 67,000 for playtest debug (about 1,000 characters; main stood at 65,929).
+  // 2026-12-17: 67,500 for script test (about 480 characters after trimming; main stood at 66,989).
+  // 2026-12-21: 68,000 for playtest input's gui, type_text and scroll (about 220 characters after trimming; main stood at 67,491).
   const total = JSON.stringify(TOOLS).length;
-  assert.ok(total < 66_000, `tool schemas are ${total} chars`);
+  assert.ok(total < 68_000, `tool schemas are ${total} chars`);
   for (const t of TOOLS) assert.ok(t.description.length < 4000, `${t.name} description is ${t.description.length} chars`);
 });
 
@@ -136,13 +139,55 @@ test("deep checkpoints: explore snapshot and instance restore declare every argu
   assert.match(byName("explore").description, /`deep`:.*kept until plugin reload/);
 });
 
-test("playtest walk: runs from Edit mode in its own Run session with an R15 NPC", () => {
+test("playtest walk: the real player character in its own Play test, from Edit mode; the old walk by engine npc", () => {
   const d = byName("playtest").description;
   const walk = d.split("\n").find((line) => line.startsWith("• walk:"));
   assert.match(walk, /Edit mode/);
-  assert.match(walk, /own Run session/);
-  assert.match(walk, /R15/);
-  assert.doesNotMatch(walk, /dummy|R6/);
+  assert.match(walk, /own Play test/);
+  assert.match(walk, /player's character/);
+  assert.match(walk, /rides its moving platforms/);
+  assert.match(walk, /engine.*npc/);
   // walk is not one of the actions that need a running play test
   assert.doesNotMatch(d, /player, move, walk,/);
+  const p = byName("playtest").inputSchema.properties;
+  assert.deepEqual(p.engine.enum, ["npc"]);
+  assert.equal("type" in p.goal, false); // a path or [x,y,z]
+  assert.ok(p.course);
+});
+
+test("explore route declares every argument its translator reads", () => {
+  const declared = byName("explore").inputSchema.properties;
+  const read = new Set();
+  const d = translate("explore", new Proxy({ action: "route", goal: "Workspace.Obby.Finish", start: [0, 5, 0], course: "Workspace.Obby", agent: { walk_speed: 24 } }, {
+    get(t, k) {
+      if (typeof k === "string") read.add(k);
+      return t[k];
+    },
+  }));
+  assert.equal(d.command, "route_plan");
+  for (const k of read) assert.ok(Object.hasOwn(declared, k), `explore route reads undeclared \`${k}\``);
+});
+
+test("studio declares every argument its translator reads, within its schema budget", () => {
+  const studio = byName("studio");
+  const declared = studio.inputSchema.properties;
+  for (const args of [
+    { action: "attach", studio: "a", claim: { mode: "soft" } },
+    { action: "join", studio: "a" },
+    { action: "name", name: "HUD UI" },
+    { action: "lease", paths: ["Workspace.A"], note: "n" },
+    { action: "release", paths: ["Workspace.A"], force: true },
+    { action: "who" },
+  ]) {
+    const read = new Set();
+    translate("studio", new Proxy(args, {
+      get(t, k) {
+        if (typeof k === "string") read.add(k);
+        return t[k];
+      },
+    }));
+    for (const k of read) assert.ok(Object.hasOwn(declared, k), `studio ${args.action} reads undeclared \`${k}\``);
+  }
+  // Shared Studio (2026-11-09) added ~1,200 characters to a ~1,200-character tool.
+  assert.ok(JSON.stringify(studio).length < 2_400, `studio schema is ${JSON.stringify(studio).length} chars`);
 });

@@ -1,0 +1,589 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "ground_T6_candy",
+  "type": "ground.T6",
+  "variant": "candy",
+  "chapter": "2.23",
+  "family": "ground",
+  "kind": "ambient",
+  "style": "candy",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "SugarMotes",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tag": "[Choice]",
+  "use": "lobby sugar motes over the plaza",
+  "about": "Particles filling a large area: floor motes, falling snow, streaks over a zone.",
+  "dim": false,
+  "momentRow": {
+   "source": "not in PROPS 5.2: tier-less (the lowest tier's caps apply, 6.7)"
+  }
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "AreaBox",
+  "note": "plaza centre, 3 studs above the floor",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "AreaBox",
+  "class": "Part",
+  "size": [
+   60.0,
+   6.0,
+   60.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "plaza centre, 3 studs above the floor",
+  "tag": "[Choice] 6 tall so the motes stay at eye height and below",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [],
+ "layers": [
+  {
+   "name": "SugarMotes",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "AreaBox",
+   "texture": {
+    "kind": "own art: our kit texture (our own)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "EmissionDirection": "Top",
+    "Orientation": "FacingCamera",
+    "Speed": [
+     1.05,
+     3.15
+    ],
+    "SpreadAngle": {
+     "x": 180,
+     "y": 180
+    },
+    "Acceleration": [
+     0,
+     0.3,
+     0
+    ],
+    "Drag": 2.1,
+    "Lifetime": [
+     1.615,
+     3.0
+    ],
+    "Rate": 10,
+    "Size": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.2,
+      0.15,
+      0.0
+     ],
+     [
+      0.8,
+      0.15,
+      0.0
+     ],
+     [
+      1,
+      0.0,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.2,
+      0.3,
+      0
+     ],
+     [
+      0.8,
+      0.3,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0,
+    "Rotation": [
+     -15.0,
+     15.0
+    ],
+    "RotSpeed": [
+     -20,
+     20
+    ],
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true,
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Rate": "10 x 3.5 s = 35 live over 3600 studs^2 = 1.0 per 100 studs^2, the low end of the calm library band",
+    "Lifetime": "3-4, library 0.2-0.54 (the library floor stars are fast pops)",
+    "LightEmission": "0 on pastel"
+   },
+   "notes": [],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "ShapeInOut",
+    "ShapePartial",
+    "Squash",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "all"
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "sparkle_soft.png (our own)",
+     "to": "kit.sugar_dot",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "props.Lifetime",
+     "from": [
+      3.0,
+      4.0
+     ],
+     "to": [
+      2.25,
+      3.0
+     ],
+     "rule": "U1.4",
+     "why": "into the role band 0.8-3.0 s (mote, loop) (scaled, the spread kept where the band allows)"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      -180,
+      180
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6b",
+     "why": "the sheet has a lit side (or erodes one way): the sprites differ by a small tilt, never by a turn"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 1.0,
+     "to": 1.5,
+     "rule": "U3.3",
+     "why": "Candy: Speed 1.5 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 2.21 s) inside Lifetime min 2.25 s"
+    },
+    {
+     "prop": "props.Speed",
+     "from": [
+      0.5,
+      1.5
+     ],
+     "to": [
+      0.75,
+      2.25
+     ],
+     "rule": "U3.3",
+     "why": "reach kept at 1.50 studs (Speed / Drag): the piece stops sooner, not nearer"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 0.3,
+     "to": 0.15,
+     "rule": "U4.1",
+     "why": "into the K3 band 0.05-0.15 (mote, loop) (the curve's shape kept)"
+    },
+    {
+     "prop": "props.Lifetime",
+     "from": [
+      2.25,
+      3.0
+     ],
+     "to": [
+      1.837,
+      3.413
+     ],
+     "rule": "TM5",
+     "why": "+-30 % about the mean: particles born together no longer die together (the loop does not pulse)"
+    },
+    {
+     "prop": "props.Lifetime",
+     "from": [
+      1.837,
+      3.413
+     ],
+     "to": [
+      1.615,
+      3.0
+     ],
+     "rule": "U1.4",
+     "why": "into the role band 0.8-3.0 s (mote, loop) (scaled, the spread kept where the band allows)"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 1.5,
+     "to": 2.1,
+     "rule": "U3.3",
+     "why": "Candy: Speed 2.25 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 1.58 s) inside Lifetime min 1.615 s"
+    },
+    {
+     "prop": "props.Speed",
+     "from": [
+      0.75,
+      2.25
+     ],
+     "to": [
+      1.05,
+      3.15
+     ],
+     "rule": "U3.3",
+     "why": "reach kept at 1.50 studs (Speed / Drag): the piece stops sooner, not nearer"
+    }
+   ],
+   "rank": "hero"
+  }
+ ],
+ "firing": {
+  "source": {
+   "mode": "loop",
+   "live": 35
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SugarMotes",
+     "action": "Enabled = true (loop, Rate 10)"
+    }
+   ],
+   "cleanup_ms": "on stop + 4100",
+   "loop": {
+    "layers": [
+     "SugarMotes"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 4100 ms later (the longest loop Lifetime + 100 ms)"
+   },
+   "preload": "FxPlayer.preload({ \"ground_T6_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "Common": {
+    "layers": 1,
+    "burstParticles": 0.0,
+    "liveLoop": 30.0,
+    "cap": 300,
+    "layerMax": null,
+    "which": "any effect (U12.2 standing cap)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 0.6,
+  "reference": "the largest drawn layer: SugarMotes at 0.6 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of SugarMotes / 0.6",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "SugarMotes"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180)",
+   "layers": [
+    "SugarMotes"
+   ],
+   "fallback": "if it is a full sphere, keep it; if a half cone, use (360, 360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "all": {
+   "layers": [
+    "SugarMotes"
+   ],
+   "note": "tier-neutral"
+  }
+ },
+ "referenceTier": null,
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "ground.T6",
+  "variant": "candy",
+  "chapter": "2.23",
+  "family": "ground",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "SugarMotes: v1 texture -> kit.sugar_dot",
+   "SugarMotes: props.Lifetime [3.0, 4.0] -> [2.25, 3.0] (U1.4)",
+   "SugarMotes: props.Rotation [-180, 180] -> [-15.0, 15.0] (U2.6b)",
+   "SugarMotes: props.Drag 1.0 -> 1.5 (U3.3)",
+   "SugarMotes: props.Speed [0.5, 1.5] -> [0.75, 2.25] (U3.3)",
+   "SugarMotes: props.Size (peak) 0.3 -> 0.15 (U4.1)",
+   "SugarMotes: props.Lifetime [2.25, 3.0] -> [1.837, 3.413] (TM5)",
+   "SugarMotes: props.Lifetime [1.837, 3.413] -> [1.615, 3.0] (U1.4)",
+   "SugarMotes: props.Drag 1.5 -> 2.1 (U3.3)",
+   "SugarMotes: props.Speed [0.75, 2.25] -> [1.05, 3.15] (U3.3)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "SugarMotes": {
+    "sizePeak": 0.15,
+    "studs1x": 0.15,
+    "studs2x": 0.3,
+    "H1x": 0.03,
+    "H2x": 0.06
+   }
+  },
+  "movers": {
+   "SugarMotes": {
+    "reach_exp": 1.5,
+    "reach_half": 2.164,
+    "t90_exp": 1.096,
+    "t90_half": 1.582,
+    "lifetimeMax": 3.0
+   }
+  },
+  "planes": {},
+  "fps": {},
+  "hostRatio": {
+   "SugarMotes": 200.0
+  },
+  "zLadder": [
+   [
+    0.0,
+    "SugarMotes",
+    "mote"
+   ]
+  ],
+  "emitTotals": {}
+ }
+}

@@ -1,0 +1,798 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "element_wind_gust_pro",
+  "type": "element.wind.gust",
+  "variant": "pro",
+  "chapter": "2.28",
+  "family": "element",
+  "kind": "burst",
+  "style": "pro",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "SwirlRing",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "dash, jump pad, spin attack, gust hit",
+  "about": "wind / swirls"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Host",
+  "note": "the gust centre",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Host",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the gust centre",
+  "tag": "[M] p02u0063 (1x1x1 host)",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Main",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p02u0063 Main",
+   "note": "both layers sit on one attachment at the host centre; the capture shows the swirl centred on the host"
+  }
+ ],
+ "layers": [
+  {
+   "name": "SwirlRing",
+   "role": "flat swirl ring (VelocityPerpendicular)",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "OWN: swirl ring (curved strokes around an empty centre), single image",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.x.swirl_ring"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.4,
+     0.8
+    ],
+    "Rate": 20,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 10,
+     "y": 10
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 3,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.1,
+      2.286,
+      0
+     ],
+     [
+      0.2,
+      3.942,
+      0
+     ],
+     [
+      0.3,
+      5.226,
+      0
+     ],
+     [
+      0.4,
+      6.25,
+      0
+     ],
+     [
+      0.5,
+      7.076,
+      0
+     ],
+     [
+      0.6,
+      7.739,
+      0
+     ],
+     [
+      0.7,
+      8.26,
+      0
+     ],
+     [
+      0.8,
+      8.649,
+      0
+     ],
+     [
+      0.9,
+      8.903,
+      0
+     ],
+     [
+      1,
+      9,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.087,
+      0.806,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -30,
+     30
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDuration": 0,
+    "EmitCount": 5
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0063 Main/Wind1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "an ease-out 0 -> 9 (3.6 H drawn) flat ring that flashes to 0.19 opacity in 9% of life and fades for the rest [M]"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0063",
+     "path": "Main/Wind1",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    },
+    {
+     "prop": "texture.role",
+     "library": "kit.frosting_ring",
+     "recipe": "kit.x.swirl_ring",
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('OWN: swirl ring (curved strokes around an empty centre), sin'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ],
+   "rank": "hero",
+   "fixes": [
+    {
+     "prop": "texture.role",
+     "from": "kit.frosting_ring",
+     "to": "kit.x.swirl_ring",
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('OWN: swirl ring (curved strokes around an empty centre), sin'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ]
+  },
+  {
+   "name": "Whoosh",
+   "role": "whoosh billboard (faint)",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "OWN: soft curved streak arc, single image",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.ribbon_swoosh.single"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.3,
+     0.3
+    ],
+    "Rate": 20,
+    "Speed": [
+     15,
+     15
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 5,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.1,
+      2.54,
+      0
+     ],
+     [
+      0.2,
+      4.38,
+      0
+     ],
+     [
+      0.3,
+      5.806,
+      0
+     ],
+     [
+      0.4,
+      6.944,
+      0
+     ],
+     [
+      0.5,
+      7.862,
+      0
+     ],
+     [
+      0.6,
+      8.599,
+      0
+     ],
+     [
+      0.7,
+      9.178,
+      0
+     ],
+     [
+      0.8,
+      9.609,
+      0
+     ],
+     [
+      0.9,
+      9.892,
+      0
+     ],
+     [
+      1,
+      10,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.125,
+      0.784,
+      0.031
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -20,
+     20
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Left",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDuration": 0,
+    "EmitCount": 5
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0063 Main/Wind2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "a 0.3 s burst of 5 faint arcs (peak opacity 0.22) that grow 0 -> 10 while drifting 15 studs/s under Drag 5 [M]"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0063",
+     "path": "Main/Wind2",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    },
+    {
+     "prop": "texture.role",
+     "library": "kit.ribbon_swoosh",
+     "recipe": "kit.ribbon_swoosh.single",
+     "kind": "kit",
+     "why": "G13: the kit's kit.ribbon_swoosh is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: a ParticleEmitter showing one image takes the single-image variant"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "texture.role",
+     "from": "kit.ribbon_swoosh",
+     "to": "kit.ribbon_swoosh.single",
+     "rule": "G13",
+     "why": "G13: the kit's kit.ribbon_swoosh is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: a ParticleEmitter showing one image takes the single-image variant"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "kind": "burst",
+   "script": "Emit both on the event, no delay",
+   "tag": "[M]",
+   "timeline_ms": {
+    "emit": 0,
+    "peak": "70-170",
+    "gone": "about 300-460",
+    "tag": "[M][S] p02u0063 main and sky frames (coverage 0.31 at 150 ms, 0.07 at 300 ms on dark)"
+   }
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SwirlRing",
+     "action": "Emit(5)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Whoosh",
+     "action": "Emit(5)"
+    }
+   ],
+   "cleanup_ms": 900
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 2,
+    "burstParticles": 10,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 20,
+  "reference": "the largest drawn layer: Whoosh at 20 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of Whoosh / 20",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "SwirlRing",
+    "Whoosh"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "Whoosh"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "Whoosh"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack02_vfx2/p02u0063_wind-01_sheet.png",
+   "booth/pack02_vfx2/p02u0063_wind-01_sky_sheet.png",
+   "booth/pack02_vfx2/p02u0063_wind-01_asplaced_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "extra": {
+  "variants": {
+   "tornado": {
+    "from": "p02u0041 VFX2/Big/Tornado-01 :: Main/Windspin1 (anchor y -0.6)",
+    "props": {
+     "Orientation": "VelocityPerpendicular",
+     "Enabled": true,
+     "Rate": 100,
+     "Lifetime": [
+      1,
+      1
+     ],
+     "Speed": [
+      17.5,
+      17.5
+     ],
+     "SpreadAngle": [
+      6,
+      6
+     ],
+     "Size": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       14
+      ]
+     ],
+     "Color": [
+      [
+       0,
+       "#737373"
+      ],
+      [
+       1,
+       "#737373"
+      ]
+     ],
+     "LightEmission": 0.75,
+     "Brightness": 1,
+     "ZOffset": 1,
+     "RotSpeed": [
+      250,
+      250
+     ],
+     "Shape": "Box",
+     "ShapeStyle": "Volume",
+     "ShapeInOut": "Inward",
+     "EmissionDirection": "Bottom",
+     "LockedToPart": true
+    },
+    "tag": "[M]; rings rise and widen into a cone [S p02u0041_tornado-01_sheet]; why Bottom + Inward travels upward needs a Studio read of the host orientation [I]"
+   },
+   "charge": {
+    "from": "p07u0012 Yona Charging-VFX-01 :: Main/Wind; p02u0074 Portal-01 :: PortalSuck",
+    "props": {
+     "Size": [
+      [
+       0,
+       4.81
+      ],
+      [
+       1,
+       0
+      ]
+     ],
+     "ZOffset": -1,
+     "LightEmission": 1,
+     "Brightness": 10,
+     "RotSpeed": [
+      500,
+      500
+     ],
+     "LockedToPart": true
+    },
+    "tag": "[M]; shrinking = pulling in; drawn behind the body (Z -1) [S p07u0012_charging-vfx-01_sheet]"
+   }
+  }
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "element.wind.gust",
+  "variant": "pro",
+  "chapter": "2.28",
+  "family": "element",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "SwirlRing: texture.role 'kit.frosting_ring' -> 'kit.x.swirl_ring' (G13)",
+   "Whoosh: texture.role 'kit.ribbon_swoosh' -> 'kit.ribbon_swoosh.single' (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "SwirlRing": {
+    "sizePeak": 9.0,
+    "studs1x": 9.0,
+    "studs2x": 18.0,
+    "H1x": 1.8,
+    "H2x": 3.6
+   },
+   "Whoosh": {
+    "sizePeak": 10.0,
+    "studs1x": 10.0,
+    "studs2x": 20.0,
+    "H1x": 2.0,
+    "H2x": 4.0
+   }
+  },
+  "movers": {
+   "Whoosh": {
+    "reach_exp": 3.0,
+    "reach_half": 4.328,
+    "t90_exp": 0.461,
+    "t90_half": 0.664,
+    "lifetimeMax": 0.3
+   }
+  },
+  "planes": {
+   "SwirlRing": {
+    "deg": 14.996,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [
+   [
+    0.0,
+    "SwirlRing",
+    "ring"
+   ],
+   [
+    0.0,
+    "Whoosh",
+    "other"
+   ]
+  ],
+  "emitTotals": {
+   "SwirlRing": {
+    "perCopy": 5,
+    "instances": 1,
+    "total": 5
+   },
+   "Whoosh": {
+    "perCopy": 5,
+    "instances": 1,
+    "total": 5
+   }
+  }
+ }
+}

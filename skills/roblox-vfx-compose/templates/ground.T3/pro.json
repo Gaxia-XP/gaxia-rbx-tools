@@ -1,0 +1,1830 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "ground_T3_pro",
+  "type": "ground.T3",
+  "variant": "pro",
+  "chapter": "2.20",
+  "family": "ground",
+  "kind": "loop",
+  "style": "pro",
+  "job": "reward",
+  "class": "reward",
+  "focal": "RimPillars",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "",
+  "about": "A floor circle with rising rim streaks, a column wisp and motes: a place where something is summoned or charged."
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Plate",
+  "note": "on the floor, thin axis X turned up (the plate lies flat) [I from the capture]",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Plate",
+  "class": "Part",
+  "size": [
+   0.001,
+   7.0,
+   7.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "on the floor, thin axis X turned up (the plate lies flat) [I from the capture]",
+  "tag": "[M] p05u0001 host",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Attachment#1",
+   "parent": "Plate",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p05u0001 Attachment#1",
+   "note": "plate centre"
+  },
+  {
+   "name": "Rim1",
+   "parent": "Plate",
+   "pos": [
+    0.0,
+    3.5,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[I] 4 rim points at radius 3.5, 90 deg apart: the arcs' attachmentDistance 4.95 = 3.5 x sqrt 2 [M distance]"
+  },
+  {
+   "name": "Rim2",
+   "parent": "Plate",
+   "pos": [
+    0.0,
+    0.0,
+    3.5
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[I] 4 rim points at radius 3.5, 90 deg apart: the arcs' attachmentDistance 4.95 = 3.5 x sqrt 2 [M distance]"
+  },
+  {
+   "name": "Rim3",
+   "parent": "Plate",
+   "pos": [
+    0.0,
+    -3.5,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[I] 4 rim points at radius 3.5, 90 deg apart: the arcs' attachmentDistance 4.95 = 3.5 x sqrt 2 [M distance]"
+  },
+  {
+   "name": "Rim4",
+   "parent": "Plate",
+   "pos": [
+    0.0,
+    0.0,
+    -3.5
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[I] 4 rim points at radius 3.5, 90 deg apart: the arcs' attachmentDistance 4.95 = 3.5 x sqrt 2 [M distance]"
+  },
+  {
+   "name": "ColumnTop",
+   "parent": "Plate",
+   "pos": [
+    7.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[I] 7 studs along the plate normal (+X, turned up) from attachmentDistance 7 [M distance]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "FloorRingSmall",
+   "role": "spinning_ring",
+   "class": "ParticleEmitter",
+   "parent": "Attachment#1",
+   "texture": {
+    "kind": "ring band with marks",
+    "grid": "Grid4x4",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.frosting_ring",
+    "frames": 16,
+    "mode": "OneShot"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 10,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3.7,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.196,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#8D60FF"
+     ],
+     [
+      1,
+      "#8D60FF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 1,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     750,
+     750
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {
+    "EmitDelay": 0
+   },
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p05u0001 Attachment#1/ParticleEmitter#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p05u0001",
+     "path": "Attachment#1/ParticleEmitter#1",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  },
+  {
+   "name": "FloorRingLarge",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "Attachment#1",
+   "copy_of": "FloorRingSmall",
+   "texture": {
+    "kind": "ring band with marks",
+    "grid": "Grid4x4",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.frosting_ring",
+    "frames": 16,
+    "mode": "OneShot"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 3,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      6.125,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.196,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#8D60FF"
+     ],
+     [
+      1,
+      "#8D60FF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 15,
+    "ZOffset": 1,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     750,
+     750
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {
+    "EmitDelay": 0
+   },
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p05u0001 Attachment#1/ParticleEmitter#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p05u0001",
+     "path": "Attachment#1/ParticleEmitter#2",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  },
+  {
+   "name": "RimPillars",
+   "role": "rim streaks",
+   "class": "ParticleEmitter",
+   "parent": "Plate",
+   "texture": {
+    "kind": "soft vertical light streak",
+    "grid": "single image",
+    "stroke": "streak drawn along X; the library turns it with Rotation +-90 (E2)",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     3,
+     3
+    ],
+    "Rate": 10,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3,
+      0
+     ],
+     [
+      1,
+      3,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.015,
+      0.551,
+      0
+     ],
+     [
+      0.047,
+      0.368,
+      0
+     ],
+     [
+      0.101,
+      0.092,
+      0
+     ],
+     [
+      0.148,
+      0,
+      0
+     ],
+     [
+      0.755,
+      0,
+      0
+     ],
+     [
+      0.812,
+      0.092,
+      0
+     ],
+     [
+      0.907,
+      0.341,
+      0
+     ],
+     [
+      0.963,
+      0.605,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.053,
+      -1.725,
+      0
+     ],
+     [
+      0.13,
+      -1.613,
+      0
+     ],
+     [
+      0.154,
+      0.337,
+      0
+     ],
+     [
+      0.237,
+      1.012,
+      0
+     ],
+     [
+      0.256,
+      -0.6,
+      0
+     ],
+     [
+      0.314,
+      -1.65,
+      0
+     ],
+     [
+      0.405,
+      1.087,
+      0
+     ],
+     [
+      0.52,
+      2.025,
+      0
+     ],
+     [
+      0.573,
+      -0.262,
+      0
+     ],
+     [
+      0.69,
+      -1.275,
+      0
+     ],
+     [
+      0.754,
+      0.225,
+      0
+     ],
+     [
+      0.836,
+      1.313,
+      0
+     ],
+     [
+      0.902,
+      0.262,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#8D60FF"
+     ],
+     [
+      1,
+      "#8D60FF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Orientation": "VelocityParallel",
+    "Rotation": [
+     90,
+     90
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Disc",
+    "ShapeStyle": "Surface",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 0,
+    "EmissionDirection": "Right",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {
+    "host": "the plate itself"
+   },
+   "from": "p05u0001 ParticleEmitter#1",
+   "tag": "[M]",
+   "tags": {
+    "Shape": "S: births on the rim (vertical pillars around the ring on the main sheet); ShapePartial semantics need a Studio read"
+   },
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p05u0001",
+     "path": "ParticleEmitter#1",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "rank": "hero"
+  },
+  {
+   "name": "Motes",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "Plate",
+   "texture": {
+    "kind": "tiny dot",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1.5
+    ],
+    "Rate": 40,
+    "Speed": [
+     5,
+     5
+    ],
+    "SpreadAngle": {
+     "x": 15,
+     "y": 15
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0.05,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 50,
+    "ZOffset": 0,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Disc",
+    "ShapeStyle": "Surface",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Right",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {
+    "host": "the plate"
+   },
+   "from": "p05u0001 ParticleEmitter#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p05u0001",
+     "path": "ParticleEmitter#2",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "RingArc1",
+   "role": null,
+   "class": "Beam",
+   "texture": {
+    "kind": "thin bright band",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 1,
+    "Width1": 1,
+    "CurveSize0": 0,
+    "CurveSize1": -3.5,
+    "Segments": 100,
+    "TextureMode": "Stretch",
+    "TextureLength": 0.1,
+    "TextureSpeed": 4,
+    "FaceCamera": false,
+    "Color": [
+     [
+      0,
+      "#8D60FF"
+     ],
+     [
+      1,
+      "#8D60FF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {
+    "attachment_distance": 4.95
+   },
+   "from": "p05u0001 Beam#1",
+   "tag": "[M]",
+   "tags": {
+    "geometry": "I: distance 4.95 = 3.5 x sqrt 2 and curve 3.5 make four quarter arcs of a radius-3.5 ring; attachment positions are not in the catalog"
+   },
+   "choice": null,
+   "notes": [
+    "split from 'RingArcs' (one layer per emitter)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p05u0001",
+     "path": "Beam#1",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Rim1",
+   "a1": "Rim2",
+   "farEnd": "[I] 4 rim points at radius 3.5, 90 deg apart: the arcs' attachmentDistance 4.95 = 3.5 x sqrt 2 [M distance]"
+  },
+  {
+   "name": "RingArc2",
+   "role": null,
+   "class": "Beam",
+   "texture": {
+    "kind": "thin bright band",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 1,
+    "Width1": 1,
+    "CurveSize0": 0,
+    "CurveSize1": -3.5,
+    "Segments": 100,
+    "TextureMode": "Stretch",
+    "TextureLength": 0.1,
+    "TextureSpeed": 4,
+    "FaceCamera": false,
+    "Color": [
+     [
+      0,
+      "#8D60FF"
+     ],
+     [
+      1,
+      "#8D60FF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {
+    "attachment_distance": 4.95
+   },
+   "from": "p05u0001 Beam#2",
+   "tag": "[M]",
+   "tags": {
+    "geometry": "I: distance 4.95 = 3.5 x sqrt 2 and curve 3.5 make four quarter arcs of a radius-3.5 ring; attachment positions are not in the catalog"
+   },
+   "choice": null,
+   "notes": [
+    "split from 'RingArcs' (one layer per emitter)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p05u0001",
+     "path": "Beam#2",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Rim2",
+   "a1": "Rim3",
+   "farEnd": "[I] 4 rim points at radius 3.5, 90 deg apart: the arcs' attachmentDistance 4.95 = 3.5 x sqrt 2 [M distance]"
+  },
+  {
+   "name": "RingArc3",
+   "role": null,
+   "class": "Beam",
+   "texture": {
+    "kind": "thin bright band",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 1,
+    "Width1": 1,
+    "CurveSize0": 0,
+    "CurveSize1": -3.5,
+    "Segments": 100,
+    "TextureMode": "Stretch",
+    "TextureLength": 0.1,
+    "TextureSpeed": 4,
+    "FaceCamera": false,
+    "Color": [
+     [
+      0,
+      "#8D60FF"
+     ],
+     [
+      1,
+      "#8D60FF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {
+    "attachment_distance": 4.95
+   },
+   "from": "p05u0001 Beam#3",
+   "tag": "[M]",
+   "tags": {
+    "geometry": "I: distance 4.95 = 3.5 x sqrt 2 and curve 3.5 make four quarter arcs of a radius-3.5 ring; attachment positions are not in the catalog"
+   },
+   "choice": null,
+   "notes": [
+    "split from 'RingArcs' (one layer per emitter)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p05u0001",
+     "path": "Beam#3",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Rim3",
+   "a1": "Rim4",
+   "farEnd": "[I] 4 rim points at radius 3.5, 90 deg apart: the arcs' attachmentDistance 4.95 = 3.5 x sqrt 2 [M distance]"
+  },
+  {
+   "name": "RingArc4",
+   "role": null,
+   "class": "Beam",
+   "texture": {
+    "kind": "thin bright band",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 1,
+    "Width1": 1,
+    "CurveSize0": 0,
+    "CurveSize1": -3.5,
+    "Segments": 100,
+    "TextureMode": "Stretch",
+    "TextureLength": 0.1,
+    "TextureSpeed": 4,
+    "FaceCamera": false,
+    "Color": [
+     [
+      0,
+      "#8D60FF"
+     ],
+     [
+      1,
+      "#8D60FF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {
+    "attachment_distance": 4.95
+   },
+   "from": "p05u0001 Beam#4",
+   "tag": "[M]",
+   "tags": {
+    "geometry": "I: distance 4.95 = 3.5 x sqrt 2 and curve 3.5 make four quarter arcs of a radius-3.5 ring; attachment positions are not in the catalog"
+   },
+   "choice": null,
+   "notes": [
+    "split from 'RingArcs' (one layer per emitter)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p05u0001",
+     "path": "Beam#4",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Rim4",
+   "a1": "Rim1",
+   "farEnd": "[I] 4 rim points at radius 3.5, 90 deg apart: the arcs' attachmentDistance 4.95 = 3.5 x sqrt 2 [M distance]"
+  },
+  {
+   "name": "ColumnWisp",
+   "role": null,
+   "class": "Beam",
+   "texture": {
+    "kind": "soft wisp",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 7,
+    "Width1": 10,
+    "CurveSize0": 0,
+    "CurveSize1": 0,
+    "Segments": 10,
+    "TextureMode": "Stretch",
+    "TextureLength": 0.5,
+    "TextureSpeed": 0.5,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#8D60FF"
+     ],
+     [
+      1,
+      "#8D60FF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.657,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {
+    "attachment_distance": 7
+   },
+   "from": "p05u0001 Beam#5",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p05u0001",
+     "path": "Beam#5",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Attachment#1",
+   "a1": "ColumnTop",
+   "farEnd": "[I] 7 studs along the plate normal (+X, turned up) from attachmentDistance 7 [M distance]"
+  },
+  {
+   "name": "Lights",
+   "role": null,
+   "class": "Lights",
+   "parent": "Plate",
+   "texture": null,
+   "props": {
+    "SpotLight": {
+     "Brightness": 5,
+     "Range": 15,
+     "Angle": 45,
+     "Face": "Right",
+     "Shadows": false,
+     "Color": "#8D60FF"
+    },
+    "PointLight": {
+     "Brightness": 555,
+     "Range": 6,
+     "Shadows": true,
+     "Color": "#A67DFF"
+    }
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "light",
+    "note": "None"
+   },
+   "placement": {},
+   "from": "p05u0001 lights",
+   "tag": "[M]",
+   "tags": {
+    "PointLight": "M, but Brightness 555 is far above any other light in the library"
+   },
+   "choice": null,
+   "notes": [
+    "the unit's SpotLight and PointLight, copied from the catalog lights list"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p05u0001",
+     "path": "lights",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  }
+ ],
+ "firing": {
+  "source": {
+   "mode": "loop; everything Enabled, no EmitCount",
+   "live": 93
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2); beams and trails start Enabled = false"
+    },
+    {
+     "t_ms": 0,
+     "layer": "FloorRingSmall",
+     "action": "Enabled = true (loop, Rate 10)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "FloorRingLarge",
+     "action": "Enabled = true (loop, Rate 3)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RimPillars",
+     "action": "Enabled = true (loop, Rate 10)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Motes",
+     "action": "Enabled = true (loop, Rate 40)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RingArc1",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RingArc2",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RingArc3",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RingArc4",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ColumnWisp",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Lights",
+     "action": "Enabled = true (loop)"
+    }
+   ],
+   "cleanup_ms": "on stop + 3100",
+   "loop": {
+    "layers": [
+     "FloorRingSmall",
+     "FloorRingLarge",
+     "RimPillars",
+     "Motes",
+     "RingArc1",
+     "RingArc2",
+     "RingArc3",
+     "RingArc4",
+     "ColumnWisp",
+     "Lights"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 3100 ms later (the longest loop Lifetime + 100 ms)"
+   }
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 4,
+    "burstParticles": 0,
+    "liveLoop": 103.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 12.25,
+  "reference": "the largest drawn layer: FloorRingLarge at 12.25 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of FloorRingLarge / 12.25",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E2",
+   "question": "VelocityParallel texture axis",
+   "layers": [
+    "RimPillars"
+   ],
+   "fallback": "draw streaks along X and keep the library Rotation +-90"
+  },
+  {
+   "id": "E5",
+   "question": "Squash axis and scale",
+   "layers": [
+    "RimPillars"
+   ],
+   "fallback": "keep the library keys"
+  },
+  {
+   "id": "E6",
+   "question": "TextureLength under Stretch",
+   "layers": [
+    "ColumnWisp",
+    "RingArc1",
+    "RingArc2",
+    "RingArc3",
+    "RingArc4"
+   ],
+   "fallback": "keep TextureLength 1 unless the library sets it"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "Motes",
+    "RimPillars"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E19",
+   "question": "Beam P2 = P3 - A1.WorldAxis x CurveSize1",
+   "layers": [
+    "RingArc1",
+    "RingArc2",
+    "RingArc3",
+    "RingArc4"
+   ],
+   "fallback": "set both end axes as the attachment table says and compare the arc with the capture"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps = frames x TimeScale / Lifetime, FlipbookFramerate ignored?",
+   "layers": [
+    "FloorRingLarge",
+    "FloorRingSmall"
+   ],
+   "fallback": "set FlipbookFramerate to frames x TimeScale / Lifetime (30 at most): both readings then play alike (U10.5)"
+  },
+  {
+   "id": "Q2",
+   "question": "Trail/Beam texture orientation (read 2026-10-17): V (image Y) runs along a Beam and a moving Trail; V=0 sits at a Beam's Attachment0 and at a Trail's head, U=0 on a Trail's Attachment0 edge",
+   "layers": [
+    "ColumnWisp",
+    "RingArc1",
+    "RingArc2",
+    "RingArc3",
+    "RingArc4"
+   ],
+   "fallback": "draw along V (axis v, stroke_axis V) with any lead end at the image top; check the strip on the first capture (Wrap phase on a moving Trail is unread)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack05_vfx/p05u0001_vfx-2_sheet.png",
+   "booth/pack05_vfx/p05u0001_vfx-2_sky_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "placementNotes": [
+  "Plate-local coordinates: X is the plate normal (up once the plate is turned), Y and Z span the plate."
+ ],
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "ground.T3",
+  "variant": "pro",
+  "chapter": "2.20",
+  "family": "ground",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "FloorRingSmall: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "FloorRingLarge: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "FloorRingSmall": {
+    "sizePeak": 3.7,
+    "studs1x": 3.7,
+    "studs2x": 7.4,
+    "H1x": 0.74,
+    "H2x": 1.48
+   },
+   "FloorRingLarge": {
+    "sizePeak": 6.125,
+    "studs1x": 6.125,
+    "studs2x": 12.25,
+    "H1x": 1.225,
+    "H2x": 2.45
+   },
+   "RimPillars": {
+    "sizePeak": 3.0,
+    "studs1x": 3.0,
+    "studs2x": 6.0,
+    "H1x": 0.6,
+    "H2x": 1.2
+   },
+   "Motes": {
+    "sizePeak": 0.05,
+    "studs1x": 0.05,
+    "studs2x": 0.1,
+    "H1x": 0.01,
+    "H2x": 0.02
+   },
+   "RingArc1": {
+    "width": 1.0,
+    "H": 0.2
+   },
+   "RingArc2": {
+    "width": 1.0,
+    "H": 0.2
+   },
+   "RingArc3": {
+    "width": 1.0,
+    "H": 0.2
+   },
+   "RingArc4": {
+    "width": 1.0,
+    "H": 0.2
+   },
+   "ColumnWisp": {
+    "width": 10.0,
+    "H": 2.0
+   }
+  },
+  "movers": {
+   "Motes": {
+    "drag": 0.0,
+    "travel_noDrag": 7.5,
+    "lifetimeMax": 1.5
+   }
+  },
+  "planes": {
+   "FloorRingSmall": {
+    "deg": 14.996,
+    "camera": "booth_wide"
+   },
+   "FloorRingLarge": {
+    "deg": 14.996,
+    "camera": "booth_wide"
+   },
+   "RingArc1": {
+    "deg": 56.482,
+    "camera": "booth_wide"
+   },
+   "RingArc2": {
+    "deg": 24.194,
+    "camera": "booth_wide"
+   },
+   "RingArc3": {
+    "deg": 62.895,
+    "camera": "booth_wide"
+   },
+   "RingArc4": {
+    "deg": 35.207,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {
+   "FloorRingSmall": [
+    16.0,
+    16.0
+   ],
+   "FloorRingLarge": [
+    16.0,
+    16.0
+   ]
+  },
+  "hostRatio": {
+   "RimPillars": 1.167,
+   "Motes": 70.0
+  },
+  "zLadder": [
+   [
+    1.0,
+    "FloorRingLarge",
+    "ring"
+   ],
+   [
+    1.0,
+    "FloorRingSmall",
+    "ring"
+   ],
+   [
+    0.0,
+    "Motes",
+    "mote"
+   ],
+   [
+    0.0,
+    "RimPillars",
+    "streak"
+   ]
+  ],
+  "emitTotals": {}
+ }
+}

@@ -1,7 +1,7 @@
 /**
  * server/lib/vet.mjs
  * The one vetting engine for third-party Roblox content. The Studio plugin only
- * collects (plugin/RobloxMCP.lua, asset section): it walks a subtree and sends
+ * collects (plugin/GaxiaRbxTools.lua, asset section): it walks a subtree and sends
  * plain node data. Every rule lives here, as data, and runs on that data.
  *
  *   judge(nodes | collectorResult | sources, { mode, timeoutMs, intent })  -> Promise<result>

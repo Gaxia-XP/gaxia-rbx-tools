@@ -18,12 +18,12 @@ const dir = dirname(entry);
 const modules = join(dir, "node_modules");
 // Written only after a successful install, so an interrupted install (e.g. the
 // MCP client timing out on first start) is retried instead of trusted.
-const marker = join(modules, ".roblox-mcp-installed");
+const marker = join(modules, ".gaxia-rbx-tools-installed");
 // Several clients can start the plugin at once (e.g. every open Claude Code
 // session right after install), and concurrent `npm ci` runs in one directory
 // delete each other's files. Installs are serialized with this lock, which sits
 // next to node_modules because `npm ci` wipes node_modules.
-const lock = join(dir, ".roblox-mcp-install.lock");
+const lock = join(dir, ".gaxia-rbx-tools-install.lock");
 const LOCK_STALE_MS = 5 * 60_000;
 const POLL_MS = 200;
 
@@ -103,7 +103,7 @@ async function acquireLock() {
       continue;
     }
     if (!announced) {
-      console.error(`[roblox-mcp] another launcher is installing dependencies in ${dir}; waiting ...`);
+      console.error(`[gaxia-rbx-tools] another launcher is installing dependencies in ${dir}; waiting ...`);
       announced = true;
     }
     await sleep(POLL_MS);
@@ -118,7 +118,7 @@ function releaseLock() {
 
 async function install(lockInfo) {
   const cmd = existsSync(join(dir, "package-lock.json")) ? "ci" : "install";
-  console.error(`[roblox-mcp] installing dependencies (npm ${cmd}) in ${dir} ...`);
+  console.error(`[gaxia-rbx-tools] installing dependencies (npm ${cmd}) in ${dir} ...`);
   // One command string (constant args) through the shell: npm is npm.cmd on
   // Windows, and an args array with shell:true is deprecated (DEP0190).
   const child = spawn(`npm ${cmd} --omit=dev --no-audit --no-fund`, {
@@ -132,7 +132,7 @@ async function install(lockInfo) {
     child.on("close", r);
   });
   if (code !== 0) {
-    console.error(`[roblox-mcp] npm ${cmd} failed in ${dir} (exit ${code})`);
+    console.error(`[gaxia-rbx-tools] npm ${cmd} failed in ${dir} (exit ${code})`);
     return false;
   }
   writeFileSync(marker, "");
@@ -166,7 +166,7 @@ if (!process.argv.includes("--install-only")) {
     if (err?.code !== "ERR_MODULE_NOT_FOUND" || !inModules) throw err;
     rmSync(marker, { force: true });
     console.error(
-      `[roblox-mcp] dependencies in ${dir} are incomplete (${message.split("\n")[0]}). ` +
+      `[gaxia-rbx-tools] dependencies in ${dir} are incomplete (${message.split("\n")[0]}). ` +
         "Removed the install marker: reconnect the server to reinstall them.",
     );
     process.exit(1);

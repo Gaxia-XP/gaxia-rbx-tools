@@ -1,0 +1,1666 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "energy_ray_flare_candy",
+  "type": "energy.ray_flare",
+  "variant": "candy",
+  "chapter": "2.18",
+  "family": "energy",
+  "kind": "loop",
+  "style": "candy",
+  "job": "reward (cinematic)",
+  "class": "cinematic",
+  "focal": "CrossFlareH",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "Legendary/Mythic reveal behind the dice (3D twin of ROLL-SPEC 4.2 rays); cross flare = the one flash at R",
+  "about": "rays and flares (ray card, cross flare, glints, rising rays)",
+  "dim": false,
+  "tiers": [
+   "Legendary"
+  ],
+  "momentRow": {
+   "source": "PROPS 5.2 C15 (the moment composition at R)",
+   "tiers": {
+    "Legendary": "support cards (the cross flare is the one flash)"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.dice_centre",
+  "pos": [
+   -16.0,
+   10.81,
+   -8.0
+  ],
+  "tag": "[M] U9.4 altar anchor"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "FxHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "world position (-16, 10.81, -8); Anchored = the dice centre O + (0, 10.2, 0)",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "DiceCentre",
+   "parent": "FxHost",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "RayCard",
+   "role": "ray card (Legendary, Mythic)",
+   "class": "ParticleEmitter",
+   "parent": "DiceCentre",
+   "texture": {
+    "kind": "our candy-stripe ray card: 18-24 unequal wedges, white centre line, tier-dark rim",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.3: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.stripe_rays",
+    "bars": 18
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 6,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.17,
+      1.0621,
+      0.0
+     ],
+     [
+      0.33,
+      1.8511,
+      0.0
+     ],
+     [
+      0.5,
+      2.0635,
+      0.0
+     ],
+     [
+      0.83,
+      2.1242,
+      0.0
+     ],
+     [
+      1,
+      2.1242,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.7,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFE98A"
+     ],
+     [
+      0.5,
+      "#FFC93C"
+     ],
+     [
+      1,
+      "#FF9F1C"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     90,
+     270
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop",
+    "Rate": 6
+   },
+   "placement": {},
+   "from": "Part#73 Rays#1",
+   "tag": "[Choice] [Choice: section 5] [Choice: section 5]",
+   "tags": {},
+   "choice": {
+    "Size": "[Choice]",
+    "Transparency": "[Choice]",
+    "Color": "[Choice]",
+    "LightEmission": "[Choice]",
+    "ZOffset": "[Choice]",
+    "Rate": "[Choice]"
+   },
+   "notes": [
+    "PROPS-PLAYBOOK section 5 fix: props.LightEmission 0.8 -> 0.3 (CO4: <= 2 layers at LE >= 0.5 per moment; colour layers LE <= 0.3 (CrossFlare and Glints keep the two slots))",
+    "PROPS-PLAYBOOK section 5 fix: props.Transparency [[0, 0.35, 0], [1, 1, 0]] -> [[0, 0.7, 0], [1, 1, 0]] (PLAYBOOK X2 / L5: a continuous support layer inside a reveal peaks at opacity <= 0.3)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "FlipbookFramerate"
+   ],
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: \"Legendary: tier.shine; Mythic: tier.stops as a 5-stop sequence\" -> per-tier hex (rule hueSeq)"
+   ],
+   "tierProps": {
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FFE98A"
+      ],
+      [
+       0.5,
+       "#FFC93C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF5C9E"
+      ],
+      [
+       0.25,
+       "#FFC93C"
+      ],
+      [
+       0.5,
+       "#8BE22B"
+      ],
+      [
+       0.75,
+       "#6FD3FF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    }
+   },
+   "fixes": [
+    {
+     "prop": "texture.bars",
+     "from": null,
+     "to": 18,
+     "rule": "R13",
+     "why": "the study's ray card has 18-24 wedges; R13 reads the bar count"
+    },
+    {
+     "prop": "props.Rate",
+     "from": 0,
+     "to": 6,
+     "rule": "U0.2",
+     "why": "decision 7: the loop's Rate was only in the study's fire block; at Rate 0 the loop never emits"
+    },
+    {
+     "prop": "Size (peak)",
+     "from": 7.0,
+     "to": 4.2,
+     "rule": "R3",
+     "why": "mass 88.2 vs hero 18: a support stays under 0.45 x the hero (Size x 0.60)"
+    },
+    {
+     "prop": "Size (peak)",
+     "from": 4.2,
+     "to": 2.52,
+     "rule": "R3",
+     "why": "mass 31.8 vs hero 18: a support stays under 0.45 x the hero (Size x 0.60)"
+    },
+    {
+     "prop": "Size (peak)",
+     "from": 2.52,
+     "to": 2.124,
+     "rule": "R3",
+     "why": "mass 11.4 vs hero 18: a support stays under 0.45 x the hero (Size x 0.84)"
+    }
+   ]
+  },
+  {
+   "name": "CounterCard",
+   "role": "counter card (Mythic only)",
+   "class": "ParticleEmitter",
+   "parent": "DiceCentre",
+   "texture": {
+    "kind": "same ray card",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.3: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.stripe_rays",
+    "bars": 18
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1.5,
+     1.5
+    ],
+    "Rate": 1,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.1,
+      6.5,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.7,
+      0
+     ],
+     [
+      0.75,
+      0.7,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF5C9E"
+     ],
+     [
+      0.25,
+      "#FFC93C"
+     ],
+     [
+      0.5,
+      "#8BE22B"
+     ],
+     [
+      0.75,
+      "#6FD3FF"
+     ],
+     [
+      1,
+      "#B07CFF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -1.1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     -20,
+     -20
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop",
+    "Rate": 1
+   },
+   "placement": {},
+   "from": "Part#73 Rays#2",
+   "tag": "[Choice] [Choice: section 5] [Choice: section 5]",
+   "tags": {},
+   "choice": {
+    "RotSpeed": "[Choice]",
+    "Transparency": "[Choice]",
+    "ZOffset": "[Choice]"
+   },
+   "notes": [
+    "PROPS-PLAYBOOK section 5 fix: props.LightEmission 0.8 -> 0.3 (CO4, as RayCard)",
+    "PROPS-PLAYBOOK section 5 fix: props.Transparency [[0, 0.55, 0], [0.75, 0.55, 0], [1, 1, 0]] -> [[0, 0.7, 0], [0.75, 0.7, 0], [1, 1, 0]] (PLAYBOOK X2 / L5, as RayCard)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "FlipbookFramerate"
+   ],
+   "tiers": [
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: [[0, \"tier.stops\"], [1, \"tier.stops\"]] -> per-tier hex (rule hueSeq)"
+   ],
+   "propsTier": "Mythic",
+   "tierProps": {
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF5C9E"
+      ],
+      [
+       0.25,
+       "#FFC93C"
+      ],
+      [
+       0.5,
+       "#8BE22B"
+      ],
+      [
+       0.75,
+       "#6FD3FF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    }
+   },
+   "fixes": [
+    {
+     "prop": "texture.bars",
+     "from": null,
+     "to": 18,
+     "rule": "R13",
+     "why": "the same ray card"
+    },
+    {
+     "prop": "props.Rate",
+     "from": 0,
+     "to": 1,
+     "rule": "U0.2",
+     "why": "decision 7: the loop's Rate was only in the study's fire block; at Rate 0 the loop never emits"
+    }
+   ]
+  },
+  {
+   "name": "CrossFlareH",
+   "role": "cross flare x2 (Rotation 0 and 90) = the one flash",
+   "class": "ParticleEmitter",
+   "parent": "DiceCentre",
+   "texture": {
+    "kind": "our needle flare with a rounded core",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.stripe_rays"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.35,
+     0.35
+    ],
+    "Rate": 0,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0.75,
+      0
+     ],
+     [
+      0.21,
+      3,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.63,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      -1,
+      0
+     ],
+     [
+      1,
+      -1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FF9F1C"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 2,
+    "ZOffset": 3,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst",
+    "EmitAtMs": [
+     0
+    ]
+   },
+   "placement": {},
+   "from": "Explosion Spark#1+#2",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Size": "[Choice]",
+    "Lifetime": "[Choice]",
+    "Color": "[Choice]",
+    "Brightness": "[Choice]",
+    "ZOffset": "[Choice]"
+   },
+   "notes": [
+    "split from 'CrossFlareX2TheOneFlash' (one layer per emitter)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "FlipbookFramerate"
+   ],
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: \"#FFFFFF tinted tier.hue\" -> per-tier hex (rule white2hue)"
+   ],
+   "tierProps": {
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FFFFFF"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FFFFFF"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    }
+   },
+   "waivers": [
+    {
+     "rule": "U2.3-birth",
+     "why": "U2.3 exception (flash and ink cards that must hit on frame 1): the cross flare is the one flash [Choice]"
+    }
+   ],
+   "rank": "hero",
+   "fixes": [
+    {
+     "prop": "props.LightEmission",
+     "from": 1,
+     "to": 0.3,
+     "rule": "R7",
+     "why": "Candy in a bright scene: LightEmission <= 0.3 (R15, the judges' b1 glint value); it also keeps additive layers under R7"
+    }
+   ]
+  },
+  {
+   "name": "CrossFlareV",
+   "role": "cross flare x2 (Rotation 0 and 90) = the one flash",
+   "class": "ParticleEmitter",
+   "parent": "DiceCentre",
+   "texture": {
+    "kind": "our needle flare with a rounded core",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.stripe_rays"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.35,
+     0.35
+    ],
+    "Rate": 0,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0.75,
+      0
+     ],
+     [
+      0.21,
+      3,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.63,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      -1,
+      0
+     ],
+     [
+      1,
+      -1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FF9F1C"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 2,
+    "ZOffset": 3,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     90,
+     90
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst",
+    "EmitAtMs": [
+     0
+    ]
+   },
+   "placement": {},
+   "from": "Explosion Spark#1+#2",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Size": "[Choice]",
+    "Lifetime": "[Choice]",
+    "Color": "[Choice]",
+    "Brightness": "[Choice]",
+    "ZOffset": "[Choice]"
+   },
+   "notes": [
+    "split from 'CrossFlareX2TheOneFlash' (one layer per emitter)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "FlipbookFramerate"
+   ],
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: \"#FFFFFF tinted tier.hue\" -> per-tier hex (rule white2hue)"
+   ],
+   "tierProps": {
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FFFFFF"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FFFFFF"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    }
+   },
+   "waivers": [
+    {
+     "rule": "U2.3-birth",
+     "why": "U2.3 exception (flash and ink cards that must hit on frame 1): the cross flare is the one flash [Choice]"
+    }
+   ],
+   "partOf": "CrossFlareH",
+   "fixes": [
+    {
+     "prop": "partOf",
+     "from": null,
+     "to": "CrossFlareH",
+     "rule": "R3",
+     "why": "the vertical bar of the one cross flare; R3, U1.1 and U12.2 weigh it with its base as one element"
+    },
+    {
+     "prop": "props.LightEmission",
+     "from": 1,
+     "to": 0.3,
+     "rule": "R7",
+     "why": "Candy in a bright scene: LightEmission <= 0.3 (R15, the judges' b1 glint value); it also keeps additive layers under R7"
+    }
+   ]
+  },
+  {
+   "name": "Glints",
+   "role": "glints (Epic 2, Legendary 4-6, Mythic 6-8)",
+   "class": "ParticleEmitter",
+   "parent": "DiceCentre",
+   "texture": {
+    "kind": "our chubby 4-point glint",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.9,
+     1.3
+    ],
+    "Rate": 0,
+    "Speed": [
+     89.5,
+     89.5
+    ],
+    "SpreadAngle": {
+     "x": 360,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 22,
+    "Size": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0909,
+      0.0,
+      0.0
+     ],
+     [
+      0.4545,
+      0.1545,
+      0.0
+     ],
+     [
+      0.5455,
+      0.927,
+      0.0
+     ],
+     [
+      0.6364,
+      0.1545,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.0809,
+      1,
+      0
+     ],
+     [
+      0.0909,
+      0.0,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0909,
+      0.0,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF9F1C"
+     ],
+     [
+      1.0,
+      "#FF9F1C"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 3,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -15.0,
+     15.0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 5,
+    "EmitDelay": 0.0
+   },
+   "fire": {
+    "mode": "burst",
+    "EmitAtMs": [
+     150
+    ]
+   },
+   "placement": {},
+   "from": "delayed bloom",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Size": "[Choice]",
+    "EmitCount": "[Choice]"
+   },
+   "notes": [],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "FlipbookFramerate"
+   ],
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: [[0, \"tier.hue\"], [1, \"tier.hue\"]] -> per-tier hex (rule hue)"
+   ],
+   "tierProps": {
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FF9F1C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF7AB6"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    }
+   },
+   "tierAttributes": {
+    "Legendary": {
+     "EmitCount": 5
+    },
+    "Mythic": {
+     "EmitCount": 7
+    }
+   },
+   "fixes": [
+    {
+     "prop": "attributes.EmitDelay",
+     "from": 0,
+     "to": 0.1,
+     "rule": "U10.3",
+     "why": "the glints ride the flare at +100 ms (inside beat 1, 50-120 ms); +150 ms was neither a delay nor a beat 2 (300-500 ms)"
+    },
+    {
+     "prop": "reasons.Transparency",
+     "from": null,
+     "to": "opaque sticker",
+     "rule": "U0.2",
+     "why": "the constant 0 is a decision, now written"
+    },
+    {
+     "prop": "props.Lifetime",
+     "from": [
+      0.3,
+      0.45
+     ],
+     "to": [
+      0.8,
+      1.2
+     ],
+     "rule": "U1.4",
+     "why": "into the role band 0.8-2.5 s (glint, loop) (scaled, the spread kept where the band allows)"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6",
+     "why": "the sheet has a lit side (or erodes one way): the sprites differ by a small tilt, never by a turn"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 1.2,
+     "to": 0.927,
+     "rule": "U4.1",
+     "why": "to the edge of the role ladder 0.3-0.625 (glint, loop) (the smallest change; the curve's shape kept)"
+    },
+    {
+     "prop": "attributes.EmitDelay / props.Lifetime",
+     "from": {
+      "EmitDelay": 0.1,
+      "Lifetime": [
+       0.8,
+       1.2
+      ]
+     },
+     "to": {
+      "EmitDelay": 0.0,
+      "Lifetime": [
+       0.9,
+       1.3
+      ],
+      "hidden": 0.091
+     },
+     "rule": "TM2",
+     "why": "it fires with its beat and stays hidden for the first 9% of its life (100 ms): a Transparency window, not a delay"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 0.927,
+     "to": 0.95,
+     "rule": "U9.5",
+     "why": "a tail glint is 0.10-0.19 H (K3): at that size a thrown pair no longer reads as two heroes"
+    },
+    {
+     "prop": "props.LightEmission",
+     "from": 1,
+     "to": 0.3,
+     "rule": "R7",
+     "why": "Candy in a bright scene: LightEmission <= 0.3 (R15, the judges' b1 glint value); it also keeps additive layers under R7"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 0.95,
+     "to": 0.927,
+     "rule": "U4.1",
+     "why": "to the edge of the role ladder 0.3-0.625 (glint, loop) (the smallest change; the curve's shape kept)"
+    }
+   ],
+   "reasons": {
+    "Transparency": "opaque on purpose: a Candy sticker stays solid; the Size curve (0 at birth and death) hides both ends (U2.3)"
+   }
+  }
+ ],
+ "firing": {
+  "source": {
+   "summary": "cross flare at R (0 ms), rays grow 0-400 ms then hold at Rate 6 (breathing comes from overlapping cards), glints at 150 ms; the UI flash and this flare are the same beat, never two flashes."
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RayCard",
+     "action": "Enabled = true (loop, Rate 6)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CounterCard",
+     "action": "Enabled = true (loop, Rate 1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CrossFlareH",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CrossFlareV",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Glints",
+     "action": "Emit(5)"
+    }
+   ],
+   "cleanup_ms": 700,
+   "loop": {
+    "layers": [
+     "RayCard",
+     "CounterCard"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 1600 ms later (the longest loop Lifetime + 100 ms)"
+   },
+   "preload": "FxPlayer.preload({ \"energy_ray_flare_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0,
+  150
+ ],
+ "budget": {
+  "computed": {
+   "Legendary": {
+    "layers": 3,
+    "burstParticles": 7.0,
+    "liveLoop": 6.0,
+    "cap": 300,
+    "layerMax": null,
+    "which": "any effect (U12.2 standing cap)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 14,
+  "reference": "the largest drawn layer: RayCard at 14 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of RayCard / 14",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "Glints"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E5",
+   "question": "Squash axis and scale",
+   "layers": [
+    "CrossFlareH",
+    "CrossFlareV"
+   ],
+   "fallback": "keep the library keys"
+  },
+  {
+   "id": "E11",
+   "question": "ZOffset units",
+   "layers": [
+    "CounterCard",
+    "CrossFlareH",
+    "RayCard"
+   ],
+   "fallback": "Z >= the solid's half-depth + 0.5 (dice: Z 3)"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "Glints"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0,
+   150
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "Common": {
+   "layers": []
+  },
+  "Rare": {
+   "layers": []
+  },
+  "Epic": {
+   "layers": []
+  },
+  "Legendary": {
+   "layers": [
+    "RayCard",
+    "CrossFlareH",
+    "CrossFlareV",
+    "Glints"
+   ]
+  },
+  "Mythic": {
+   "layers": [
+    "RayCard",
+    "CounterCard",
+    "CrossFlareH",
+    "CrossFlareV",
+    "Glints"
+   ]
+  }
+ },
+ "referenceTier": "Legendary",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "waivers": [
+  {
+   "rule": "U6.6-count",
+   "why": "CrossFlareH and CrossFlareV are the two strokes of one cross flash (the library draws its cross with two emitters at Rotation 0 and 90, p02u0001 Hit/Spark#1 and #2); with Glints the effect shows 2 additive elements, the U6.6 limit [Choice]"
+  }
+ ],
+ "tierNote": "the Epic glints belong to energy.slash; ray cards run on Legendary and Mythic only",
+ "extra": {
+  "placement": "cards spawn at the dice centre with ZOffset -1/-1.1, so the cube hides their middle and the rays show around the silhouette; the cross flare uses ZOffset 3 (more than the 2.5-stud half-depth) so it draws over the dice for its 0.35 s [I]."
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "energy.ray_flare",
+  "variant": "candy",
+  "chapter": "2.18",
+  "family": "energy",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "Glints: attributes.EmitDelay 0 -> 0.1 (U10.3)",
+   "CrossFlareV: partOf None -> 'CrossFlareH' (R3)",
+   "RayCard: texture.bars None -> 18 (R13)",
+   "CounterCard: texture.bars None -> 18 (R13)",
+   "RayCard: props.Rate 0 -> 6 (U0.2)",
+   "CounterCard: props.Rate 0 -> 1 (U0.2)",
+   "Glints: reasons.Transparency None -> 'opaque sticker' (U0.2)",
+   "Glints: props.Lifetime [0.3, 0.45] -> [0.8, 1.2] (U1.4)",
+   "Glints: props.Rotation [0, 0] -> [-15.0, 15.0] (U2.6)",
+   "Glints: props.Size (peak) 1.2 -> 0.927 (U4.1)",
+   "Glints: attributes.EmitDelay / props.Lifetime {'EmitDelay': 0.1, 'Lifetime': [0.8, 1.2]} -> {'EmitDelay': 0.0, 'Lifetime': [0.9, 1.3], 'hidden': 0.091} (TM2)",
+   "Glints: props.Size (peak) 0.927 -> 0.95 (U9.5)",
+   "RayCard: Size (peak) 7.0 -> 4.2 (R3)",
+   "CrossFlareH: props.LightEmission 1 -> 0.3 (R7)",
+   "CrossFlareV: props.LightEmission 1 -> 0.3 (R7)",
+   "Glints: props.LightEmission 1 -> 0.3 (R7)",
+   "Glints: props.Size (peak) 0.95 -> 0.927 (U4.1)",
+   "RayCard: Size (peak) 4.2 -> 2.52 (R3)",
+   "RayCard: Size (peak) 2.52 -> 2.124 (R3)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "RayCard": {
+    "sizePeak": 2.124,
+    "studs1x": 2.124,
+    "studs2x": 4.248,
+    "H1x": 0.425,
+    "H2x": 0.85
+   },
+   "CounterCard": {
+    "sizePeak": 6.5,
+    "studs1x": 6.5,
+    "studs2x": 13.0,
+    "H1x": 1.3,
+    "H2x": 2.6
+   },
+   "CrossFlareH": {
+    "sizePeak": 3.0,
+    "studs1x": 3.0,
+    "studs2x": 6.0,
+    "H1x": 0.6,
+    "H2x": 1.2
+   },
+   "CrossFlareV": {
+    "sizePeak": 3.0,
+    "studs1x": 3.0,
+    "studs2x": 6.0,
+    "H1x": 0.6,
+    "H2x": 1.2
+   },
+   "Glints": {
+    "sizePeak": 0.927,
+    "studs1x": 0.927,
+    "studs2x": 1.854,
+    "H1x": 0.185,
+    "H2x": 0.371
+   }
+  },
+  "movers": {
+   "Glints": {
+    "reach_exp": 4.068,
+    "reach_half": 5.869,
+    "t90_exp": 0.105,
+    "t90_half": 0.151,
+    "lifetimeMax": 1.3
+   }
+  },
+  "planes": {},
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [
+   [
+    3.0,
+    "CrossFlareH",
+    "flash"
+   ],
+   [
+    3.0,
+    "CrossFlareV",
+    "flash"
+   ],
+   [
+    1.0,
+    "Glints",
+    "glint"
+   ],
+   [
+    -1.0,
+    "RayCard",
+    "rays"
+   ],
+   [
+    -1.1,
+    "CounterCard",
+    "body"
+   ]
+  ],
+  "emitTotals": {
+   "CrossFlareH": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "CrossFlareV": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "Glints": {
+    "perCopy": 5,
+    "instances": 1,
+    "total": 5
+   }
+  }
+ }
+}

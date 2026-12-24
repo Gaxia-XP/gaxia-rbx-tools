@@ -2,6 +2,8 @@
 
 Answer Roblox strategy / how-to questions, grounded in the knowledge base.
 
+> Parts adapted from [game-trend-skills](https://github.com/malicaki/game-trend-skills) by malicaki (MIT); see THIRD_PARTY_NOTICES.md. Those parts are marked (MIT).
+
 ## Routing — topic → module(s) to Read
 
 | Topic | Read `PLUGIN_ROOT/knowledge/` |
@@ -22,12 +24,23 @@ Answer Roblox strategy / how-to questions, grounded in the knowledge base.
 
 If a question spans topics, read the 2–3 most relevant modules.
 
+**Questions that are really a procedure** (MIT). Answer short questions inline from the modules; when the user wants the whole job done, switch to the reference:
+
+| The user asks… | Reference | Plus modules |
+|---|---|---|
+| Which TikTok / meme / pop-culture trend could become a Roblox game | `references/social-scouting.md` | `03`, `07` |
+| "Here are my game's numbers, what now?", kill or keep | `references/game-metrics.md` | `11`, `15`, `06` |
+| How to launch, grow or earn with no money; when to pay for ads | `references/zero-budget-launch.md` | `07`, `05`, `14` |
+| Turn a chosen concept into a build brief for the agents | `references/agent-briefs.md` | `06`, `12` |
+
+Read the studio profile (`references/concept-gen.md` → Studio profile) when the answer depends on budget, team or tools.
+
 ## Answer rules
 
 - **Read the routed module(s) first**, then answer from them — don't free-associate.
 - **Cite** the source: `knowledge/NN-name.md` (and the section) so the user can verify.
 - **Flag folklore vs. official fact.** If the answer rests on something Roblox doesn't publish (algorithm weights, exact qualified-play threshold) or on third-party estimates, say so. Cross-check `PLUGIN_ROOT/knowledge/audit-report.md` open questions when relevant.
 - **Don't present an evolving *framing* as settled — not just numbers.** The platform's signal *taxonomy* (the named RFY signal set / "the six signals"), qualified-play thresholds, and DevEx tiers are inferred and get reframed over time (see `research/audit-report.md`). State them as "the current inferred framing as of <date>, subject to change," not as fixed fact — even while using them to answer.
-- **Be concise and concrete** — give the actionable answer, then a one-line "why it works."
+- **Be concise and concrete** — give the actionable answer (the decision or top finding first), then a one-line "why it works."
 - **Offer to go deeper or switch capability** — e.g. "อยากให้ผมสแกนเทรนด์จริงตอนนี้ไหม" (Trend Scan) or "ส่งไอเดียมาให้ผมให้คะแนนได้" (Evaluator).
 - Usually answer **inline**. Only spawn a `roblox-trend-researcher` if the question needs fresh, live data the KB can't provide.

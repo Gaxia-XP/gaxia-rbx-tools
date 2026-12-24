@@ -1,0 +1,361 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "ui_pop_candy",
+  "type": "ui.pop",
+  "variant": "candy",
+  "chapter": "2.2 / 2.18 (UI)",
+  "kind": "ui",
+  "style": "candy",
+  "job": "reward",
+  "class": "reward",
+  "focal": "Pop",
+  "viewers": "owner_ui",
+  "event": {
+   "name": "Reveal",
+   "origin": "reveal"
+  },
+  "reduced_motion": "static",
+  "tag": "[I]",
+  "use": "UI stack on the reveal icon (ScreenGui)",
+  "tiers": [
+   "Rare",
+   "Epic",
+   "Legendary",
+   "Mythic"
+  ]
+ },
+ "anchor": {
+  "kind": "gui",
+  "ref": "RevealIcon",
+  "tag": "[M] ROLL-SPEC 4.2"
+ },
+ "camera": {
+  "name": "screen",
+  "note": "UI: judged on the 1377 x 775 reveal capture"
+ },
+ "host": {
+  "name": "FxRoot",
+  "class": "Frame",
+  "sizeH": [
+   4,
+   4
+  ],
+  "zindex": 1,
+  "displayOrder": 7,
+  "where": "a ScreenGui Frame centred on the reveal icon",
+  "tag": "[M] ROLL-SPEC 4.2"
+ },
+ "attachments": [],
+ "layers": [
+  {
+   "name": "PopInk",
+   "role": "ink ring (hero twin)",
+   "class": "ImageLabel",
+   "parent": "FxRoot",
+   "props": {
+    "ZIndex": 3,
+    "ImageColor3": "#0B0820"
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "ui"
+   },
+   "texture": {
+    "role": "kit.candy_star",
+    "kind": "ink ring (hero twin)"
+   },
+   "rank": "support",
+   "ui": {
+    "lifetime_s": 0.4,
+    "stackOf": "Pop",
+    "sizeKeysH": [
+     [
+      0,
+      0.648
+     ],
+     [
+      0.15,
+      1.9224
+     ],
+     [
+      0.3,
+      1.7496
+     ],
+     [
+      0.42,
+      1.8576
+     ],
+     [
+      1,
+      0.54
+     ]
+    ],
+    "transparencyKeys": [
+     [
+      0,
+      1
+     ],
+     [
+      0.04,
+      0.6
+     ],
+     [
+      0.92,
+      0.6
+     ],
+     [
+      1,
+      1
+     ]
+    ]
+   },
+   "tag": "[I] from PROPS 2.2 / 2.18 and ROLL-SPEC 4.2 (no UI layer is in the catalog)",
+   "twinOf": "Pop"
+  },
+  {
+   "name": "Pop",
+   "role": "hero pop sticker",
+   "class": "ImageLabel",
+   "parent": "FxRoot",
+   "props": {
+    "ZIndex": 4,
+    "ImageColor3": "#FFFFFF"
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "ui"
+   },
+   "texture": {
+    "role": "kit.candy_star",
+    "kind": "hero pop sticker"
+   },
+   "rank": "hero",
+   "ui": {
+    "lifetime_s": 0.4,
+    "sizeKeysH": [
+     [
+      0,
+      0.6
+     ],
+     [
+      0.15,
+      1.78
+     ],
+     [
+      0.3,
+      1.62
+     ],
+     [
+      0.42,
+      1.72
+     ],
+     [
+      1,
+      0.5
+     ]
+    ],
+    "transparencyKeys": [
+     [
+      0,
+      1
+     ],
+     [
+      0.04,
+      0
+     ],
+     [
+      0.92,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "startRotation": [
+     -20,
+     20
+    ],
+    "spin_dps": 25
+   },
+   "tag": "[I] from PROPS 2.2 / 2.18 and ROLL-SPEC 4.2 (no UI layer is in the catalog)"
+  },
+  {
+   "name": "PopSparks",
+   "role": "glints around the pop",
+   "class": "ImageLabel",
+   "parent": "FxRoot",
+   "props": {
+    "ZIndex": 5,
+    "ImageColor3": "#FFE98A"
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "ui"
+   },
+   "texture": {
+    "role": "kit.candy_star",
+    "kind": "glints around the pop"
+   },
+   "rank": "support",
+   "ui": {
+    "lifetime_s": 0.5,
+    "delay_s": 0.06,
+    "sizeKeysH": [
+     [
+      0,
+      0
+     ],
+     [
+      0.3,
+      0.04
+     ],
+     [
+      0.5,
+      0.35
+     ],
+     [
+      0.7,
+      0.04
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "transparencyKeys": [
+     [
+      0,
+      0
+     ],
+     [
+      0.9,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "startRotation": [
+     0,
+     90
+    ]
+   },
+   "tag": "[I] from PROPS 2.2 / 2.18 and ROLL-SPEC 4.2 (no UI layer is in the catalog)",
+   "fixes": [
+    {
+     "prop": "tiers",
+     "from": null,
+     "to": [
+      "Epic",
+      "Legendary",
+      "Mythic"
+     ],
+     "rule": "T.TIER",
+     "why": "a glint is a tier marker: Epic+ only (PLAYBOOK 3.3)"
+    }
+   ],
+   "tiers": [
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ]
+  }
+ ],
+ "firing": {
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: the template is a hidden Folder; FxPlayer clones it into the ScreenGui"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Pop",
+     "action": "play: FxPlayer runs the UI track (FxUi attributes)"
+    },
+    {
+     "t_ms": 60,
+     "layer": "PopSparks",
+     "action": "play"
+    }
+   ],
+   "cleanup_ms": 700,
+   "preload": "FxPlayer.preload({ \"ui_pop_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "scale": {
+  "referenceStuds": 1,
+  "reference": "H = the reveal icon height (UNIT_PX 100 px)",
+  "s": "FxScale = H / 100 x popScale"
+ },
+ "unknowns": [],
+ "verify": {
+  "librarySheets": [
+   "PROPS 2.2 (p02u0055), 2.18 (p02u0201); ROLL-SPEC 4.2"
+  ],
+  "captureAngles": [
+   "the reveal capture"
+  ]
+ },
+ "provenance": {
+  "source": "PROPS 2.2 / 2.18, ROLL-SPEC 4.2 (no UI layer in recipes_all.json)",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "PopSparks: tiers None -> ['Epic', 'Legendary', 'Mythic'] (T.TIER)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {},
+  "movers": {},
+  "planes": {},
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [],
+  "emitTotals": {}
+ },
+ "budget": {
+  "computed": {
+   "Rare": {
+    "layers": 1,
+    "burstParticles": 0.0,
+    "liveLoop": 0.0,
+    "cap": 20,
+    "layerMax": 3,
+    "which": "Rare moment (U12.2)",
+    "pass": true
+   },
+   "Epic": {
+    "layers": 2,
+    "burstParticles": 0.0,
+    "liveLoop": 0.0,
+    "cap": 60,
+    "layerMax": 5,
+    "which": "Epic moment (U12.2)",
+    "pass": true
+   },
+   "Legendary": {
+    "layers": 2,
+    "burstParticles": 0.0,
+    "liveLoop": 0.0,
+    "cap": 150,
+    "layerMax": 8,
+    "which": "Legendary moment (U12.2)",
+    "pass": true
+   },
+   "Mythic": {
+    "layers": 2,
+    "burstParticles": 0.0,
+    "liveLoop": 0.0,
+    "cap": 250,
+    "layerMax": 10,
+    "which": "Mythic moment (U12.2)",
+    "pass": true
+   }
+  }
+ }
+}

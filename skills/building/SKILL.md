@@ -46,6 +46,7 @@ Obbies: first jumps 4–6 studs across, the hardest ~7–8; never beyond 8 witho
 | Rotating and facing | `build pivot rotation|rotate|look_at` |
 | Windows, doors, arches | `build csg mode=subtract` |
 | Pixel art, voxel props | `build voxels` |
+| A prototype-grid look on blocks, walls and floors (part colours stay) | `build texture paths=[…] tile=4`; `tile=8` on surfaces 40+ studs long; `layout=fit` puts tile lines on every block edge |
 | Trees, rocks, grass tufts, debris | `build scatter templates=[…] surfaces=["Grass"] spacing max_slope scale_range` |
 | Custom meshes | the modeling skill (Blender) |
 | Ground | `terrain generate` (hills, bands, water), `terrain fill` (shapes; `Air` carves), `terrain replace` (paint paths and beaches) |
@@ -81,7 +82,8 @@ ServerStorage/Assets/{Props, Templates}
 
 - Parts: aim under ~5,000 in a small map, ~20,000 in a large one. Merge repeated detail (unions, meshes, voxels) and prefer fewer bigger parts.
 - Unanchored parts cost physics; keep them to what must move.
-- Big maps: enable `Workspace.StreamingEnabled` and keep gameplay-critical objects close to where they're used.
+- Big maps: enable `Workspace.StreamingEnabled` and keep gameplay-critical objects close to where they're used (the scripting skill's `references/streaming.md` has the conversion checklist).
+- Draw calls, triangles, scene memory, "lag on phone", a pass before launch: `references/scene-health.md`.
 - Lights with shadows and particle emitters add up; see the audio-vfx skill budgets.
 - `build lint` counts every part in Workspace against these budgets (even when `paths` checks one zone) and flags spots where more than 4 shadow-casting lights reach, including the middle of a ring of lights.
 - `floating` names anchored structures (parts joined by touch or a constraint) that never reach the ground: a surface lies below, they don't rest on it, and they touch no terrain. Lowest gap first, with the move down. A structure named like sky decor or flying things (cloud, bird, balloon, ...) or an obby course (stage, platform, checkpoint, ...) is left out and listed in `notes`. Anything else that floats on purpose gets the attribute `FloatsOnPurpose = true` on its part, model or folder (`hover_gap` honours it too).
@@ -90,7 +92,7 @@ ServerStorage/Assets/{Props, Templates}
 
 ## 9. Verify
 
-- Numbers first: `build lint` (with `goals`) for the whole scene, `explore inspect` bounds for sizes and gaps, `explore raycast` for "is there ground here", `explore pathfind` for one route.
+- Numbers first: `build lint` (with `goals`) for the whole scene, `explore inspect` bounds for sizes and gaps, `explore raycast` for "is there ground here", `explore route` for one route (it plans the jumps).
 - Then pixels: `view camera preset=isometric target=<zone>` + `view screenshot`, one from the top, and one at player height from the spawn. Compare with the references (`design show`).
 - Grade the look with `references/review-rubric.md` (10 criteria, 1–5, from those three screenshots plus lint and `environment inspect`), and fix every criterion at 3 or below before reporting.
 - `view clear` before reporting.

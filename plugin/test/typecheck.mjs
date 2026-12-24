@@ -1,4 +1,4 @@
-// Type-checks plugin/RobloxMCP.lua with luau-lsp (the file is --!strict)
+// Type-checks plugin/GaxiaRbxTools.lua with luau-lsp (the file is --!strict)
 // against Roblox's plugin-security definitions, and fails on any diagnostic
 // that isn't already listed in typecheck-baseline.txt.
 //
@@ -10,13 +10,13 @@
 //
 // Needs `luau-lsp` on PATH (or LUAU_LSP=<path>). CI pins luau-lsp and the
 // definitions file to the same release (.github/workflows/ci.yml, job `plugin`).
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const pluginFile = join(here, "..", "RobloxMCP.lua");
+const pluginFile = join(here, "..", "GaxiaRbxTools.lua");
 const baselineFile = join(here, "typecheck-baseline.txt");
 const args = process.argv.slice(2);
 const defs = args[args.indexOf("--defs") + 1];
@@ -27,7 +27,7 @@ if (!args.includes("--defs") || !defs || !existsSync(defs)) {
 
 const r = spawnSync(
   process.env.LUAU_LSP || "luau-lsp",
-  ["analyze", "--platform=roblox", `--definitions=@roblox=${defs}`, pluginFile],
+  ["analyze", "--platform=roblox", "--flag:LuauSolverV2=false", `--definitions=@roblox=${defs}`, pluginFile],
   { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
 );
 if (r.error) {
@@ -69,9 +69,32 @@ for (const d of found) {
 const fixed = [...budget.values()].reduce((a, b) => a + b, 0);
 
 if (added.length) {
-  console.error(`${added.length} new type diagnostic(s) in plugin/RobloxMCP.lua:`);
+  console.error(`${added.length} new type diagnostic(s) in plugin/GaxiaRbxTools.lua:`);
   for (const d of added) console.error(`  line ${d.line}: ${d.key}`);
   process.exit(1);
 }
 console.log(`type check: no new diagnostics (${found.length} known)` +
   (fixed ? `; ${fixed} baseline entr${fixed === 1 ? "y is" : "ies are"} gone, run with --update to shrink the baseline` : ""));
+
+// The pathfinder core and the follower (plugin/pathfinder/*.luau, plugin/follower/*.luau, --!strict) have no
+// baseline: any diagnostic there fails.
+for (const lib of ["pathfinder", "follower"]) {
+  const libDir = join(here, "..", lib);
+  const libFiles = readdirSync(libDir).filter((n) => n.endsWith(".luau")).sort().map((n) => join(libDir, n));
+  const c = spawnSync(
+    process.env.LUAU_LSP || "luau-lsp",
+    ["analyze", "--platform=roblox", "--flag:LuauSolverV2=false", `--definitions=@roblox=${defs}`, ...libFiles],
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  const libFound = `${c.stdout}\n${c.stderr}`.replace(/\r\n/g, "\n").split("\n").filter((l) => /\(\d+,\d+\): \w+: /.test(l));
+  if (c.error || (c.status !== 0 && libFound.length === 0)) {
+    console.error(`luau-lsp failed on plugin/${lib} without diagnostics:\n${c.error ? c.error.message : ""}${c.stdout}${c.stderr}`);
+    process.exit(2);
+  }
+  if (libFound.length) {
+    console.error(`${libFound.length} type diagnostic(s) in plugin/${lib}:`);
+    for (const l of libFound) console.error(`  ${l.trim()}`);
+    process.exit(1);
+  }
+  console.log(`type check: plugin/${lib} clean (${libFiles.length} files)`);
+}

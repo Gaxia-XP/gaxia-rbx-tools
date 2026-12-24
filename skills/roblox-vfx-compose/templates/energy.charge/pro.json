@@ -1,0 +1,1280 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "energy_charge_pro",
+  "type": "energy.charge",
+  "variant": "pro",
+  "chapter": "2.14",
+  "family": "energy",
+  "kind": "loop",
+  "style": "pro",
+  "job": "reward",
+  "class": "reward",
+  "focal": "CollapseRing",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "",
+  "about": "charge-up / converging wind-up"
+ },
+ "anchor": {
+  "kind": "character",
+  "ref": "character.Torso",
+  "note": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig part (FxPlayer opts.bind)"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Torso",
+  "class": "Part",
+  "size": [
+   2,
+   2,
+   1
+  ],
+  "where": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig (p02u0094, p07u0010)",
+  "weld": "none: the layers go on this existing part and move with it",
+  "existing": true,
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Chest",
+   "parent": "Torso",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p07u0012 / p07u0013 Torso/Main; p02u0075 PortalSuck moved here from a 1x1x1 host [I]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "ShrinkingStrands",
+   "role": "shrinking strands",
+   "class": "ParticleEmitter",
+   "parent": "Chest",
+   "texture": {
+    "kind": "curved energy strand",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.125,
+     0.25
+    ],
+    "Rate": 63,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3.438,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.5,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 2,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -36,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop",
+    "Rate": 80
+   },
+   "placement": {},
+   "from": "p07u0013 Torso/Main/Charge",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0013",
+     "path": "Torso/Main/Charge",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "ShrinkingWind",
+   "role": "shrinking wind",
+   "class": "ParticleEmitter",
+   "parent": "Chest",
+   "texture": {
+    "kind": "wind swirl ring",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.x.swirl_ring"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.4,
+     0.6
+    ],
+    "Rate": 15,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": -360,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 4,
+    "Size": [
+     [
+      0,
+      4.813,
+      0
+     ],
+     [
+      0.219,
+      2.562,
+      0
+     ],
+     [
+      0.421,
+      1.375,
+      0
+     ],
+     [
+      0.553,
+      0.687,
+      0
+     ],
+     [
+      0.705,
+      0.313,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.272,
+      0.769,
+      0.019
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": -1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -35,
+     35
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop",
+    "Rate": 15
+   },
+   "placement": {},
+   "from": "p07u0012 Torso/Main/Wind",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0012",
+     "path": "Torso/Main/Wind",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "texture.role",
+     "library": "kit.frosting_ring",
+     "recipe": "kit.x.swirl_ring",
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('wind swirl ring'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "texture.role",
+     "from": "kit.frosting_ring",
+     "to": "kit.x.swirl_ring",
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('wind swirl ring'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ]
+  },
+  {
+   "name": "Core",
+   "role": "core",
+   "class": "ParticleEmitter",
+   "parent": "Chest",
+   "texture": {
+    "kind": "soft star glow",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.25,
+     0.5
+    ],
+    "Rate": 25,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0.5,
+      0.125
+     ],
+     [
+      1,
+      0.5,
+      0.125
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.5,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      -1,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop",
+    "Rate": 25
+   },
+   "placement": {},
+   "from": "p07u0012 Torso/Main/Main-Core-01",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0012",
+     "path": "Torso/Main/Main-Core-01",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "CoreSparks",
+   "role": "core sparks",
+   "class": "ParticleEmitter",
+   "parent": "Chest",
+   "texture": {
+    "kind": "tiny spark",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.25,
+     0.5
+    ],
+    "Rate": 50,
+    "Speed": [
+     0.5,
+     1
+    ],
+    "SpreadAngle": {
+     "x": -360,
+     "y": 630
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0.35,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 4,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop",
+    "Rate": 50
+   },
+   "placement": {},
+   "from": "p07u0012 Torso/Main/Main-Core-02",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0012",
+     "path": "Torso/Main/Main-Core-02",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "ReleaseSparkle",
+   "role": "release sparkle",
+   "class": "ParticleEmitter",
+   "parent": "Chest",
+   "texture": {
+    "kind": "4-point star (second layer: tiny cube)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.6: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1.5
+    ],
+    "Rate": 20,
+    "Speed": [
+     13,
+     13
+    ],
+    "SpreadAngle": {
+     "x": -360,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 7,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.256,
+      0.313,
+      0.313
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0.6,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 2,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -300,
+     300
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.5,
+    "EmitCount": 20
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0013 Torso/Main/Little Stars",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0013",
+     "path": "Torso/Main/Little Stars",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ]
+  },
+  {
+   "name": "CollapseRing",
+   "role": "collapse ring (end of charge)",
+   "class": "ParticleEmitter",
+   "parent": "Chest",
+   "texture": {
+    "kind": "swirl ring",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.x.swirl_ring"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 4,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      5.485,
+      0
+     ],
+     [
+      1,
+      2.087,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.499,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#62FF7A"
+     ],
+     [
+      1,
+      "#62FF7A"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     500,
+     500
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.1,
+    "EmitCount": 10
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0075 Main/PortalSuck",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0075",
+     "path": "Main/PortalSuck",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    },
+    {
+     "prop": "texture.role",
+     "library": "kit.frosting_ring",
+     "recipe": "kit.x.swirl_ring",
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('swirl ring'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ],
+   "rank": "hero",
+   "fixes": [
+    {
+     "prop": "texture.role",
+     "from": "kit.frosting_ring",
+     "to": "kit.x.swirl_ring",
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('swirl ring'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "summary": "strands, wind and cores loop while charging (script Enabled for the charge time, or EmitDuration); the release sparkle is delayed 0.5 s; the collapse ring is a burst at +100 ms."
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ShrinkingStrands",
+     "action": "Enabled = true (loop, Rate 63)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ShrinkingWind",
+     "action": "Enabled = true (loop, Rate 15)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Core",
+     "action": "Enabled = true (loop, Rate 25)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CoreSparks",
+     "action": "Enabled = true (loop, Rate 50)"
+    },
+    {
+     "t_ms": 100,
+     "layer": "CollapseRing",
+     "action": "Emit(10)"
+    },
+    {
+     "t_ms": 500,
+     "layer": "ReleaseSparkle",
+     "action": "Emit(20)"
+    }
+   ],
+   "cleanup_ms": 2100,
+   "loop": {
+    "layers": [
+     "ShrinkingStrands",
+     "ShrinkingWind",
+     "Core",
+     "CoreSparks"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 700 ms later (the longest loop Lifetime + 100 ms)"
+   }
+  }
+ },
+ "beats_ms": [
+  0,
+  100,
+  500
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 6,
+    "burstParticles": 30,
+    "liveLoop": 62.2
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 5.0,
+  "reference": "the R6 character (H = 5 studs); the largest layer, CollapseRing, draws 10.97 studs",
+  "s": "s = target character height / 5",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "ReleaseSparkle",
+    "ShrinkingWind"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E5",
+   "question": "Squash axis and scale",
+   "layers": [
+    "Core"
+   ],
+   "fallback": "keep the library keys"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "CollapseRing"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "CoreSparks",
+    "ReleaseSparkle",
+    "ShrinkingWind"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack02_vfx2/p02u0075_portal-enter-01_sheet.png",
+   "booth/pack02_vfx2/p02u0075_portal-enter-01_sky_sheet.png",
+   "booth/pack02_vfx2/p02u0075_portal-enter-01_asplaced_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0012_charging-vfx-01_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0012_charging-vfx-01_sky_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0013_charging-vfx-02_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0013_charging-vfx-02_sky_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0013_charging-vfx-02_asplaced_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0,
+   100,
+   500
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "extra": {
+  "not_used": "inward motion is almost never used: ShapeInOut Inward on an attachment with a tiny speed does nothing visible, and negative Drag accelerates outward movers."
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "energy.charge",
+  "variant": "pro",
+  "chapter": "2.14",
+  "family": "energy",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "ShrinkingWind: texture.role 'kit.frosting_ring' -> 'kit.x.swirl_ring' (G13)",
+   "CollapseRing: texture.role 'kit.frosting_ring' -> 'kit.x.swirl_ring' (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "ShrinkingStrands": {
+    "sizePeak": 3.438,
+    "studs1x": 3.438,
+    "studs2x": 6.876,
+    "H1x": 0.688,
+    "H2x": 1.375
+   },
+   "ShrinkingWind": {
+    "sizePeak": 4.813,
+    "studs1x": 4.813,
+    "studs2x": 9.626,
+    "H1x": 0.963,
+    "H2x": 1.925
+   },
+   "Core": {
+    "sizePeak": 0.5,
+    "studs1x": 0.5,
+    "studs2x": 1.0,
+    "H1x": 0.1,
+    "H2x": 0.2
+   },
+   "CoreSparks": {
+    "sizePeak": 0.35,
+    "studs1x": 0.35,
+    "studs2x": 0.7,
+    "H1x": 0.07,
+    "H2x": 0.14
+   },
+   "ReleaseSparkle": {
+    "sizePeak": 0.313,
+    "studs1x": 0.313,
+    "studs2x": 0.626,
+    "H1x": 0.063,
+    "H2x": 0.125
+   },
+   "CollapseRing": {
+    "sizePeak": 5.485,
+    "studs1x": 5.485,
+    "studs2x": 10.97,
+    "H1x": 1.097,
+    "H2x": 2.194
+   }
+  },
+  "movers": {
+   "CoreSparks": {
+    "drag": 0.0,
+    "travel_noDrag": 0.5,
+    "lifetimeMax": 0.5
+   },
+   "ReleaseSparkle": {
+    "reach_exp": 1.857,
+    "reach_half": 2.679,
+    "t90_exp": 0.329,
+    "t90_half": 0.475,
+    "lifetimeMax": 1.5
+   }
+  },
+  "planes": {
+   "CollapseRing": {
+    "deg": 75.004,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [
+   [
+    4.0,
+    "CoreSparks",
+    "streak"
+   ],
+   [
+    2.0,
+    "ReleaseSparkle",
+    "glint"
+   ],
+   [
+    2.0,
+    "ShrinkingStrands",
+    "other"
+   ],
+   [
+    1.0,
+    "Core",
+    "other"
+   ],
+   [
+    0.0,
+    "CollapseRing",
+    "ring"
+   ],
+   [
+    -1.0,
+    "ShrinkingWind",
+    "wind"
+   ]
+  ],
+  "emitTotals": {
+   "ReleaseSparkle": {
+    "perCopy": 20,
+    "instances": 1,
+    "total": 20
+   },
+   "CollapseRing": {
+    "perCopy": 10,
+    "instances": 1,
+    "total": 10
+   }
+  }
+ }
+}

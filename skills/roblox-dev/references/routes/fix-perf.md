@@ -18,15 +18,15 @@ Then fix.
 ## Route deeper
 | The work is | Load | Read |
 |---|---|---|
-| Runtime errors, logpoints, breakpoints | `rbx-debug` | `studio-gotchas.md` |
+| Runtime errors, logpoints, breakpoints | `scripting/references/debugging.md` | `studio-gotchas.md` |
 | Flicker, untidy joints, faceted shapes | — | `quality-gates.md` (scripts in `references/scripts/`) |
-| Lag, draw calls, part and triangle budget | `rbx-scene-analysis`, `rbx-perf-profiling` | `race-level-design.md` (mobile performance) |
-| Memory growth | `rbx-luau-heap-profiling` | `roblox-official-skills.md` (memory hygiene) |
-| Unit tests in Edit | `rbx-unit-test` / `rbx-unit-test-testservice` | `roblox-official-skills.md` |
+| Lag, draw calls, part and triangle budget | `building/references/scene-health.md`, `scripting/references/profiling.md` | `race-level-design.md` (mobile performance) |
+| Memory growth | `scripting/references/debugging.md` (memory) | `roblox-official-skills.md` (memory hygiene) |
+| Unit tests in Edit | `scripting/references/unit-tests.md` | `roblox-official-skills.md` |
 | Review a plan or diff | `9arm-skills:scrutinize` | `workflow.md` |
-| Lag on a real phone or the live game | ask the owner for a Developer Console (F9) / MicroProfiler capture; `rbx-scene-analysis` in Edit meanwhile | `race-level-design.md` (mobile performance); rbx profilers need Play, and only when the owner isn't playing |
+| Lag on a real phone or the live game | ask the owner for a Developer Console (F9) / MicroProfiler capture; `building/references/scene-health.md` in Edit meanwhile | `race-level-design.md` (mobile performance); rbx profilers need Play, and only when the owner isn't playing |
 | Anti-cheat flags a real player wrongly | the systems lane | `obby-ugc-patterns.md` (report AC loosening; don't apply it) |
-| API questions | `rbx-docs-search` | — |
+| API questions | `scripting/references/engine-docs.md` | — |
 
 ## Plan and verify
 - **Plan line:** "Repro at X; cause Y (evidence); fix Z (n lines); verify by A; side effects B."

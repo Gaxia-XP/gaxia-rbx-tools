@@ -25,6 +25,8 @@ Write down, and agree with the user when the request is open-ended:
 | Doors, turrets, machines, creatures made of parts | `animation rig kind=custom root=<anchored base part> joints=[{part0, part1, pivot: [x,y,z]}]`. Put `pivot` on the hinge (a door's hinge edge, a knee, a turret's base). It removes welds between each pair and unanchors everything but the root; a `warning` lists parts not connected to the root. |
 | Skinned mesh (one deforming mesh) | In Blender: `blender_animation armature template=r15` (or `bones`), then `bind`, check `bones_without_weights`, animate with `keyframe`, export FBX with `animation: true`, and import with Studio's 3D Importer (a manual step for the user). |
 | Player-like character keyed in Blender (better curves, IK and constraints) | `blender_animation armature template=r15` (bone names = the R15 part names), key it, export FBX with `animation: true`. The user imports it on the rig with the Animation Editor's ⋯ → Import → From FBX Animation (a manual step). Keys arrive baked on every frame, so finish the easing in Blender; then `animation publish`. |
+| Part rig keyed in Blender (splines, Cycles), no manual import | Export the rig's joints with `script run`, key it in Blender, sample to keyframes, then `animation create`: the blender-modeling skill's `references/blender-to-roblox-animation.md`. |
+| R6 character, whole clips from scratch, files in a Rojo project | Motion as code in headless Blender, `.rbxmx` clips through `script sync`: `references/scripted-r6-clips.md` (planted feet, walks matched to speed, held props, death poses that stay down, side-by-side checks). |
 
 Moving obstacles and platforms that players touch are code (TweenService or constraints), not animations: an animation moves the look, and the server must own the collision and the timing.
 
@@ -194,10 +196,11 @@ track:GetMarkerReachedSignal("Hit"):Connect(function()
 	for _, emitter in emitters do
 		emitter:Emit(emitter:GetAttribute("EmitCount") :: number? or 10)
 	end
-	attackEvent:FireServer() -- the server checks range and cooldown, then deals damage
+	attackEvent:FireServer() -- damage starts at the contact; the server checks range and cooldown first
 end)
 ```
 
+- Attacks: damage never starts before the `Hit` (melee) or before the shot sent at `Release` has flown to its target. Against cheaters, let the server time the marker itself, and then send the request when the swing starts (next to `track:Play()`), not in the `Hit` handler, or the wind-up is waited twice: `audio-vfx/references/projectile-hits.md` parts 1 and 3.
 - Footsteps: markers `Footstep` with value `Left`/`Right` in the walk/run cycles; play a footstep sound at that foot and emit a `dust` puff.
 - Match speed to movement: `track:AdjustSpeed(humanoid.WalkSpeed / 16)` for walk/run cycles.
 - Fade between animations: `track:Play(0.1–0.2)`; stop with `track:Stop(0.15)`.

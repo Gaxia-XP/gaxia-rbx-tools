@@ -46,15 +46,16 @@ export function tokenGuarded(pathname) {
  * A body over the cap is read to the end and dropped before the 413. Closing
  * while the client is still uploading makes TCP reset the connection, and a
  * Windows client then loses the 413 unread (read ECONNRESET). The body timeout
- * still bounds that read.
+ * still bounds that read. onTooLarge(), when given, runs with the 413.
  */
-export function readBody(req, res, onComplete, { maxBodyBytes, bodyTimeoutMs }) {
+export function readBody(req, res, onComplete, { maxBodyBytes, bodyTimeoutMs, onTooLarge }) {
   let body = "";
   let bytes = 0;
   let done = false;
   const tooLarge = () => bytes > maxBodyBytes;
   const reply413 = () => {
     try { res.writeHead(413, { "Content-Type": "application/json" }); res.end('{"error":"payload too large"}'); } catch {}
+    onTooLarge?.();
   };
   const finish = (fn) => { if (done) return; done = true; clearTimeout(timer); fn(); };
   const timer = setTimeout(() => {
@@ -108,16 +109,40 @@ export function attachFatalListenError(httpServer, { host, port, brandPrefix }) 
  * re-queues the command at the FRONT of pending so the next live poll gets it
  * (the §4.4 dropped-long-poll reaping fix — implemented once, shared by inline
  * createBridge and the broker).
+ *
+ * Broker (Shared Studio, D7): take() hands out the next command round-robin
+ * across `cmd.session.id` (the session served longest ago goes first, order
+ * within a session kept); commands without `session` stay plain FIFO. The
+ * caller reports a take() it delivered with delivered(cmd); onDeliver(cmd)
+ * fires only after a successful delivery (that, or a waiter returning true).
  */
-export function createCommandQueue() {
+export function createCommandQueue({ onDeliver } = {}) {
   const pending = [];
   const waiters = [];
+  const servedAt = new Map(); // session id -> delivery number
+  let served = 0;
+
+  function delivered(cmd) {
+    const sid = cmd && cmd.session ? cmd.session.id : undefined;
+    if (sid !== undefined) servedAt.set(sid, ++served);
+    if (onDeliver) onDeliver(cmd);
+  }
+
+  function take() {
+    let best = 0, bestAt = Infinity;
+    for (let i = 0; i < pending.length; i++) {
+      const sid = pending[i].session ? pending[i].session.id : undefined;
+      const at = sid === undefined ? 0 : (servedAt.get(sid) ?? 0);
+      if (at < bestAt) { best = i; bestAt = at; }
+    }
+    return pending.length > 0 ? pending.splice(best, 1)[0] : undefined;
+  }
 
   function deliverOrQueue(cmd) {
     while (waiters.length > 0) {
       const w = waiters.shift();
       try {
-        if (w(cmd) === true) return; // delivered to a live socket
+        if (w(cmd) === true) { delivered(cmd); return; } // delivered to a live socket
       } catch {
         // res.end threw: socket died between park and delivery.
         // Re-queue at the FRONT so the very next live poll gets this command,
@@ -158,7 +183,7 @@ export function createCommandQueue() {
     };
   }
 
-  return { pending, waiters, deliverOrQueue, removePending, parkWaiter };
+  return { pending, waiters, deliverOrQueue, removePending, parkWaiter, take, delivered };
 }
 
 // ── Plugin watchdog budget (anti-wedge) ──────────────────────────────────────

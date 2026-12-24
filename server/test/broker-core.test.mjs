@@ -69,6 +69,7 @@ test("GET /health -> {ok,role:'broker',proto:1,brokerId}, no token needed, no to
     assert.equal(b.proto, 1);
     assert.equal(typeof b.brokerId, "string");
     assert.ok(b.brokerId.length >= 16);
+    assert.deepEqual(b.features, ["shared-studio"]); // C2: a client of an older broker warns BROKER_OUTDATED
     assert.equal("sessions" in b, false); // no reconnaissance counts
     assert.equal("studios" in b, false);
     assert.equal("draining" in b, false);
@@ -290,6 +291,35 @@ test("x-studio-label-hex carries a UTF-8 label as hex; malformed ones are ignore
   } finally { close(); }
 });
 
+// ── x-studio-place-id: the place id studio list shows ─
+test("x-studio-place-id reaches the studio record and follows a place saved to the cloud later", async () => {
+  const { port, registry, close } = await startCore();
+  const id = "9aa10001";
+  const placeId = () => registry.getStudio(id)?.placeId;
+  const poll = (headers, path = "/studio/poll") => { req(port, { path, headers: { "x-studio-id": id, ...headers } }); };
+  try {
+    poll({}, "/studio/control-poll"); // the control loop may register the window first
+    await waitFor(() => placeId() === 0);
+    assert.equal(placeId(), 0);
+    poll({ "x-studio-place-id": "91450160319739", "x-studio-label": "Cloud" });
+    await waitFor(() => placeId() === 91450160319739);
+    assert.equal(placeId(), 91450160319739);
+    // No header (control poll, old plugin) or a malformed one keeps the known id.
+    const bad = ["abc", "-1", "1.5", "1e9", "", "99999999999999999999"];
+    for (const [i, value] of bad.entries()) {
+      poll({ "x-studio-place-id": value, "x-studio-label": `bad ${i}` });
+      await waitFor(() => registry.getStudio(id).label === `bad ${i}`);
+      assert.equal(placeId(), 91450160319739, JSON.stringify(value));
+    }
+    poll({ "x-studio-label": "no header" });
+    await waitFor(() => registry.getStudio(id).label === "no header");
+    assert.equal(placeId(), 91450160319739);
+    poll({ "x-studio-place-id": "0" });
+    await waitFor(() => placeId() === 0);
+    assert.equal(placeId(), 0);
+  } finally { close(); }
+});
+
 // ── C5.1 + C5.3: /session/resolve-target round-trips UNKNOWN_TARGET; target:"all" fans out ─
 test("C5: POST /session/resolve-target is token-gated and returns the registry envelope", async () => {
   const { port, registry, close } = await startCore();
@@ -474,7 +504,7 @@ test("GET /studio/sessions: live sessions + you.paired_session_id; 401 without t
   const { port, registry, close } = await startCore({ authToken: "s3cret" });
   try {
     registry.upsertStudio({ studioId: "5701d001", label: "Win", connId: 1, legacy: false });
-    registry.upsertSession({ sessionId: "sess-A", label: "repoA", pid: 1 });
+    registry.upsertSession({ sessionId: "sess-A", label: "repoA", pid: 1, cwd: "C:/dev/repoA" });
     registry.upsertSession({ sessionId: "sess-B", label: "repoB", pid: 2 });
 
     const noTok = await req(port, { path: "/studio/sessions", headers: { "x-studio-id": "5701d001" } });
@@ -489,12 +519,13 @@ test("GET /studio/sessions: live sessions + you.paired_session_id; 401 without t
     assert.equal(b.sessions.length, 2);
     const a = b.sessions.find((s) => s.session_id === "sess-A");
     assert.equal(a.label, "repoA");
+    assert.equal(a.cwd, "C:/dev/repoA", "the panel shows the folder under the name");
     assert.equal(a.paired_studio_id, null);
     assert.equal(a.live, true);
   } finally { close(); }
 });
 
-test("POST /studio/pair binds, switches, unpairs (session_id:null), errors on unknown", async () => {
+test("POST /studio/pair connects, adds a second session, disconnects one (leave:true) or the owner (session_id:null), errors on unknown", async () => {
   const { port, registry, close } = await startCore({ authToken: "s3cret" });
   const H = { "x-studio-id": "5701d001", "x-mcp-token": "s3cret" };
   try {
@@ -510,10 +541,18 @@ test("POST /studio/pair binds, switches, unpairs (session_id:null), errors on un
     assert.equal(j(pair.body).ok, true);
     assert.equal(registry.getStudio("5701d001").pairedSessionId, "sess-A");
 
-    const sw = await req(port, { method: "POST", path: "/studio/pair", headers: H, body: JSON.stringify({ session_id: "sess-B" }) });
-    assert.equal(j(sw.body).ok, true);
-    assert.equal(registry.getStudio("5701d001").pairedSessionId, "sess-B");
-    assert.equal(registry.getSession("sess-A").pairedStudioId, null);
+    const add = await req(port, { method: "POST", path: "/studio/pair", headers: H, body: JSON.stringify({ session_id: "sess-B" }) });
+    assert.equal(j(add.body).role, "member");
+    assert.equal(registry.getStudio("5701d001").pairedSessionId, "sess-A");
+    assert.equal(registry.getStudio("5701d001").members.has("sess-B"), true);
+    // The panel sees both as connected.
+    const list = j((await req(port, { path: "/studio/sessions", headers: H })).body);
+    assert.deepEqual(list.sessions.map((s) => [s.session_id, s.role]).sort(), [["sess-A", "owner"], ["sess-B", "member"]]);
+
+    const off = await req(port, { method: "POST", path: "/studio/pair", headers: H, body: JSON.stringify({ session_id: "sess-B", leave: true }) });
+    assert.equal(j(off.body).former_session_id, "sess-B");
+    assert.equal(registry.getStudio("5701d001").members.has("sess-B"), false);
+    assert.equal(registry.getStudio("5701d001").pairedSessionId, "sess-A");
 
     const un = await req(port, { method: "POST", path: "/studio/pair", headers: H, body: JSON.stringify({ session_id: null }) });
     assert.equal(j(un.body).detached, true);

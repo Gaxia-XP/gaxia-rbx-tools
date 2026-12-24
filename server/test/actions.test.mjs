@@ -10,6 +10,11 @@ const CASES = {
     list: [{}, "local:list_studios"],
     attach: [{ studio: "abc" }, "local:attach_studio"],
     detach: [{}, "local:detach_studio"],
+    join: [{ studio: "abc" }, "local:studio_join"],
+    name: [{ name: "HUD UI" }, "local:studio_name"],
+    lease: [{ paths: ["Workspace.Arena"] }, "local:studio_lease"],
+    release: [{}, "local:studio_release"],
+    who: [{}, "local:studio_who"],
   },
   explore: {
     overview: [{}, "plugin:workspace_overview"],
@@ -22,6 +27,7 @@ const CASES = {
     raycast: [{ from: [0, 10, 0], direction: [0, -1, 0] }, "plugin:raycast"],
     region: [{ center: [0, 0, 0], radius: 10 }, "plugin:get_parts_in_region"],
     pathfind: [{ start: [0, 0, 0], goal: [10, 0, 0] }, "plugin:find_path"],
+    route: [{ goal: "Workspace.Obby.Finish" }, "plugin:route_plan"],
     snapshot: [{}, "plugin:diff_workspace"],
     diff: [{}, "plugin:diff_workspace"],
   },
@@ -44,6 +50,7 @@ const CASES = {
     collision: [{ paths: ["Workspace.Ghost"], group: "Ghosts" }, "plugin:build_collision"],
     voxels: [{ grid: ["RR"], palette: { R: "#ff0000" } }, "plugin:build_voxels"],
     scatter: [{ templates: ["ServerStorage.Tree"], count: 20, min: [-50, 100, -50], max: [50, -10, 50] }, "plugin:build_scatter"],
+    texture: [{ paths: ["Workspace.Map"], tile: 4, layout: "centered" }, "plugin:build_texture"],
     lint: [{}, "plugin:build_lint"],
   },
   terrain: {
@@ -62,7 +69,14 @@ const CASES = {
     revert: [{ path: "ServerScriptService.Main", to_hash: "811c9dc5" }, "plugin:script_revert"],
     check: [{ source: "print(1)" }, "plugin:script_check"],
     lint: [{}, "local:script_lint"],
+    typecheck: [{}, "local:script_typecheck"],
+    install_gaxia: [{}, "local:gaxia_install"],
+    sync: [{ project: "C:/dev/game" }, "local:studio_sync"],
+    sync_pull: [{ project: "C:/dev/game-studio" }, "local:studio_sync_pull"],
+    sync_status: [{}, "local:studio_sync_status"],
+    sync_release: [{ project: "C:/dev/game" }, "local:studio_sync_release"],
     run: [{ code: "return 1" }, "plugin:run_luau"],
+    test: [{ code: "assert(1 == 1)" }, "local:script_test"],
   },
   ui: {
     build: [{ tree: { class: "ScreenGui", name: "HUD" } }, "plugin:ui_build"],
@@ -113,14 +127,15 @@ const CASES = {
     stop: [{}, "plugin:start_stop_play"],
     run: [{ code: "return 1" }, "plugin:run_script_in_play_mode"],
     console: [{}, "plugin:get_console_output"],
-    input: [{ actions: [{ type: "wait", duration: 1 }] }, "local:input"],
+    input: [{ actions: [{ type: "wait", duration: 1 }] }, "plugin:virtual_input"],
     player: [{}, "plugin:get_player_info"],
     move: [{ direction: [0, 0, -1] }, "plugin:humanoid_move"],
-    walk: [{ start: [0, 0, 0], goal: [5, 0, 0] }, "plugin:npc_walk_path"],
+    walk: [{ goal: "Workspace.Obby.Finish" }, "plugin:route_walk"],
     npc: [{}, "plugin:create_humanoid_model"],
     give_tool: [{ tool: "ServerStorage.Sword" }, "plugin:give_tool"],
     fire_remote: [{ remote: "ReplicatedStorage.Ping" }, "plugin:fire_remote"],
     profile: [{}, "plugin:profile_play_mode"],
+    debug: [{ breakpoints: [{ path: "ServerScriptService.Shop", line: 12 }] }, "plugin:run_script_in_play_mode"],
   },
   view: {
     screenshot: [{}, "local:screenshot"],
@@ -212,6 +227,19 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["script", { action: "lint", scope: "Workspace", paths: ["ServerScriptService"] }, /scope or paths, not both/],
     ["script", { action: "lint", min_severity: "critical" }, /min_severity must be low, medium or high/],
     ["script", { action: "lint", max_issues: 0 }, /max_issues must be a whole number/],
+    ["script", { action: "typecheck", scope: "Workspace", paths: ["ServerScriptService"] }, /script typecheck: pass scope or paths, not both/],
+    ["script", { action: "typecheck", max_issues: 1.5 }, /script typecheck: max_issues must be a whole number/],
+    ["script", { action: "typecheck", install: "yes" }, /install must be true or false/],
+    ["script", { action: "install_gaxia", force: "yes" }, /install_gaxia: force must be true or false/],
+    ["script", { action: "sync" }, /missing `project`/],
+    ["script", { action: "sync", project: "C:/g", overwrite_studio: "Workspace.A" }, /overwrite_studio must be a list/],
+    ["script", { action: "sync_pull" }, /missing `project`/],
+    ["script", { action: "sync_pull", project: "C:/g", overwrite_studio: ["Workspace.A"] }, /overwrite_studio is only for script sync/],
+    ["script", { action: "sync_status", overwrite_studio: [] }, /overwrite_studio is only for script sync/],
+    ["script", { action: "sync_release", project: "C:/g", overwrite_studio: ["Workspace.A"] }, /overwrite_studio is only for script sync/],
+    ["script", { action: "sync_release", project: "C:/g", force: 1 }, /force must be true or false/],
+    ["script", { action: "sync", project: "C:/g", branch: "main" }, /branch is only for script sync_pull/],
+    ["script", { action: "sync_pull", project: "C:/g", branch: "" }, /branch is only for script sync_pull/],
     ["ui", { action: "build" }, /missing `tree`/],
     ["ui", { action: "export" }, /missing `path`/],
     ["animation", { action: "rig", kind: "custom" }, /`root` and `joints`/],
@@ -233,6 +261,12 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["view", { action: "marker", label: "x" }, /`position` or `target`/],
     ["design", { action: "sketch" }, /`pixels`/],
     ["studio", { action: "attach" }, /`studio`/],
+    ["studio", { action: "join" }, /studio join: missing `studio`/],
+    ["studio", { action: "name", name: "  " }, /studio name: missing `name`/],
+    ["studio", { action: "lease" }, /studio lease: missing `paths`/],
+    ["studio", { action: "lease", paths: [] }, /studio lease: missing `paths`/],
+    ["studio", { action: "release", force: true }, /`paths` with force:true/],
+    ["studio", { action: "release", force: "yes" }, /force must be true or false/],
     ["monetize", { action: "create", name: "X", price: 5 }, /`kind` \(product\|pass\) and `name`/],
     ["monetize", { action: "create", kind: "product", name: "X" }, /missing `price`.*for_sale: false/],
     ["monetize", { action: "update", kind: "pass" }, /`kind` \(product\|pass\) and `id`/],
@@ -247,6 +281,13 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["playtest", { action: "run" }, /playtest run: missing `code` \(or `client_code`\)/],
     ["playtest", { action: "run", code: "  ", client_code: "" }, /missing `code` \(or `client_code`\)/],
     ["playtest", { action: "run", client_code: "return 1", mode: "run_server" }, /client_code needs a player, so mode start_play/],
+    ["playtest", { action: "debug" }, /playtest debug: missing `breakpoints` \[\{path, line\}\] or `break_on`/],
+    ["playtest", { action: "debug", breakpoints: [] }, /missing `breakpoints`/],
+    ["playtest", { action: "debug", breakpoints: [{ path: "ServerScriptService.Shop" }] }, /breakpoints\[0\] needs `path` \(a script\) and `line`/],
+    ["playtest", { action: "debug", breakpoints: [{ path: "S", line: 0 }] }, /breakpoints\[0\] needs/],
+    ["playtest", { action: "debug", breakpoints: [{ path: "S", line: 1.5 }] }, /breakpoints\[0\] needs/],
+    ["playtest", { action: "debug", breakpoints: Array.from({ length: 21 }, () => ({ path: "S", line: 1 })) }, /at most 20 breakpoints/],
+    ["playtest", { action: "debug", break_on: "error", client_code: "return 1", mode: "run_server" }, /playtest debug: client_code needs a player/],
     ["uikit", { action: "build" }, /missing `spec`/],
     ["uikit", { action: "build", spec: "{not json" }, /spec must be a component or a list of them/],
     ["uikit", { action: "retheme", path: "StarterGui.Shop" }, /`path` and `theme`/],
@@ -468,6 +509,9 @@ test("approve is checked, kept off every plugin payload, and handed to the guard
   assert.equal(translate("script", { action: "run", code: "return 1", approve: [] }).approve, undefined, "an empty list approves nothing");
   assert.equal(translate("script", { action: "run", code: "return 1" }).approve, undefined);
   assert.equal(translate("script", { action: "run", code: "return 1", approve: null }).approve, undefined);
+  // script test runs locally, but its code goes through the same guard
+  const t = translate("script", { action: "test", code: "return 1", approve: ["remote_code"] });
+  assert.deepEqual([t.op, t.approve, "approve" in t.args], ["script_test", ["remote_code"], false]);
 });
 
 test("approve refuses names that are not capabilities", () => {
@@ -477,6 +521,34 @@ test("approve refuses names that are not capabilities", () => {
   for (const approve of ["network", "teleport", "receipt_owner", "Remote_Code", 1, { remote_code: true }, [["remote_code"]]]) {
     assert.equal(translate("script", { action: "run", code: "return 1", approve }).kind, "error", JSON.stringify(approve));
   }
+});
+
+test("playtest debug: a run with the debugger's settings, clamped; break_on alone is enough", () => {
+  assert.deepEqual(translate("playtest", { action: "debug", breakpoints: [{ path: "ServerScriptService.Shop", line: 12 }] }).payload,
+    { timeout: 30, mode: "start_play", debug: { breakpoints: [{ path: "ServerScriptService.Shop", line: 12 }], steps: 0, max_hits: 1, depth: 1 } },
+    "no code: the plugin waits for the hits");
+  assert.deepEqual(translate("playtest", {
+    action: "debug", code: "game.Players:GetPlayers()", timeout: 20, client_code: "return 2",
+    breakpoints: [{ path: "S", line: 3, condition: "coins > 5", log: "  " }, { path: "R", line: 9, log: "'a', a" }],
+    watch: ["coins", "", "player.Name"], steps: 50, max_hits: 0, depth: 9, break_on: "unhandled_error",
+  }).payload, {
+    code: "game.Players:GetPlayers()", timeout: 20, mode: "start_play", client_code: "return 2", client_timeout: 15,
+    debug: {
+      breakpoints: [{ path: "S", line: 3, condition: "coins > 5" }, { path: "R", line: 9, log: "'a', a" }],
+      watch: ["coins", "player.Name"], steps: 20, max_hits: 1, depth: 2, break_on: "unhandled_error",
+    },
+  });
+  assert.deepEqual(translate("playtest", { action: "debug", break_on: "error" }).payload.debug, { breakpoints: [], steps: 0, max_hits: 1, depth: 1, break_on: "error" });
+  // every argument the debug translator reads is declared
+  const declared = TOOLS.find((t) => t.name === "playtest").inputSchema.properties;
+  const read = new Set();
+  translate("playtest", new Proxy({ action: "debug", code: "return 1", client_code: "return 2", breakpoints: [{ path: "S", line: 1 }], watch: ["x"] }, {
+    get(t, k) {
+      if (typeof k === "string") read.add(k);
+      return t[k];
+    },
+  }));
+  for (const k of read) assert.ok(Object.hasOwn(declared, k), `playtest debug reads undeclared \`${k}\``);
 });
 
 test("playtest run: client_code and client_timeout_s reach the plugin; a server-only run is unchanged", () => {
@@ -503,4 +575,68 @@ test("playtest run: client_code and client_timeout_s reach the plugin; a server-
 test("script edit sends no dry_run of its own: only the guard asks for one", () => {
   const d = translate("script", { action: "edit", path: "A", edits: [{ find: "a", replace: "b" }], dry_run: true });
   assert.deepEqual(d.payload, { path: "A", edits: [{ find: "a", replace: "b" }], force: false });
+});
+
+test("playtest walk: the followed run by default, a path or [x,y,z] goal, timeout 60", () => {
+  assert.deepEqual(translate("playtest", { action: "walk", goal: "Workspace.Obby.Finish" }),
+    { kind: "plugin", command: "route_walk", payload: { goal: "Workspace.Obby.Finish", timeout: 60 } });
+  assert.deepEqual(
+    translate("playtest", { action: "walk", goal: [1, 2, 3], start: "Workspace.Lobby.Spawn", course: ["Workspace.Obby"], timeout: 120 }).payload,
+    { goal: [1, 2, 3], start: "Workspace.Lobby.Spawn", course: ["Workspace.Obby"], timeout: 120 },
+  );
+  assert.equal(translate("playtest", { action: "walk" }).kind, "error");
+  assert.match(translate("playtest", { action: "walk" }).error, /walk.*`goal`/);
+});
+
+test("playtest walk: engine npc keeps the old walk, with its own arguments", () => {
+  assert.deepEqual(translate("playtest", { action: "walk", engine: "npc", start: [0, 3, 0], goal: [9, 3, 0] }),
+    { kind: "plugin", command: "npc_walk_path", payload: { start: [0, 3, 0], goal: [9, 3, 0], timeout: 30 } });
+  assert.match(translate("playtest", { action: "walk", engine: "npc", goal: [9, 3, 0] }).error, /`start` and `goal`/);
+});
+
+test("playtest walk: the bench's arguments pass only with ROBLOX_MCP_BENCH=1", () => {
+  const args = { action: "walk", goal: "Workspace.A", runs: [{ goal: "Workspace.A" }], agent: { walk_speed: 24 }, plan_agent: { walk_speed: 30 } };
+  const before = process.env.ROBLOX_MCP_BENCH;
+  try {
+    delete process.env.ROBLOX_MCP_BENCH;
+    assert.deepEqual(translate("playtest", args).payload, { goal: "Workspace.A", timeout: 60 });
+    process.env.ROBLOX_MCP_BENCH = "1";
+    assert.deepEqual(translate("playtest", args).payload, { goal: "Workspace.A", timeout: 60, runs: args.runs, agent: args.agent, plan_agent: args.plan_agent });
+  } finally {
+    if (before === undefined) delete process.env.ROBLOX_MCP_BENCH;
+    else process.env.ROBLOX_MCP_BENCH = before;
+  }
+});
+
+test("explore route: the goal (a path or [x,y,z]) and its options reach the plugin; no goal fails fast", () => {
+  assert.deepEqual(translate("explore", { action: "route", goal: "Workspace.Obby.Finish" }),
+    { kind: "plugin", command: "route_plan", payload: { goal: "Workspace.Obby.Finish" } });
+  assert.deepEqual(
+    translate("explore", { action: "route", goal: [1, 2, 3], start: "Workspace.Lobby.Spawn", course: ["Workspace.Obby"], agent: { walk_speed: 24 } }).payload,
+    { goal: [1, 2, 3], start: "Workspace.Lobby.Spawn", course: ["Workspace.Obby"], agent: { walk_speed: 24 } },
+  );
+  for (const goal of [undefined, [], "  ", [1, 2], ["a", "b", "c"], { x: 1 }]) {
+    assert.deepEqual(translate("explore", { action: "route", goal }), { kind: "error", error: "explore route: missing `goal`." });
+  }
+  // pathfind is unchanged
+  assert.deepEqual(translate("explore", { action: "pathfind", start: [0, 0, 0], goal: [10, 0, 0], agent: { radius: 2 } }),
+    { kind: "plugin", command: "find_path", payload: { start: [0, 0, 0], goal: [10, 0, 0], agent: { radius: 2 } } });
+});
+
+test("studio: shared-Studio args and the claim ttl_ms -> ttlMs mapping", () => {
+  assert.deepEqual(translate("studio", { action: "join", studio: "Place1" }), { kind: "local", op: "studio_join", args: { target: "Place1" } });
+  assert.deepEqual(translate("studio", { action: "name", name: " HUD UI " }), { kind: "local", op: "studio_name", args: { name: "HUD UI" } });
+  assert.deepEqual(translate("studio", { action: "lease", paths: "Workspace.Arena", note: "arena" }),
+    { kind: "local", op: "studio_lease", args: { paths: ["Workspace.Arena"], note: "arena" } });
+  assert.deepEqual(translate("studio", { action: "release" }), { kind: "local", op: "studio_release", args: {} });
+  assert.deepEqual(translate("studio", { action: "release", paths: ["Workspace.A"], force: "true" }),
+    { kind: "local", op: "studio_release", args: { paths: ["Workspace.A"], force: true } });
+  assert.deepEqual(translate("studio", { action: "attach", studio: "abc", claim: { mode: "exclusive", ttl_ms: 90_000 } }).args.claim,
+    { mode: "exclusive", ttlMs: 90_000 });
+  assert.deepEqual(translate("studio", { action: "attach", studio: "abc", claim: { mode: "soft" } }).args.claim, { mode: "soft" });
+  assert.equal(translate("studio", { action: "attach", studio: "abc" }).args.claim, undefined);
+});
+
+test("script sync_pull passes the branch the caller names on", () => {
+  assert.equal(translate("script", { action: "sync_pull", project: "C:/g", branch: "main" }).args.branch, "main");
 });

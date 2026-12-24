@@ -1,0 +1,987 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "element_water_splash_pro",
+  "type": "element.water.splash",
+  "variant": "pro",
+  "chapter": "2.27",
+  "family": "element",
+  "kind": "burst",
+  "style": "pro",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "Crown",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M] convention; [Choice] delay",
+  "use": "water hit, puddle step, drop landing, potion splash",
+  "about": "water / liquids"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Host",
+  "note": "the contact point",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Host",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the contact point",
+  "tag": "[M] p02u0051 / p02u0046 / p02u0077 (1x1x1 host)",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Main",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] library Main"
+  },
+  {
+   "name": "Surface",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    -0.5,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]",
+   "note": "the ripple sits on the surface under the splash"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Crown",
+   "role": "splash sheet",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "OWN: 4x4 OneShot crown splash sheet (burst up, break into drops)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.3: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.x.syrup_splash"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.5,
+     0.5
+    ],
+    "Rate": 10,
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "SpreadAngle": {
+     "x": 10,
+     "y": 10
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      2.188,
+      0
+     ],
+     [
+      1,
+      3.563,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.106,
+      0,
+      0
+     ],
+     [
+      0.502,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0099FF"
+     ],
+     [
+      1,
+      "#0099FF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 2,
+    "ZOffset": 0.5,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -15,
+     15
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0051 Main/Blood1; p02u0057 Main/Water1",
+   "tag": "[M*] composite",
+   "tags": {
+    "Orientation": "[Choice] FacingCamera instead of Blood-Punch's VelocityPerpendicular + Front: flat splashes read as a thin line from a low camera (Splash-01 4.8 x 1.1 studs, Blood-01 4.0 x 0.8) [M]",
+    "Rotation": "[Choice] small tilt only, so the crown stays upright"
+   },
+   "choice": null,
+   "notes": [
+    "timing, size and lock from Blood-Punch-01 Blood1; colour, LE, Br and the FacingCamera card from Water-01"
+   ],
+   "extra": {},
+   "basis": "composite",
+   "src": [
+    {
+     "unit": "p02u0051",
+     "path": "Main/Blood1",
+     "props": "all"
+    },
+    {
+     "unit": "p02u0057",
+     "path": "Main/Water1",
+     "props": [
+      "Color",
+      "LightEmission",
+      "Brightness",
+      "Orientation"
+     ]
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Rotation",
+     "library": [
+      -360,
+      360
+     ],
+     "recipe": [
+      -15,
+      15
+     ],
+     "kind": "choice",
+     "why": "Rotation -15..15 keeps the crown upright on a FacingCamera card; both sources spin it -360..360"
+    },
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ],
+   "rank": "hero"
+  },
+  {
+   "name": "Droplets",
+   "role": "droplets (moving, gravity)",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "OWN: stretched droplet, single image, long axis along +Y",
+    "grid": "single image",
+    "stroke": "streak drawn along X; the library turns it with Rotation +-90 (E2)",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.3: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.x.syrup_splash"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     2,
+     2
+    ],
+    "Rate": 50,
+    "Speed": [
+     10,
+     10
+    ],
+    "SpreadAngle": {
+     "x": 20,
+     "y": 20
+    },
+    "Acceleration": [
+     0,
+     -15,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0.03,
+      0
+     ],
+     [
+      0.524,
+      0.388,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.504,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      -0.5,
+      0
+     ],
+     [
+      1,
+      -0.5,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0099FF"
+     ],
+     [
+      1,
+      "#0099FF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 2,
+    "ZOffset": 0,
+    "Orientation": "VelocityParallel",
+    "Rotation": [
+     -90,
+     -90
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 12
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0046 Main/Blood1; p02u0057 Main/Water1",
+   "tag": "[M] composite",
+   "tags": {
+    "Lifetime": "[Choice] Blood-02 lives 2 s as a loop; a burst needs under 1 s",
+    "SpreadAngle": "[Choice] 40 (Blood-02 20; droplet roles median 90)",
+    "Acceleration": "[Choice] -30 so the drops arc back within 0.9 s (Blood-02 -15)",
+    "EmitCount": "[Choice] 12 (Hollow Purple droplet bursts EC 15 [M])",
+    "Transparency": "[Choice]"
+   },
+   "choice": null,
+   "notes": [
+    "the droplet streak of Blood-02 (VelocityParallel, Rotation -90, Squash -0.5, v 10, acc -15) in the Water-01 colour"
+   ],
+   "extra": {},
+   "basis": "composite",
+   "src": [
+    {
+     "unit": "p02u0046",
+     "path": "Main/Blood1",
+     "props": "all"
+    },
+    {
+     "unit": "p02u0057",
+     "path": "Main/Water1",
+     "props": [
+      "Color",
+      "LightEmission",
+      "Brightness"
+     ]
+    }
+   ],
+   "changed": [
+    {
+     "prop": "attribute EmitCount",
+     "library": null,
+     "recipe": 12,
+     "kind": "runtime",
+     "why": "the library loops Blood-02 at Rate 50; fired here as one burst of 12 [I]"
+    },
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ]
+  },
+  {
+   "name": "Ripple",
+   "role": "ripple ring (flat)",
+   "class": "ParticleEmitter",
+   "parent": "Surface",
+   "texture": {
+    "kind": "OWN: thin ring, 4x4 OneShot that thins and breaks (Candy Night has fb_ring_* 2x2 rings, not uploaded)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.frosting_ring"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 5,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.2,
+      1.8,
+      0
+     ],
+     [
+      1,
+      2.96,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#499BFF"
+     ],
+     [
+      1,
+      "#499BFF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.05
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0077 Main/ParticleEmitter#2; p28u2358 Ripple1",
+   "tag": "[M*] composite",
+   "tags": {
+    "LightEmission": "[Choice] 0.5; Splash-01's LE 1 white ring vanished on the sky (S 0.08, coverage 0.004) [M]",
+    "EmitDelay": "[Choice]"
+   },
+   "choice": null,
+   "notes": [
+    "Splash-01 ParticleEmitter#2 (VelocityPerpendicular, v 0.001) with the Kit ripple fade"
+   ],
+   "extra": {},
+   "basis": "composite",
+   "src": [
+    {
+     "unit": "p02u0077",
+     "path": "Main/ParticleEmitter#2",
+     "props": "all"
+    },
+    {
+     "unit": "p28u2358",
+     "path": "Ripple1",
+     "props": [
+      "Transparency"
+     ]
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Size",
+     "library": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       2.961,
+       0
+      ]
+     ],
+     "recipe": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0.2,
+       1.8,
+       0
+      ],
+      [
+       1,
+       2.96,
+       0
+      ]
+     ],
+     "kind": "scale",
+     "why": "the Kit Ripple1 ease-out shape (0 -> 2, 10 keys) fitted to Splash-01's 1 -> 2.961 range: 1 -> 1.8 @0.2 -> 2.96"
+    },
+    {
+     "prop": "attribute EmitCount",
+     "library": null,
+     "recipe": 1,
+     "kind": "runtime",
+     "why": "the library loops ParticleEmitter#2 at Rate 5; fired here as one ripple [I]"
+    },
+    {
+     "prop": "attribute EmitDelay",
+     "library": null,
+     "recipe": 0.05,
+     "kind": "choice",
+     "why": "the ripple lands 50 ms after the crown [Choice]"
+    },
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "kind": "burst",
+   "script": "Emit on contact; Ripple after 50 ms",
+   "tag": "[M] convention; [Choice] delay",
+   "timeline_ms": {
+    "crownIn": "0-55 (fade-in over 11% of 0.5 s)",
+    "crownHold": "55-250",
+    "crownOut": "250-500",
+    "dropletsArc": "0-900",
+    "ripple": "50-850",
+    "tag": "[M] from the sequences; Blood-Punch sky frames: dL 146 at 170 ms, 82 at 270, 40 at 340 [M]"
+   }
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Crown",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Droplets",
+     "action": "Emit(12)"
+    },
+    {
+     "t_ms": 50,
+     "layer": "Ripple",
+     "action": "Emit(1)"
+    }
+   ],
+   "cleanup_ms": 2100
+  }
+ },
+ "beats_ms": [
+  0,
+  50
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 3,
+    "burstParticles": 14,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 7.126,
+  "reference": "the largest drawn layer: Crown at 7.126 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of Crown / 7.126",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E2",
+   "question": "VelocityParallel texture axis",
+   "layers": [
+    "Droplets"
+   ],
+   "fallback": "draw streaks along X and keep the library Rotation +-90"
+  },
+  {
+   "id": "E5",
+   "question": "Squash axis and scale",
+   "layers": [
+    "Droplets"
+   ],
+   "fallback": "keep the library keys"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "Crown",
+    "Ripple"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "Crown"
+   ],
+   "fallback": "aim by turning the attachment"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack02_vfx2/p02u0046_blood-02_sheet.png",
+   "booth/pack02_vfx2/p02u0046_blood-02_sky_sheet.png",
+   "booth/pack02_vfx2/p02u0051_blood-punch-01_sheet.png",
+   "booth/pack02_vfx2/p02u0051_blood-punch-01_sky_sheet.png",
+   "booth/pack02_vfx2/p02u0051_blood-punch-01_asplaced_sheet.png",
+   "booth/pack02_vfx2/p02u0057_water-01_sheet.png",
+   "booth/pack02_vfx2/p02u0057_water-01_sky_sheet.png",
+   "booth/pack02_vfx2/p02u0077_splash-01_sheet.png",
+   "booth/pack02_vfx2/p02u0077_splash-01_sky_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0,
+   50
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "extra": {
+  "variants": {
+   "boilingBlob": {
+    "from": "p02u0057 VFX2/Anime/Water-01 :: Main/Water1",
+    "props": {
+     "Enabled": true,
+     "Rate": 20,
+     "Lifetime": [
+      1,
+      1
+     ],
+     "Speed": [
+      0,
+      0
+     ],
+     "SpreadAngle": [
+      10,
+      10
+     ],
+     "Size": "10-key eased grow 0.1 -> 2",
+     "Transparency": "0 until 0.3, then 0.03 @0.5, 0.12 @0.7, 0.51 @0.9, 1 @1",
+     "Color": [
+      [
+       0,
+       "#0099FF"
+      ],
+      [
+       1,
+       "#0099FF"
+      ]
+     ],
+     "LightEmission": 0.3,
+     "Brightness": 2,
+     "ZOffset": 1.7,
+     "RotSpeed": [
+      -20,
+      20
+     ],
+     "FlipbookLayout": "Grid4x4",
+     "FlipbookMode": "OneShot",
+     "FlipbookStartRandom": true
+    },
+    "tag": "[M]; a steady cyan churning ball about 2.8 studs wide [S p02u0057_water-01_sheet, peak 0.38 s]"
+   }
+  }
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "element.water.splash",
+  "variant": "pro",
+  "chapter": "2.27",
+  "family": "element",
+  "converted_by": "make_cards.py",
+  "fixes": []
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Crown": {
+    "sizePeak": 3.563,
+    "studs1x": 3.563,
+    "studs2x": 7.126,
+    "H1x": 0.713,
+    "H2x": 1.425
+   },
+   "Droplets": {
+    "sizePeak": 0.388,
+    "studs1x": 0.388,
+    "studs2x": 0.776,
+    "H1x": 0.078,
+    "H2x": 0.155
+   },
+   "Ripple": {
+    "sizePeak": 2.96,
+    "studs1x": 2.96,
+    "studs2x": 5.92,
+    "H1x": 0.592,
+    "H2x": 1.184
+   }
+  },
+  "movers": {
+   "Droplets": {
+    "drag": 0.0,
+    "travel_noDrag": 20.0,
+    "lifetimeMax": 2.0
+   }
+  },
+  "planes": {
+   "Ripple": {
+    "deg": 16.23,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {
+   "Crown": [
+    32.0,
+    32.0
+   ],
+   "Ripple": [
+    16.0,
+    16.0
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    0.5,
+    "Crown",
+    "water"
+   ],
+   [
+    0.0,
+    "Droplets",
+    "water"
+   ],
+   [
+    0.0,
+    "Ripple",
+    "ring"
+   ]
+  ],
+  "emitTotals": {
+   "Crown": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "Droplets": {
+    "perCopy": 12,
+    "instances": 1,
+    "total": 12
+   },
+   "Ripple": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   }
+  }
+ }
+}

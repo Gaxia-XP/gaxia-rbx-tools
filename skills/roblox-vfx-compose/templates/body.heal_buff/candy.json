@@ -1,0 +1,1351 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "body_heal_buff_candy",
+  "type": "body.heal_buff",
+  "variant": "candy",
+  "chapter": "2.12",
+  "family": "body loop",
+  "kind": "loop",
+  "style": "candy",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "LuckRing",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tag": "[Choice]",
+  "use": "",
+  "about": "Status loop on a character (heal, regen, poison, buff) plus the one-time apply burst that starts it.",
+  "dim": false,
+  "momentRow": {
+   "source": "not in PROPS 5.2: tier-less (the lowest tier's caps apply, 6.7)"
+  }
+ },
+ "anchor": {
+  "kind": "character",
+  "ref": "character.HumanoidRootPart",
+  "note": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig part (FxPlayer opts.bind)"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "HumanoidRootPart",
+  "class": "Part",
+  "size": [
+   2,
+   2,
+   1
+  ],
+  "where": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig (p02u0094, p07u0010)",
+  "weld": "none: the layers go on this existing part and move with it",
+  "existing": true,
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "parts": [
+  {
+   "name": "Torso",
+   "class": "Part",
+   "size": [
+    2,
+    2,
+    1
+   ],
+   "where": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+   "tag": "[M] R6 rig (p02u0094, p07u0010)",
+   "note": "R15: UpperTorso",
+   "weld": "none: the layers go on this existing part and move with it",
+   "existing": true,
+   "cframe": {
+    "pos": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[M] R6 rig offset",
+   "facing": "anchor"
+  }
+ ],
+ "attachments": [
+  {
+   "name": "Luck",
+   "parent": "HumanoidRootPart",
+   "pos": [
+    0.0,
+    -2.8,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]"
+  },
+  {
+   "name": "TorsoMain",
+   "parent": "Torso",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "LuckRing",
+   "role": "rising_ring",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Luck",
+   "texture": {
+    "kind": "own art: NEW swirl_ring.png to draw: one open arc, cream fill, gold edge, no ink",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "note": "study note: NEW swirl_ring.png to draw: one open arc, cream fill, gold edge, no ink",
+    "role": "kit.x.swirl_ring"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1.2,
+     1.2
+    ],
+    "Rate": 3,
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "SpreadAngle": {
+     "x": 10,
+     "y": 10
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      2.2,
+      0
+     ],
+     [
+      0.64,
+      1.5,
+      0
+     ],
+     [
+      1,
+      0.6,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.225,
+      0.3,
+      0
+     ],
+     [
+      0.7,
+      0.3,
+      0
+     ],
+     [
+      0.84,
+      0.9,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFC93C"
+     ],
+     [
+      1,
+      "#FFC93C"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1.2,
+    "ZOffset": -1.1,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     100,
+     200
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "pro RiseRingA",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "defaults_filled": [],
+   "tiers": [
+    "all"
+   ],
+   "rank": "hero",
+   "fixes": [
+    {
+     "prop": "texture.role",
+     "from": "kit.frosting_ring",
+     "to": "kit.x.swirl_ring",
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('own art: NEW swirl_ring.png to draw: one open arc, cream fil'), a role the kit lacks, drawn new at the layer's layout"
+    },
+    {
+     "prop": "props.Speed",
+     "from": [
+      2,
+      3
+     ],
+     "to": [
+      0.01,
+      0.01
+     ],
+     "rule": "U3.1",
+     "why": "a flat card (VelocityPerpendicular) takes its facing from a tiny Speed; it grows by Size, it does not travel"
+    },
+    {
+     "prop": "props.ZOffset",
+     "from": 0,
+     "to": -1.1,
+     "rule": "U5.4",
+     "why": "body rule: a sprite >= 0.1 H sits behind the body (Z <= -1)"
+    }
+   ]
+  },
+  {
+   "name": "LuckGlints",
+   "role": "glint",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Torso",
+   "texture": {
+    "kind": "own art: our kit texture",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.8,
+     1.486
+    ],
+    "Rate": 3,
+    "Speed": [
+     2.8,
+     5.6
+    ],
+    "SpreadAngle": {
+     "x": 180,
+     "y": 180
+    },
+    "Acceleration": [
+     0,
+     2,
+     0
+    ],
+    "Drag": 4.2,
+    "Size": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.15,
+      0.2475,
+      0.0
+     ],
+     [
+      1,
+      0.0,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 2,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -15.0,
+     15.0
+    ],
+    "RotSpeed": [
+     -15.0,
+     15.0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "pro StarSparks",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "defaults_filled": [],
+   "tiers": [
+    "all"
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "sparkle_soft.png",
+     "to": "kit.candy_star",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "reasons.Transparency",
+     "from": null,
+     "to": "opaque sticker",
+     "rule": "U0.2",
+     "why": "the constant 0 is a decision, now written"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      -30,
+      30
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6b",
+     "why": "the sheet has a lit side (or erodes one way): the sprites differ by a small tilt, never by a turn"
+    },
+    {
+     "prop": "props.RotSpeed",
+     "from": [
+      -30,
+      30
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6b",
+     "why": "a slow sway keeps the lit side up"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 3.0,
+     "to": 3.4,
+     "rule": "U3.3",
+     "why": "Candy: Speed 4 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 0.98 s) inside Lifetime min 1 s"
+    },
+    {
+     "prop": "props.Speed",
+     "from": [
+      2,
+      4
+     ],
+     "to": [
+      2.267,
+      4.533
+     ],
+     "rule": "U3.3",
+     "why": "reach kept at 1.33 studs (Speed / Drag): the piece stops sooner, not nearer"
+    },
+    {
+     "prop": "reasons.LockedToPart",
+     "from": null,
+     "to": "a wake",
+     "rule": "U3.6",
+     "why": "the free particles are the wake"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 0.4,
+     "to": 0.248,
+     "rule": "U5.4",
+     "why": "body rule: a glint or mote <= 0.1 H may sit in front of the body; this one was just over, so it shrinks and keeps its Z"
+    },
+    {
+     "prop": "props.Lifetime",
+     "from": [
+      1.0,
+      1.0
+     ],
+     "to": [
+      0.7,
+      1.3
+     ],
+     "rule": "TM5",
+     "why": "+-30 % about the mean: particles born together no longer die together (the loop does not pulse)"
+    },
+    {
+     "prop": "props.Lifetime",
+     "from": [
+      0.7,
+      1.3
+     ],
+     "to": [
+      0.8,
+      1.486
+     ],
+     "rule": "U1.4",
+     "why": "into the role band 0.8-2.5 s (glint, loop) (scaled, the spread kept where the band allows)"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 3.4,
+     "to": 4.2,
+     "rule": "U3.3",
+     "why": "Candy: Speed 4.533 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 0.79 s) inside Lifetime min 0.8 s"
+    },
+    {
+     "prop": "props.Speed",
+     "from": [
+      2.267,
+      4.533
+     ],
+     "to": [
+      2.8,
+      5.6
+     ],
+     "rule": "U3.3",
+     "why": "reach kept at 1.33 studs (Speed / Drag): the piece stops sooner, not nearer"
+    }
+   ],
+   "reasons": {
+    "Transparency": "opaque on purpose: a Candy sticker stays solid; the Size curve (0 at birth and death) hides both ends (U2.3)",
+    "LockedToPart": "left behind on purpose: a moving host sheds its glints as a short wake"
+   }
+  },
+  {
+   "name": "ApplySparkles",
+   "role": "glint",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "TorsoMain",
+   "texture": {
+    "kind": "own art: our kit texture",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.8,
+     1
+    ],
+    "Rate": 8,
+    "Speed": [
+     12,
+     18
+    ],
+    "SpreadAngle": {
+     "x": 360,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 6,
+    "Size": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.15,
+      0.2475,
+      0.0
+     ],
+     [
+      0.8,
+      0.2228,
+      0.0
+     ],
+     [
+      1,
+      0.0,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -15,
+     15
+    ],
+    "RotSpeed": [
+     -15.0,
+     15.0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 8
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "pro ApplyCrosses (burst beat 0)",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "defaults_filled": [],
+   "tiers": [
+    "all"
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "sparkle_ink.png",
+     "to": "kit.candy_star",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "reasons.Transparency",
+     "from": null,
+     "to": "opaque sticker",
+     "rule": "U0.2",
+     "why": "the constant 0 is a decision, now written"
+    },
+    {
+     "prop": "props.RotSpeed",
+     "from": [
+      -30,
+      30
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6b",
+     "why": "a slow sway keeps the lit side up"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 0.5,
+     "to": 0.247,
+     "rule": "U5.4",
+     "why": "body rule: a glint or mote <= 0.1 H may sit in front of the body; this one was just over, so it shrinks and keeps its Z"
+    }
+   ],
+   "reasons": {
+    "Transparency": "opaque on purpose: a Candy sticker stays solid; the Size curve (0 at birth and death) hides both ends (U2.3)"
+   }
+  },
+  {
+   "name": "ApplyGlow",
+   "role": "back_glow",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "TorsoMain",
+   "texture": {
+    "kind": "own art: our kit texture (gold halo)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.soft_halo"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1.4,
+     1.4
+    ],
+    "Rate": 1,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      2.2222,
+      0.0
+     ],
+     [
+      0.0714,
+      2.2222,
+      0.0
+     ],
+     [
+      1.0,
+      2.5,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.0714,
+      1.0,
+      0.0
+     ],
+     [
+      0.5357,
+      0.75,
+      0.0
+     ],
+     [
+      1.0,
+      1.0,
+      0.0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0714,
+      0.0,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1.0,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.0
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "pro ApplyGlow",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "defaults_filled": [],
+   "tiers": [
+    "all"
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "halo_legendary.png (gold halo)",
+     "to": "kit.soft_halo",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "attributes.EmitDelay / props.Lifetime",
+     "from": {
+      "EmitDelay": 0.1,
+      "Lifetime": [
+       1.3,
+       1.3
+      ]
+     },
+     "to": {
+      "EmitDelay": 0.0,
+      "Lifetime": [
+       1.4,
+       1.4
+      ],
+      "hidden": 0.071
+     },
+     "rule": "TM2",
+     "why": "it fires with its beat and stays hidden for the first 7% of its life (100 ms): a Transparency window, not a delay"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 4.5,
+     "to": 2.5,
+     "rule": "U4.5",
+     "why": "the Candy cap for a tier-less card is the lowest tier's (Common 2.5)"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "loop": [
+    "LuckRing",
+    "LuckGlints"
+   ],
+   "on_apply": [
+    {
+     "t_ms": 0,
+     "emit": {
+      "ApplySparkles": 8
+     }
+    },
+    {
+     "t_ms": 100,
+     "emit": {
+      "ApplyGlow": 1
+     }
+    }
+   ]
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "LuckRing",
+     "action": "Enabled = true (loop, Rate 3)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "LuckGlints",
+     "action": "Enabled = true (loop, Rate 3)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ApplySparkles",
+     "action": "Emit(8)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ApplyGlow",
+     "action": "Emit(1)"
+    }
+   ],
+   "cleanup_ms": 1500,
+   "loop": {
+    "layers": [
+     "LuckRing",
+     "LuckGlints"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 1300 ms later (the longest loop Lifetime + 100 ms)"
+   },
+   "preload": "FxPlayer.preload({ \"body_heal_buff_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0,
+  100
+ ],
+ "budget": {
+  "budget_cap": 60,
+  "firstStudy": {
+   "budget_live": 6.6
+  },
+  "firstStudyNote": "the first study's hand counts; `computed` replaces them (critic P2-4)",
+  "computed": {
+   "Common": {
+    "layers": 4,
+    "burstParticles": 9.0,
+    "liveLoop": 8.058,
+    "cap": 300,
+    "layerMax": null,
+    "which": "any effect (U12.2 standing cap)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 5.0,
+  "reference": "the R6 character (H = 5 studs); the largest layer, ApplyGlow, draws 9.0 studs",
+  "s": "s = target character height / 5",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "ApplySparkles",
+    "LuckGlints"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "ApplyGlow"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180)",
+   "layers": [
+    "ApplySparkles",
+    "LuckGlints"
+   ],
+   "fallback": "if it is a full sphere, keep it; if a half cone, use (360, 360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark",
+   "as-placed on a character"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0,
+   100
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "body cover <= 5% of the character's pixels on the as-placed capture (U5.4)",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "all": {
+   "layers": [
+    "LuckRing",
+    "LuckGlints",
+    "ApplySparkles",
+    "ApplyGlow"
+   ],
+   "note": "not tiered (a luck boost); gold accent, the one allowed accent hue"
+  }
+ },
+ "referenceTier": null,
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {
+  "choices": [
+   "[Choice] Gold #FFC93C (secondary accent) for a luck boost: rarity colours stay semantic (DESIGN.md hue budget).",
+   "[Choice] Rings Rate 10+10 -> 3, Speed 2-3: they stop at the chest, below the RollTag.",
+   "[Choice] Two apply beats (0, 100 ms) instead of three: restraint.",
+   "[Choice] No LightEmission -5 (pale mint on the sky); ink-stroked sparkles read on sky and dark alike."
+  ]
+ },
+ "waivers": [
+  {
+   "rule": "U11",
+   "why": "a floor ring lies flat and reads 21.7 deg from booth_wide (< 25): an ellipse about 0.37 as tall as wide. The U11 remedy (a FacingCamera twin or a 10 deg tilt of its attachment) is judged in the sim (S2) with the drawn ring; the card keeps the study's flat read",
+   "layers": [
+    "LuckRing"
+   ]
+  }
+ ],
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "body.heal_buff",
+  "variant": "candy",
+  "chapter": "2.12",
+  "family": "body loop",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "LuckGlints: v1 texture -> kit.candy_star",
+   "ApplySparkles: v1 texture -> kit.candy_star",
+   "ApplyGlow: v1 texture -> kit.soft_halo",
+   "LuckRing: texture.role 'kit.frosting_ring' -> 'kit.x.swirl_ring' (G13)",
+   "LuckGlints: reasons.Transparency None -> 'opaque sticker' (U0.2)",
+   "ApplySparkles: reasons.Transparency None -> 'opaque sticker' (U0.2)",
+   "LuckGlints: props.Rotation [-30, 30] -> [-15.0, 15.0] (U2.6b)",
+   "LuckGlints: props.RotSpeed [-30, 30] -> [-15.0, 15.0] (U2.6b)",
+   "ApplySparkles: props.RotSpeed [-30, 30] -> [-15.0, 15.0] (U2.6b)",
+   "LuckRing: props.Speed [2, 3] -> [0.01, 0.01] (U3.1)",
+   "LuckGlints: props.Drag 3.0 -> 3.4 (U3.3)",
+   "LuckGlints: props.Speed [2, 4] -> [2.267, 4.533] (U3.3)",
+   "LuckGlints: reasons.LockedToPart None -> 'a wake' (U3.6)",
+   "LuckGlints: props.Size (peak) 0.4 -> 0.248 (U5.4)",
+   "ApplySparkles: props.Size (peak) 0.5 -> 0.247 (U5.4)",
+   "LuckRing: props.ZOffset 0 -> -1.1 (U5.4)",
+   "ApplyGlow: attributes.EmitDelay / props.Lifetime {'EmitDelay': 0.1, 'Lifetime': [1.3, 1.3]} -> {'EmitDelay': 0.0, 'Lifetime': [1.4, 1.4], 'hidden': 0.071} (TM2)",
+   "LuckGlints: props.Lifetime [1.0, 1.0] -> [0.7, 1.3] (TM5)",
+   "ApplyGlow: props.Size (peak) 4.5 -> 2.5 (U4.5)",
+   "LuckGlints: props.Lifetime [0.7, 1.3] -> [0.8, 1.486] (U1.4)",
+   "LuckGlints: props.Drag 3.4 -> 4.2 (U3.3)",
+   "LuckGlints: props.Speed [2.267, 4.533] -> [2.8, 5.6] (U3.3)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "LuckRing": {
+    "sizePeak": 2.2,
+    "studs1x": 2.2,
+    "studs2x": 4.4,
+    "H1x": 0.44,
+    "H2x": 0.88
+   },
+   "LuckGlints": {
+    "sizePeak": 0.247,
+    "studs1x": 0.247,
+    "studs2x": 0.495,
+    "H1x": 0.05,
+    "H2x": 0.099
+   },
+   "ApplySparkles": {
+    "sizePeak": 0.247,
+    "studs1x": 0.247,
+    "studs2x": 0.495,
+    "H1x": 0.05,
+    "H2x": 0.099
+   },
+   "ApplyGlow": {
+    "sizePeak": 2.5,
+    "studs1x": 2.5,
+    "studs2x": 5.0,
+    "H1x": 0.5,
+    "H2x": 1.0
+   }
+  },
+  "movers": {
+   "LuckGlints": {
+    "reach_exp": 1.333,
+    "reach_half": 1.924,
+    "t90_exp": 0.548,
+    "t90_half": 0.791,
+    "lifetimeMax": 1.486
+   },
+   "ApplySparkles": {
+    "reach_exp": 3.0,
+    "reach_half": 4.328,
+    "t90_exp": 0.384,
+    "t90_half": 0.554,
+    "lifetimeMax": 1.0
+   }
+  },
+  "planes": {
+   "LuckRing": {
+    "deg": 21.696,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {},
+  "hostRatio": {
+   "LuckGlints": 4.04
+  },
+  "zLadder": [
+   [
+    2.0,
+    "LuckGlints",
+    "glint"
+   ],
+   [
+    1.0,
+    "ApplySparkles",
+    "glint"
+   ],
+   [
+    -1.0,
+    "ApplyGlow",
+    "glow"
+   ],
+   [
+    -1.1,
+    "LuckRing",
+    "ring"
+   ]
+  ],
+  "emitTotals": {
+   "ApplySparkles": {
+    "perCopy": 8,
+    "instances": 1,
+    "total": 8
+   },
+   "ApplyGlow": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   }
+  }
+ }
+}

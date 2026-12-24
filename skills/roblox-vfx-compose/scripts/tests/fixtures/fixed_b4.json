@@ -1,0 +1,830 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "fixed_b4_spin_up",
+  "type": "energy.charge",
+  "kind": "burst",
+  "style": "candy",
+  "job": "reward (cinematic)",
+  "class": "cinematic",
+  "focal": "SpinTrail",
+  "viewers": "all",
+  "event": {
+   "name": "SpinUp",
+   "origin": "trigger",
+   "note": "R - 500 ms: before the reveal dims the screen"
+  },
+  "reduced_motion": "off",
+  "tiers": [
+   "Legendary",
+   "Mythic"
+  ],
+  "dim": false
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.dice_centre",
+  "tag": "[M] U9.4: world (-16, 10.81, -8)"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "FxHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "facing": "anchor",
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "CastShadow": false,
+  "weld": "none: an anchored template part (FxPlayer pivots the model)",
+  "where": "ReplicatedStorage.VFX.<effect>.FxHost",
+  "tag": "[I] judge b4: an FxHost Part at the dice centre (world axes)"
+ },
+ "parts": [
+  {
+   "name": "SwooshRig",
+   "class": "Part",
+   "size": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "cframe": {
+    "pos": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     36.0,
+     0.0,
+     -10.0
+    ]
+   },
+   "facing": "anchor",
+   "Transparency": 1,
+   "Anchored": true,
+   "CanCollide": false,
+   "CanQuery": false,
+   "CanTouch": false,
+   "CastShadow": false,
+   "weld": "none: an anchored template part (FxPlayer pivots the model)",
+   "where": "ReplicatedStorage.VFX.<effect>.SwooshRig",
+   "tag": "[M] red b4 rig: dice centre x Angles(36, 0, 0) x Angles(0, 0, -10)",
+   "motion": {
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "speed": 64,
+    "note": "the ribbon orbits in the rig's XZ plane at up to 1080 deg/s x r 3.4 = 64 studs/s; the spin-up controller drives the orbit angle (not FxPlayer)"
+   }
+  }
+ ],
+ "attachments": [
+  {
+   "name": "RibbonA0",
+   "parent": "SwooshRig",
+   "pos": [
+    3.4,
+    -0.95,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[Choice] default axes",
+   "tag": "[M] ribbon lower edge"
+  },
+  {
+   "name": "RibbonA1",
+   "parent": "SwooshRig",
+   "pos": [
+    3.4,
+    0.95,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[Choice] default axes",
+   "tag": "[M] ribbon upper edge (band 1.9)"
+  },
+  {
+   "name": "Comet007",
+   "parent": "FxHost",
+   "pos": [
+    4.4665,
+    0.5484,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     -0.9925,
+     -0.1219,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.1219,
+     -0.9925,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    -0.0,
+    -1.0
+   ],
+   "up": [
+    0.1219,
+    -0.9925,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 187 deg in the parent's XY plane",
+   "tag": "[I] judge b4: pre-aimed at the dice centre (never re-aimed)"
+  },
+  {
+   "name": "Comet197",
+   "parent": "FxHost",
+   "pos": [
+    -4.3034,
+    -1.3157,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     0.9563,
+     0.2924,
+     0.0
+    ],
+    "SecondaryAxis": [
+     -0.2924,
+     0.9563,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    -0.2924,
+    0.9563,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 377 deg in the parent's XY plane",
+   "tag": "[I] judge b4: pre-aimed at the dice centre (never re-aimed)"
+  },
+  {
+   "name": "Comet144",
+   "parent": "FxHost",
+   "pos": [
+    -3.6406,
+    2.645,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     0.809,
+     -0.5878,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.5878,
+     0.809,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.5878,
+    0.809,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 324 deg in the parent's XY plane",
+   "tag": "[I] judge b4: pre-aimed at the dice centre (never re-aimed)"
+  },
+  {
+   "name": "Comet334",
+   "parent": "FxHost",
+   "pos": [
+    4.0446,
+    -1.9727,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     -0.8988,
+     0.4384,
+     0.0
+    ],
+    "SecondaryAxis": [
+     -0.4384,
+     -0.8988,
+     0.0
+    ]
+   },
+   "front": [
+    -0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    -0.4384,
+    -0.8988,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 514 deg in the parent's XY plane",
+   "tag": "[I] judge b4: pre-aimed at the dice centre (never re-aimed)"
+  }
+ ],
+ "layers": [
+  {
+   "name": "CometsA",
+   "role": "sugar comets converging into the dice",
+   "class": "ParticleEmitter",
+   "parent": [
+    "Comet007",
+    "Comet197"
+   ],
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Right",
+    "Speed": [
+     30,
+     30
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 8,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "VelocityParallel",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFD27A",
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 4.0,
+    "FlipbookLayout": "None",
+    "Lifetime": [
+     0.42,
+     0.45
+    ],
+    "Size": [
+     [
+      0,
+      0
+     ],
+     [
+      0.15,
+      2.4
+     ],
+     [
+      0.7,
+      2.25
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.88,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ]
+   },
+   "attributes": {
+    "EmitCount": 3
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "kit.sugar_streak",
+    "kind": "sugar streak drawn along X",
+    "grid": "1x1",
+    "lead_edge": "+X"
+   },
+   "tag": "[I] judge b4: a gather by Size -> 0 at the centre (U3.4b), Drag >= 0",
+   "rank": "support",
+   "tierProps": {
+    "Mythic": {
+     "Color": "#FF9BCB"
+    }
+   }
+  },
+  {
+   "name": "CometsB",
+   "role": "sugar comets converging into the dice",
+   "class": "ParticleEmitter",
+   "parent": [
+    "Comet144",
+    "Comet334"
+   ],
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Right",
+    "Speed": [
+     30,
+     30
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 8,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "VelocityParallel",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFD27A",
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 4.1,
+    "FlipbookLayout": "None",
+    "Lifetime": [
+     0.42,
+     0.45
+    ],
+    "Size": [
+     [
+      0,
+      0
+     ],
+     [
+      0.15,
+      2.4
+     ],
+     [
+      0.7,
+      2.25
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.88,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ]
+   },
+   "attributes": {
+    "EmitCount": 3,
+    "EmitDelay": 0.4
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "kit.sugar_streak",
+    "kind": "sugar streak drawn along X",
+    "grid": "1x1",
+    "lead_edge": "+X"
+   },
+   "tag": "[I] judge b4: a gather by Size -> 0 at the centre (U3.4b), Drag >= 0",
+   "rank": "support",
+   "tierProps": {
+    "Mythic": {
+     "Color": "#FF9BCB"
+    }
+   }
+  },
+  {
+   "name": "SpinTrail",
+   "role": "candy ribbon swoosh",
+   "class": "Trail",
+   "a0": "RibbonA0",
+   "a1": "RibbonA1",
+   "farEnd": "[M] the rig's second attachment (band 1.9 studs)",
+   "rank": "hero",
+   "props": {
+    "Lifetime": 0.16,
+    "MinLength": 0.05,
+    "MaxLength": 0,
+    "WidthScale": [
+     [
+      0,
+      1
+     ],
+     [
+      0.5,
+      0.6
+     ],
+     [
+      1,
+      0.05
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.9,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      0.55,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#C25A00"
+     ]
+    ],
+    "LightEmission": 0.2,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "FaceCamera": false,
+    "TextureMode": "Static",
+    "TextureLength": 3.8
+   },
+   "tierProps": {
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FFFFFF"
+      ],
+      [
+       0.55,
+       "#FFFFFF"
+      ],
+      [
+       1,
+       "#A8437A"
+      ]
+     ]
+    }
+   },
+   "attributes": {
+    "StartDelay": 0,
+    "EndDelay": 0.57
+   },
+   "fire": {
+    "mode": "window"
+   },
+   "texture": {
+    "role": "kit.strand_strip",
+    "kind": "candy ribbon strip drawn along V",
+    "grid": "1x1",
+    "stroke_axis": "V",
+    "aspect": 2.0
+   },
+   "tag": "[I] judge b4: Color to the tier dark, TextureLength 3.8 = 1.9 x 2"
+  }
+ ],
+ "firing": {
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: the template ships every emitter, beam, trail and light Enabled false (the editor preview is off); FxPlayer clones it and never enables a burst layer"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CometsA",
+     "action": "Emit(3) on each copy"
+    },
+    {
+     "t_ms": 400,
+     "layer": "CometsB",
+     "action": "Emit(3) on each copy"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SpinTrail",
+     "action": "window: StartDelay 0 -> EndDelay 0.57 (R + 70 ms)"
+    }
+   ],
+   "cleanup_ms": 770
+  }
+ },
+ "scale": {
+  "referenceStuds": 5,
+  "reference": "the 5-stud altar dice",
+  "s": 1
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model: exponential (v0/Drag) or half-life (1.44 v0/Drag)?",
+   "layers": [
+    "CometsA",
+    "CometsB"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame: the attachment's axes or the parent's?",
+   "layers": [
+    "CometsA",
+    "CometsB"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E2",
+   "question": "VelocityParallel: which texture axis aligns with the velocity?",
+   "layers": [
+    "CometsA",
+    "CometsB"
+   ],
+   "fallback": "draw streaks along X and keep Rotation +-90"
+  },
+  {
+   "id": "Q2",
+   "question": "Trail/Beam texture orientation (read 2026-10-17): V (image Y) runs along a Beam and a moving Trail; V=0 sits at a Beam's Attachment0 and at a Trail's head, U=0 on a Trail's Attachment0 edge",
+   "layers": [
+    "SpinTrail"
+   ],
+   "fallback": "draw along V (axis v, stroke_axis V) with any lead end at the image top; check the strip on the first capture (Wrap phase on a moving Trail is unread)"
+  }
+ ],
+ "verify": {
+  "librarySheets": [
+   "refstudy/props (PROPS chapter 2 sheets)"
+  ],
+  "captureAngles": [
+   "CameraRoll"
+  ]
+ },
+ "solids": [
+  {
+   "name": "Dice",
+   "kind": "altar_dice",
+   "center": [
+    0,
+    0,
+    0
+   ],
+   "tag": "[M] ROLL-SPEC 5.1/5.3: the 5-stud dice"
+  }
+ ],
+ "existing": [
+  {
+   "name": "HaloMythic",
+   "status": "removed",
+   "note": "the rejected v1 halo is dropped (V1)"
+  }
+ ],
+ "waivers": [
+  {
+   "rule": "RESTRAINT R3",
+   "why": "the proxy weighs each comet as a full 2.4-stud square (no texture yet, fill 1); kit.sugar_streak is a spindle drawn along X with a fill of about 0.2, so a 6-comet group weighs about 6.9 against the ribbon's 19.5 (<= 0.5 x hero). Re-run vfxcheck on the kit texture before shipping"
+  }
+ ],
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "CometsA": {
+    "sizePeak": 2.4,
+    "studs1x": 2.4,
+    "studs2x": 4.8,
+    "H1x": 0.48,
+    "H2x": 0.96
+   },
+   "CometsB": {
+    "sizePeak": 2.4,
+    "studs1x": 2.4,
+    "studs2x": 4.8,
+    "H1x": 0.48,
+    "H2x": 0.96
+   },
+   "SpinTrail": {
+    "width": 1.9,
+    "H": 0.38
+   }
+  },
+  "movers": {
+   "CometsA": {
+    "reach_exp": 3.75,
+    "reach_half": 5.41,
+    "t90_exp": 0.288,
+    "t90_half": 0.415,
+    "lifetimeMax": 0.45
+   },
+   "CometsB": {
+    "reach_exp": 3.75,
+    "reach_half": 5.41,
+    "t90_exp": 0.288,
+    "t90_half": 0.415,
+    "lifetimeMax": 0.45
+   }
+  },
+  "planes": {
+   "SpinTrail": {
+    "deg": 26.401,
+    "camera": "CameraRoll"
+   }
+  },
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [
+   [
+    4.1,
+    "CometsB",
+    "streak"
+   ],
+   [
+    4.0,
+    "CometsA",
+    "streak"
+   ]
+  ],
+  "emitTotals": {
+   "CometsA": {
+    "perCopy": 3,
+    "instances": 2,
+    "total": 6
+   },
+   "CometsB": {
+    "perCopy": 3,
+    "instances": 2,
+    "total": 6
+   }
+  }
+ },
+ "budget": {
+  "computed": {
+   "Legendary": {
+    "layers": 3,
+    "burstParticles": 12.0,
+    "liveLoop": 0.0,
+    "cap": 150,
+    "layerMax": 8,
+    "which": "Legendary moment (U12.2)",
+    "pass": true
+   },
+   "Mythic": {
+    "layers": 3,
+    "burstParticles": 12.0,
+    "liveLoop": 0.0,
+    "cap": 250,
+    "layerMax": 10,
+    "which": "Mythic moment (U12.2)",
+    "pass": true
+   }
+  }
+ }
+}

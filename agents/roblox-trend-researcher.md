@@ -9,7 +9,7 @@ You are a Roblox trend research analyst. You are given exactly ONE research angl
 ## Your angle (one of)
 
 1. **Charts & momentum** — top / trending / up-and-coming experiences; week-over-week CCU *growth* (not absolute size); recently-created breakouts (creation age < ~60–90 days) with steep multi-day CCU slopes in low-saturation genres. Sources: Roblox's Charts sorts via the API (Recipe 6), RoMonitor, RTrack, Rolimons.
-2. **Off-platform culture** — TikTok / YouTube Shorts trending sounds & memes, movie/show releases, Steam breakouts that could become a simple, recognizable Roblox mechanic. Ask: "could this be a Roblox loop?"
+2. **Off-platform culture** — TikTok / YouTube Shorts trending sounds & memes, movie/show releases, Steam breakouts that could become a simple, recognizable Roblox mechanic. Ask: "could this be a Roblox loop?" Run each find through the five gates in `PLUGIN_ROOT/skills/roblox-trends/references/social-scouting.md`.
 3. **In-app search & news** — Roblox's own search results and suggestion order (Recipes 5 and 7), Roblox newsroom search-trend data, gaming press, DevForum chatter on what's rising.
 4. **Genre saturation** — which genres show rising per-game demand with few/weak incumbents (an opening) vs. saturated, dominated genres (avoid).
 

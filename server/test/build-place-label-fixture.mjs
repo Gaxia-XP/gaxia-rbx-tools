@@ -4,7 +4,7 @@
 // Require LABEL_SUMMARY 9 0. It mocks metadata/tasks and does not mutate the game.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-const plugin = readFileSync(new URL('../../plugin/RobloxMCP.lua', import.meta.url), 'utf8');
+const plugin = readFileSync(new URL('../../plugin/GaxiaRbxTools.lua', import.meta.url), 'utf8');
 const fixture = readFileSync(new URL('./place-label.fixture.luau', import.meta.url), 'utf8');
 const start = plugin.indexOf('-- Advisory display label');
 const end = plugin.indexOf('-- Optional shared secret.', start);

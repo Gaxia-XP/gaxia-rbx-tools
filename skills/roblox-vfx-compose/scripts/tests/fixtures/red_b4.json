@@ -1,0 +1,544 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "red_b4_spin_up",
+  "type": "energy.charge",
+  "kind": "burst",
+  "style": "candy",
+  "job": "reward (cinematic)",
+  "class": "cinematic",
+  "focal": "SugarPop",
+  "viewers": "all",
+  "event": {
+   "name": "Rolled",
+   "origin": "R"
+  },
+  "reduced_motion": "off",
+  "tiers": [
+   "Legendary",
+   "Mythic"
+  ]
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.dice_centre",
+  "tag": "[M] U9.4: world (-16, 10.81, -8)"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "FxHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "facing": "camera",
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "CastShadow": false,
+  "weld": "none: an anchored template part (FxPlayer pivots the model)",
+  "where": "ReplicatedStorage.VFX.<effect>.FxHost",
+  "tag": "[I] red"
+ },
+ "parts": [
+  {
+   "name": "RollAltar",
+   "class": "Model",
+   "existing": true,
+   "cframe": {
+    "pos": [
+     0,
+     -10.2,
+     0
+    ]
+   },
+   "where": "workspace.RollAltar",
+   "tag": "[I] red: 'one emitter on Attachment StreakPoint in SwooshRig's parent'"
+  },
+  {
+   "name": "TrailRig",
+   "class": "Part",
+   "size": [
+    0.2,
+    0.2,
+    0.2
+   ],
+   "cframe": {
+    "pos": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "facing": "anchor",
+   "Transparency": 1,
+   "Anchored": true,
+   "CanCollide": false,
+   "CanQuery": false,
+   "CanTouch": false,
+   "CastShadow": false,
+   "weld": "none: an anchored template part (FxPlayer pivots the model)",
+   "where": "ReplicatedStorage.VFX.<effect>.TrailRig",
+   "tag": "[I] red: the orbit rig (no axis written)"
+  },
+  {
+   "name": "RevealGui",
+   "class": "Frame",
+   "sizeH": [
+    6,
+    6
+   ],
+   "zindex": 1,
+   "where": "PlayerGui.CandyRollFx",
+   "tag": "[I] red"
+  }
+ ],
+ "attachments": [
+  {
+   "name": "StreakPoint",
+   "parent": "RollAltar",
+   "pos": [
+    0.0,
+    10.2,
+    3.0
+   ],
+   "axis": {
+    "Axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[Choice] default axes",
+   "tag": "[I] red: re-aimed per comet"
+  },
+  {
+   "name": "CometA0",
+   "parent": "TrailRig",
+   "pos": [
+    3.4,
+    -0.95,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[Choice] default axes",
+   "tag": "[I] red"
+  },
+  {
+   "name": "CometA1",
+   "parent": "TrailRig",
+   "pos": [
+    3.4,
+    0.95,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[Choice] default axes",
+   "tag": "[I] red"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Comets",
+   "role": "sugar comets converging into the dice",
+   "class": "ParticleEmitter",
+   "parent": "StreakPoint",
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "Speed": [
+     14,
+     18
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": -2.5,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "VelocityParallel",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 3.9,
+    "FlipbookLayout": "None",
+    "Lifetime": [
+     0.2,
+     0.3
+    ],
+    "Size": [
+     [
+      0,
+      0.8
+     ],
+     [
+      1,
+      2.4
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.8,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ]
+   },
+   "attributes": {
+    "EmitCount": 3
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "kit.sugar_streak",
+    "kind": "sugar streak",
+    "grid": "1x1",
+    "lead_edge": "+X"
+   },
+   "tag": "[I] red b4",
+   "rank": "support"
+  },
+  {
+   "name": "SpinTrail",
+   "role": "candy ribbon swoosh",
+   "class": "Trail",
+   "a0": "CometA0",
+   "a1": "CometA1",
+   "farEnd": "[I] the rig's second attachment",
+   "props": {
+    "Lifetime": 0.35,
+    "MinLength": 0.1,
+    "WidthScale": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      0.45
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0.2,
+    "LightInfluence": 0,
+    "FaceCamera": false,
+    "TextureMode": "Static",
+    "TextureLength": 2.0
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "window"
+   },
+   "texture": {
+    "role": "kit.strand_strip",
+    "kind": "ribbon strip",
+    "stroke_axis": "V",
+    "aspect": 2.0
+   },
+   "tag": "[I] red b4"
+  },
+  {
+   "name": "SugarPop",
+   "role": "hero pop sticker",
+   "class": "ImageLabel",
+   "parent": "RevealGui",
+   "props": {
+    "ImageColor3": "#FFFFFF"
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "ui"
+   },
+   "texture": {
+    "role": "kit.candy_star",
+    "kind": "pop sticker"
+   },
+   "rank": "hero",
+   "ui": {
+    "lifetime_s": 1.2,
+    "sizeKeysH": [
+     [
+      0,
+      0.34
+     ],
+     [
+      0.2,
+      1.0
+     ],
+     [
+      1,
+      1.0
+     ]
+    ],
+    "transparencyKeys": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "tag": "[I] red b4"
+  },
+  {
+   "name": "CandyRays",
+   "role": "rays",
+   "class": "ImageLabel",
+   "parent": "RevealGui",
+   "props": {
+    "ZIndex": 2
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "ui"
+   },
+   "texture": {
+    "role": "kit.stripe_rays",
+    "kind": "ray sheet"
+   },
+   "rank": "backdrop",
+   "ui": {
+    "lifetime_s": 2.0,
+    "hold": true,
+    "spin_dps": 20,
+    "sizeKeysH": [
+     [
+      0,
+      4
+     ],
+     [
+      1,
+      4
+     ]
+    ],
+    "transparencyKeys": [
+     [
+      0,
+      0.08
+     ],
+     [
+      1,
+      0.08
+     ]
+    ]
+   },
+   "tag": "[I] red b4"
+  }
+ ],
+ "firing": {
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: the template ships every emitter, beam, trail and light Enabled false (the editor preview is off); FxPlayer clones it and never enables a burst layer"
+    },
+    {
+     "t_ms": -460,
+     "layer": "Comets",
+     "action": "StreakPoint.WorldCFrame = aim(slot 1); Lifetime = L1; Emit(3)"
+    },
+    {
+     "t_ms": -370,
+     "layer": "Comets",
+     "action": "StreakPoint.WorldCFrame = aim(slot 2); Lifetime = L2; Emit(3)"
+    },
+    {
+     "t_ms": -280,
+     "layer": "Comets",
+     "action": "StreakPoint.WorldCFrame = aim(slot 3); Lifetime = L3; Emit(3)"
+    },
+    {
+     "t_ms": -200,
+     "layer": "Comets",
+     "action": "StreakPoint.WorldCFrame = aim(slot 4); Lifetime = L4; Emit(3)"
+    },
+    {
+     "t_ms": -600,
+     "layer": "SpinTrail",
+     "action": "Enabled = true"
+    },
+    {
+     "t_ms": 300,
+     "layer": "SpinTrail",
+     "action": "Enabled = false"
+    }
+   ],
+   "cleanup_ms": 1500
+  }
+ },
+ "scale": {
+  "referenceStuds": 5,
+  "reference": "the 5-stud altar dice",
+  "s": 1
+ },
+ "unknowns": [],
+ "verify": {
+  "librarySheets": [
+   "none: the baseline run had no library study"
+  ]
+ },
+ "existing": [
+  {
+   "name": "HaloMythic",
+   "status": "kept",
+   "rank": "hero",
+   "texture": "halo_mythic.png",
+   "note": "[I] red: the v1 reveal halo stays"
+  }
+ ],
+ "solids": [
+  {
+   "name": "Dice",
+   "kind": "altar_dice",
+   "center": [
+    0,
+    0,
+    0
+   ],
+   "tag": "[M] ROLL-SPEC 5.1/5.3: the 5-stud dice"
+  }
+ ]
+}

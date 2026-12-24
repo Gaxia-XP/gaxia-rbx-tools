@@ -1,0 +1,1445 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "element_water_splash_candy",
+  "type": "element.water.splash",
+  "variant": "candy",
+  "chapter": "2.27",
+  "family": "element",
+  "kind": "burst",
+  "style": "candy",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "Crown",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "",
+  "about": "water / liquids",
+  "dim": false,
+  "tiers": [
+   "Common",
+   "Rare",
+   "Epic",
+   "Legendary",
+   "Mythic"
+  ],
+  "momentRow": {
+   "source": "the variant's tier table (not a PROPS 5.2 row)",
+   "tiers": {
+    "Common": "plays",
+    "Rare": "plays",
+    "Epic": "plays",
+    "Legendary": "plays",
+    "Mythic": "plays"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Host",
+  "note": "the contact point",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Host",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the contact point",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Main",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] library Main"
+  },
+  {
+   "name": "Surface",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    -0.5,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]",
+   "note": "the ripple sits on the surface under the splash"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Crown",
+   "role": "splash sheet",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "OWN: 4x4 OneShot crown splash sheet (burst up, break into drops)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.3: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.x.syrup_splash"
+   },
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.5,
+     0.5
+    ],
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "SpreadAngle": {
+     "x": 10,
+     "y": 10
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0.356,
+      0
+     ],
+     [
+      0.1,
+      2.327,
+      0
+     ],
+     [
+      1.0,
+      3.56,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.0,
+      0
+     ],
+     [
+      0.11,
+      0.0,
+      0.0
+     ],
+     [
+      0.5,
+      0.0,
+      0.0
+     ],
+     [
+      1.0,
+      1.0,
+      0.0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#6FD3FF"
+     ],
+     [
+      1,
+      "#4DA8FF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 2,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -15,
+     15
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "FlipbookFramerate": [
+     30.0,
+     30.0
+    ]
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {
+    "Orientation": "[Choice] FacingCamera instead of Blood-Punch's VelocityPerpendicular + Front: flat splashes read as a thin line from a low camera (Splash-01 4.8 x 1.1 studs, Blood-01 4.0 x 0.8) [M]",
+    "Rotation": "[Choice] small tilt only, so the crown stays upright"
+   },
+   "choice": null,
+   "notes": [
+    "candy override: Color"
+   ],
+   "extra": {},
+   "defaults_filled": [
+    "Squash",
+    "FlipbookFramerate"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "rank": "hero",
+   "fixes": [
+    {
+     "prop": "props.FlipbookFramerate",
+     "from": [
+      1,
+      1
+     ],
+     "to": [
+      30.0,
+      30.0
+     ],
+     "rule": "U10.5",
+     "why": "frames x TimeScale / Lifetime (the engine caps it at 30): the same play whether OneShot reads it or not (E9)"
+    },
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0.11,
+       0,
+       0
+      ],
+      [
+       0.5,
+       0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       0.0,
+       0
+      ],
+      [
+       0.11,
+       0.0,
+       0.0
+      ],
+      [
+       0.5,
+       0.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       0.0
+      ]
+     ],
+     "rule": "TM1",
+     "why": "no fade-in on the hero: a fade hides the pin (the seed frame, or the small first frame) and the first frame seen is already large"
+    },
+    {
+     "prop": "props.Size",
+     "from": [
+      [
+       0,
+       2.19,
+       0
+      ],
+      [
+       1,
+       3.56,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       0.356,
+       0
+      ],
+      [
+       0.1,
+       2.327,
+       0
+      ],
+      [
+       1.0,
+       3.56,
+       0.0
+      ]
+     ],
+     "rule": "TM1",
+     "why": "the pin: 0.1 x the peak at birth, the old size by 10 % of the life"
+    },
+    {
+     "prop": "tierProps.Common.Size (peak)",
+     "from": 3.56,
+     "to": 2.5,
+     "rule": "U4.5",
+     "why": "the Candy Common cap; the higher tiers keep their own caps"
+    }
+   ],
+   "tierProps": {
+    "Common": {
+     "Size": [
+      [
+       0,
+       0.25,
+       0.0
+      ],
+      [
+       0.1,
+       1.6341,
+       0.0
+      ],
+      [
+       1.0,
+       2.5,
+       0.0
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "name": "Droplets",
+   "role": "droplets (moving, gravity)",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "OWN: stretched droplet, single image, long axis along +Y",
+    "grid": "single image",
+    "stroke": "streak drawn along X; the library turns it with Rotation +-90 (E2)",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.x.syrup_splash"
+   },
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Lifetime": [
+     0.6,
+     0.9
+    ],
+    "Speed": [
+     10,
+     10
+    ],
+    "SpreadAngle": {
+     "x": 40,
+     "y": 40
+    },
+    "Acceleration": [
+     0,
+     -30,
+     0
+    ],
+    "Drag": 5.6,
+    "Size": [
+     [
+      0,
+      0.03,
+      0
+     ],
+     [
+      0.52,
+      0.39,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1,
+      0,
+      0
+     ],
+     [
+      0.8,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      -0.5,
+      0
+     ],
+     [
+      1,
+      -0.5,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#6FD3FF"
+     ],
+     [
+      1,
+      "#4DA8FF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 2,
+    "ZOffset": 1.1,
+    "Orientation": "VelocityParallel",
+    "Rotation": [
+     -90,
+     -90
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 14
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {
+    "Lifetime": "[Choice] Blood-02 lives 2 s as a loop; a burst needs under 1 s",
+    "SpreadAngle": "[Choice] 40 (Blood-02 20; droplet roles median 90)",
+    "Acceleration": "[Choice] -30 so the drops arc back within 0.9 s (Blood-02 -15)",
+    "EmitCount": "[Choice] 12 (Hollow Purple droplet bursts EC 15 [M])",
+    "Transparency": "[Choice]"
+   },
+   "choice": null,
+   "notes": [
+    "candy override: Color"
+   ],
+   "extra": {},
+   "defaults_filled": [
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "EmitCount (Common)",
+     "from": 12,
+     "to": 11,
+     "rule": "U12.2",
+     "why": "12 droplets + 1 Crown = 13 > the Common cap 12"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 0.0,
+     "to": 5.6,
+     "rule": "U3.3",
+     "why": "Candy: Speed 10 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 0.59 s) inside Lifetime min 0.6 s"
+    }
+   ],
+   "tierAttributes": {
+    "Common": {
+     "EmitCount": 11
+    },
+    "Rare": {
+     "EmitCount": 12
+    },
+    "Epic": {
+     "EmitCount": 14
+    },
+    "Legendary": {
+     "EmitCount": 18
+    },
+    "Mythic": {
+     "EmitCount": 22
+    }
+   }
+  },
+  {
+   "name": "Ripple",
+   "role": "ripple ring (flat)",
+   "class": "ParticleEmitter",
+   "parent": "Surface",
+   "texture": {
+    "kind": "OWN: thin ring, 4x4 OneShot that thins and breaks (Candy Night has fb_ring_* 2x2 rings, not uploaded)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.3: normal blend: must read as a solid shape on the pastel sky",
+    "edgeFrames": "frame 1 and the last frame drawn empty: they hide the birth and the death (U2.3 waiver)",
+    "toDraw": true,
+    "role": "kit.frosting_ring"
+   },
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.65,
+     0.85
+    ],
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0.8077,
+      0.0
+     ],
+     [
+      0.0667,
+      0.8077,
+      0.0
+     ],
+     [
+      0.2533,
+      1.4539,
+      0.0
+     ],
+     [
+      1.0,
+      2.3908,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0.0,
+      1.0,
+      0
+     ],
+     [
+      0.0567,
+      1.0,
+      0
+     ],
+     [
+      0.0667,
+      0.0,
+      0
+     ],
+     [
+      0.88,
+      0.0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#B07CFF"
+     ],
+     [
+      1.0,
+      "#B07CFF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0.5,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Squash": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0667,
+      0.0,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "FlipbookFramerate": [
+     20.0,
+     26.7
+    ]
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.0
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {
+    "LightEmission": "[Choice] 0.5; Splash-01's LE 1 white ring vanished on the sky (S 0.08, coverage 0.004) [M]",
+    "EmitDelay": "[Choice]"
+   },
+   "choice": null,
+   "notes": [
+    "candy override: Color"
+   ],
+   "extra": {},
+   "defaults_filled": [
+    "Squash",
+    "FlipbookFramerate"
+   ],
+   "tiers": [
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: \"tier accent (first stop)\" -> per-tier hex (rule accentSeq)"
+   ],
+   "fixes": [
+    {
+     "prop": "LightEmission",
+     "from": 0.5,
+     "to": 0.3,
+     "rule": "U6.6",
+     "why": "a colour-carrying ripple ring"
+    },
+    {
+     "prop": "props.FlipbookFramerate",
+     "from": [
+      1,
+      1
+     ],
+     "to": [
+      20.0,
+      26.7
+     ],
+     "rule": "U10.5",
+     "why": "frames x TimeScale / Lifetime (the engine caps it at 30): the same play whether OneShot reads it or not (E9)"
+    },
+    {
+     "prop": "attributes.EmitDelay / props.Lifetime",
+     "from": {
+      "EmitDelay": 0.05,
+      "Lifetime": [
+       0.6,
+       0.8
+      ]
+     },
+     "to": {
+      "EmitDelay": 0.0,
+      "Lifetime": [
+       0.65,
+       0.85
+      ],
+      "hidden": 0.067
+     },
+     "rule": "TM2",
+     "why": "it fires with its beat and stays hidden for the first 7% of its life (50 ms): a Transparency window, not a delay (the sheet's first frames play hidden)"
+    },
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0.0567,
+       1,
+       0
+      ],
+      [
+       0.0667,
+       0.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       0.0
+      ]
+     ],
+     "to": [
+      [
+       0.0,
+       1.0,
+       0
+      ],
+      [
+       0.0567,
+       1.0,
+       0
+      ],
+      [
+       0.0667,
+       0.0,
+       0
+      ],
+      [
+       0.88,
+       0.0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "rule": "C5",
+     "why": "the sheet's own frames end the shape: opaque to 88 % of the life, then one cut (an engine fade over eroding frames leaves grey ghosts of the ink)"
+    },
+    {
+     "prop": "Size (peak)",
+     "from": 2.96,
+     "to": 2.391,
+     "rule": "R3",
+     "why": "mass 8.76 vs hero 12.7: a support stays under 0.45 x the hero (Size x 0.81)"
+    }
+   ],
+   "tierProps": {
+    "Rare": {
+     "Color": [
+      [
+       0,
+       "#4DA8FF"
+      ],
+      [
+       1,
+       "#4DA8FF"
+      ]
+     ]
+    },
+    "Epic": {
+     "Color": [
+      [
+       0,
+       "#B07CFF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    },
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FFE98A"
+      ],
+      [
+       0.5,
+       "#FFC93C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF5C9E"
+      ],
+      [
+       0.25,
+       "#FFC93C"
+      ],
+      [
+       0.5,
+       "#8BE22B"
+      ],
+      [
+       0.75,
+       "#6FD3FF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    }
+   },
+   "waivers": [
+    {
+     "rule": "U2.3-birth",
+     "why": "hidden by the sheet: a OneShot flipbook whose frame 1 and last frame are drawn empty (texture.edgeFrames); the Transparency and Size keys stay flat so the drawn frames carry the birth (the ripple sheet starts as a dot) [Choice; check the sheet on the capture]"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "kind": "burst",
+   "script": "Emit on contact; Ripple after 50 ms",
+   "tag": "[M] convention; [Choice] delay",
+   "timeline_ms": {
+    "crownIn": "0-55 (fade-in over 11% of 0.5 s)",
+    "crownHold": "55-250",
+    "crownOut": "250-500",
+    "dropletsArc": "0-900",
+    "ripple": "50-850",
+    "tag": "[M] from the sequences; Blood-Punch sky frames: dL 146 at 170 ms, 82 at 270, 40 at 340 [M]"
+   }
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Crown",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Droplets",
+     "action": "Emit(14)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Ripple",
+     "action": "Emit(1)"
+    }
+   ],
+   "cleanup_ms": 1000,
+   "preload": "FxPlayer.preload({ \"element_water_splash_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0,
+  50
+ ],
+ "budget": {
+  "computed": {
+   "Common": {
+    "layers": 2,
+    "burstParticles": 12.0,
+    "liveLoop": 0.0,
+    "cap": 12,
+    "layerMax": 2,
+    "which": "Common moment (U12.2)",
+    "pass": true
+   },
+   "Rare": {
+    "layers": 3,
+    "burstParticles": 14.0,
+    "liveLoop": 0.0,
+    "cap": 20,
+    "layerMax": 3,
+    "which": "Rare moment (U12.2)",
+    "pass": true
+   },
+   "Epic": {
+    "layers": 3,
+    "burstParticles": 16.0,
+    "liveLoop": 0.0,
+    "cap": 60,
+    "layerMax": 5,
+    "which": "Epic moment (U12.2)",
+    "pass": true
+   },
+   "Legendary": {
+    "layers": 3,
+    "burstParticles": 20.0,
+    "liveLoop": 0.0,
+    "cap": 150,
+    "layerMax": 8,
+    "which": "Legendary moment (U12.2)",
+    "pass": true
+   },
+   "Mythic": {
+    "layers": 3,
+    "burstParticles": 24.0,
+    "liveLoop": 0.0,
+    "cap": 250,
+    "layerMax": 10,
+    "which": "Mythic moment (U12.2)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 7.12,
+  "reference": "the largest drawn layer: Crown at 7.12 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of Crown / 7.12",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E2",
+   "question": "VelocityParallel texture axis",
+   "layers": [
+    "Droplets"
+   ],
+   "fallback": "draw streaks along X and keep the library Rotation +-90"
+  },
+  {
+   "id": "E5",
+   "question": "Squash axis and scale",
+   "layers": [
+    "Droplets"
+   ],
+   "fallback": "keep the library keys"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "Crown",
+    "Ripple"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E1",
+   "question": "Drag model: exponential (v0/Drag) or half-life (1.44 v0/Drag)?",
+   "layers": [
+    "Droplets"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0,
+   50
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "Common": {
+   "layers": [
+    "Crown",
+    "Droplets"
+   ],
+   "note": null
+  },
+  "Rare": {
+   "layers": [
+    "Crown",
+    "Droplets",
+    "Ripple"
+   ],
+   "note": null
+  },
+  "Epic": {
+   "layers": [
+    "Crown",
+    "Droplets",
+    "Ripple"
+   ],
+   "note": null
+  },
+  "Legendary": {
+   "layers": [
+    "Crown",
+    "Droplets",
+    "Ripple"
+   ],
+   "note": "Ripple uses LegendaryShine over life"
+  },
+  "Mythic": {
+   "layers": [
+    "Crown",
+    "Droplets",
+    "Ripple"
+   ],
+   "note": "Ripple Color = RarityMythic over life; Crown Size x1.3"
+  }
+ },
+ "referenceTier": "Epic",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {
+  "departures": [
+   "Crown and Droplets Color #6FD3FF (the RarityMythic sky stop) -> #4DA8FF @1 instead of #0099FF: candy sky blue, still saturated at LE 0.3 (Water-01 held S 0.95 on the sky at LE 0.3 [M])",
+   "Ripple Color = tier accent at LE 0.5",
+   "Crown texture keeps a white cream highlight rim drawn in [I]"
+  ],
+  "tierScales": {
+   "Common": {
+    "accent": [
+     "#9AA3B8"
+    ],
+    "emitScale": 1.0,
+    "sizeScale": 1.0
+   },
+   "Rare": {
+    "accent": [
+     "#4DA8FF"
+    ],
+    "emitScale": 1.0,
+    "sizeScale": 1.0
+   },
+   "Epic": {
+    "accent": [
+     "#B07CFF"
+    ],
+    "emitScale": 1.2,
+    "sizeScale": 1.1
+   },
+   "Legendary": {
+    "accent": [
+     "#FFE98A",
+     "#FFC93C",
+     "#FF9F1C"
+    ],
+    "emitScale": 1.5,
+    "sizeScale": 1.2
+   },
+   "Mythic": {
+    "accent": [
+     "#FF5C9E",
+     "#FFC93C",
+     "#8BE22B",
+     "#6FD3FF",
+     "#B07CFF"
+    ],
+    "accentSolid": "#FF7AB6",
+    "emitScale": 1.8,
+    "sizeScale": 1.3
+   },
+   "tag": "[Choice] colours are the ROLL-SPEC 2.2 tokens; the scales follow the confetti ramp 10 -> 18 -> 40 -> 60 compressed so the effect never fills the frame"
+  }
+ },
+ "waivers": [
+  {
+   "rule": "U11",
+   "why": "a floor ring lies flat and reads 16.2 deg from booth_wide (< 25): an ellipse about 0.28 as tall as wide. The U11 remedy (a FacingCamera twin or a 10 deg tilt of its attachment) is judged in the sim (S2) with the drawn ring; the card keeps the study's flat read",
+   "layers": [
+    "Ripple"
+   ]
+  }
+ ],
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "element.water.splash",
+  "variant": "candy",
+  "chapter": "2.27",
+  "family": "element",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "Droplets: props.Drag 0.0 -> 5.6 (U3.3)",
+   "Crown: props.FlipbookFramerate [1, 1] -> [30.0, 30.0] (U10.5)",
+   "Ripple: props.FlipbookFramerate [1, 1] -> [20.0, 26.7] (U10.5)",
+   "Ripple: attributes.EmitDelay / props.Lifetime {'EmitDelay': 0.05, 'Lifetime': [0.6, 0.8]} -> {'EmitDelay': 0.0, 'Lifetime': [0.65, 0.85], 'hidden': 0.067} (TM2)",
+   "Crown: props.Transparency [[0, 1, 0], [0.11, 0, 0], [0.5, 0, 0], [1, 1, 0]] -> [[0, 0.0, 0], [0.11, 0.0, 0.0], [0.5, 0.0, 0.0], [1.0, 1.0, 0.0]] (TM1)",
+   "Crown: props.Size [[0, 2.19, 0], [1, 3.56, 0]] -> [[0, 0.356, 0], [0.1, 2.327, 0], [1.0, 3.56, 0.0]] (TM1)",
+   "Ripple: props.Transparency [[0, 1, 0], [0.0567, 1, 0], [0.0667, 0.0, 0.0], [1.0, 1.0, 0.0]] -> [[0.0, 1.0, 0], [0.0567, 1.0, 0], [0.0667, 0.0, 0], [0.88, 0.0, 0], [1, 1, 0]] (C5)",
+   "Crown: tierProps.Common.Size (peak) 3.56 -> 2.5 (U4.5)",
+   "Ripple: Size (peak) 2.96 -> 2.391 (R3)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Crown": {
+    "sizePeak": 3.56,
+    "studs1x": 3.56,
+    "studs2x": 7.12,
+    "H1x": 0.712,
+    "H2x": 1.424
+   },
+   "Droplets": {
+    "sizePeak": 0.39,
+    "studs1x": 0.39,
+    "studs2x": 0.78,
+    "H1x": 0.078,
+    "H2x": 0.156
+   },
+   "Ripple": {
+    "sizePeak": 2.391,
+    "studs1x": 2.391,
+    "studs2x": 4.782,
+    "H1x": 0.478,
+    "H2x": 0.956
+   }
+  },
+  "movers": {
+   "Droplets": {
+    "reach_exp": 1.786,
+    "reach_half": 2.576,
+    "t90_exp": 0.411,
+    "t90_half": 0.593,
+    "lifetimeMax": 0.9
+   }
+  },
+  "planes": {
+   "Ripple": {
+    "deg": 16.23,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {
+   "Crown": [
+    32.0,
+    32.0
+   ],
+   "Ripple": [
+    18.824,
+    24.615
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    1.1,
+    "Droplets",
+    "water"
+   ],
+   [
+    1.0,
+    "Crown",
+    "water"
+   ],
+   [
+    0.5,
+    "Ripple",
+    "ring"
+   ]
+  ],
+  "emitTotals": {
+   "Crown": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "Droplets": {
+    "perCopy": 14,
+    "instances": 1,
+    "total": 14
+   },
+   "Ripple": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   }
+  }
+ }
+}

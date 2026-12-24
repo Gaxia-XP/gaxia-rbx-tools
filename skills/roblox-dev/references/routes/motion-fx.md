@@ -5,18 +5,22 @@ Character and creature animation, emotes, rigs, moving machines, sounds and musi
 ## Intake (ask only what is still unknown)
 1. **What moves or plays, and when:** the trigger (spawn, catch, purchase, night) and how long it lasts.
 2. **Tool:**
-   - animation: Studio keyframes, or Blender (`blender-roblox-animation`), which publishes group-owned animations;
+   - animation: Studio keyframes, or Blender (`blender-modeling/references/blender-to-roblox-animation.md`, then `animation create` and `animation publish`; group-owned with `ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group`);
    - sound: existing verified ids, or new ones.
 3. **Budget:** mobile particle and sound limits. Should it be client-only? Ask only for a large or always-on effect.
 
 ## Route deeper
 | The work is | Load | Read |
 |---|---|---|
-| Rig, keyframes, emote, NPC motion | `roblox-mcp:animation` | `production-flow.md` (which tool animates what) |
-| Animation made in Blender | `blender-roblox-animation` | — |
-| Sound, music, ambience | `roblox-mcp:audio-vfx` | — |
-| Particles, beams, glow, VFX | `roblox-mcp:audio-vfx` | `quality-gates.md` |
-| Water or waterfall effects | `roblox-mcp:audio-vfx` | `water-vfx.md` |
+| Rig, keyframes, emote, NPC motion | `gaxia-rbx-tools:animation` | `production-flow.md` (which tool animates what) |
+| Animation made in Blender | `blender-modeling/references/blender-to-roblox-animation.md` | — |
+| R6 clips from scratch in a Rojo project | `animation/references/scripted-r6-clips.md` | — |
+| Sound, music, ambience | `gaxia-rbx-tools:audio-vfx` | — |
+| Particles, beams, glow, VFX | `gaxia-rbx-tools:audio-vfx` | `quality-gates.md` |
+| A pixelfx library effect, or one written in pixelfx's style (sprite sheet, particle flipbook) | `gaxia-rbx-tools:pixel-fx` (run by the main session: it needs Node and writes into the repo) | `references/carriers.md` |
+| Pro-grade effect (measured card, lint, 3D preview) or a hand-drawn VFX texture of its own | `gaxia-rbx-tools:roblox-vfx-compose`, `gaxia-rbx-tools:roblox-vfx-art` (run by the main session: they need Python) | — |
+| Shots, spells, thrown items and melee swings: when their damage counts, and where the hit effect plays | `audio-vfx/references/projectile-hits.md` | — |
+| Water or waterfall effects | `gaxia-rbx-tools:audio-vfx` | `water-vfx.md` |
 | A tween or physics mover in code | the systems lane | `systems.md` |
 
 ## Plan and verify
@@ -24,5 +28,7 @@ Character and creature animation, emotes, rigs, moving machines, sounds and musi
 - **Done when:**
   - previewed in Edit;
   - the plausibility check is done (faces the right way, right scale);
+  - damage, death and rewards come when the shot or the weapon reaches the target, not when the attack starts;
+  - hit effects were seen on a target walking at its real speed, and play on its body;
   - no lights are left on during the day unless intended (`DayNightIgnore`);
   - every publish was approved.

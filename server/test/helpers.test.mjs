@@ -149,6 +149,14 @@ test("toolTimeoutMs: run_script_in_play_mode with client_code -> timeout + clien
   assert.equal(toolTimeoutMs("run_script_in_play_mode", { timeout: 30, client_code: "  ", client_timeout: 40 }), 45_000);
 });
 
+test("toolTimeoutMs: route_walk -> timeout + 65 s (the test's start, the spawn, the plan, the report) + 15 s slack", () => {
+  assert.equal(toolTimeoutMs("route_walk", { timeout: 60 }), 140_000);
+  assert.equal(toolTimeoutMs("route_walk", {}), 140_000);
+  assert.equal(toolTimeoutMs("route_walk", { timeout: 300 }), 380_000);
+  // the bench: every run's timeout, its setup and its plan
+  assert.equal(toolTimeoutMs("route_walk", { runs: [{ timeout: 20 }, {}] }), (20 + 45 + 60 + 45 + 20) * 1000 + 15_000);
+});
+
 test("toolTimeoutMs: npc_walk_path -> timeout + 15s Run-session margin + 15s slack", () => {
   // The plugin starts its own Run session and gives it timeout + 15s (start, rig, path).
   assert.equal(toolTimeoutMs("npc_walk_path", { timeout: 20 }), 50_000); // 20s + 15s + 15s
@@ -203,4 +211,8 @@ test("toolTimeoutMs: build lint gets 120 s (pathfinding and big scenes)", () => 
 test("toolTimeoutMs: deep snapshots and diffs get 60 s, a restore 120 s (it may wait on script writes)", () => {
   assert.equal(toolTimeoutMs("diff_workspace", { action: "snapshot", deep: true }), 60_000);
   assert.equal(toolTimeoutMs("instance_restore", { snapshot: "a" }), 120_000);
+});
+
+test("toolTimeoutMs: route_plan -> the plan's 60 s ceiling + 15s slack", () => {
+  assert.equal(toolTimeoutMs("route_plan", {}), 75_000);
 });

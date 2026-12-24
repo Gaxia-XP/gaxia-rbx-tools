@@ -1,0 +1,15 @@
+{
+  "name": "Gaxia Packages",
+  "version": "1.0.0",
+  "commit": "d35c25aec4663424d48a01e858a3657d54c4a7b2",
+  "ref": "HEAD",
+  "bundle": "1.0.0+d35c25a",
+  "sha256": "9a4695f70bc8f1dadc07f2f5f16c6e2ed6d9e2468d6dac3004249a07dad4e114",
+  "bytes": 761066,
+  "roots": {
+    "__GaxPkgs": "ReplicatedStorage",
+    "__GaxPkgs_Server": "ServerStorage",
+    "Gaxia_ServerBootstrap": "ServerScriptService",
+    "Gaxia_ClientBootstrap": "StarterPlayer.StarterPlayerScripts"
+  }
+}

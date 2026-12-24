@@ -1,0 +1,1979 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "energy_slash_candy",
+  "type": "energy.slash",
+  "variant": "candy",
+  "chapter": "2.7",
+  "family": "energy",
+  "kind": "burst",
+  "style": "candy",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "SwooshBody",
+  "viewers": "all",
+  "event": {
+   "name": "Rolled",
+   "origin": "R"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "altar dice spin-up swoosh (ROLL-SPEC spin-up 0-300 ms to 540 deg/s); no hit, so no cut line",
+  "about": "slash / crescent",
+  "dim": false,
+  "tiers": [
+   "Common",
+   "Rare",
+   "Epic",
+   "Legendary",
+   "Mythic"
+  ],
+  "momentRow": {
+   "source": "the variant's tier table (not a PROPS 5.2 row)",
+   "tiers": {
+    "Common": "plays",
+    "Rare": "plays",
+    "Epic": "plays",
+    "Legendary": "plays",
+    "Mythic": "plays"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.dice_centre",
+  "pos": [
+   -16.0,
+   10.81,
+   -8.0
+  ],
+  "tag": "[M] U9.4 altar anchor"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "FxHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "world position (-16, 10.81, -8); Anchored = the dice centre O + (0, 10.2, 0)",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "DiceCentre",
+   "parent": "FxHost",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "SwooshUnderCopy",
+   "role": "swoosh under-copy",
+   "class": "ParticleEmitter",
+   "parent": "DiceCentre",
+   "texture": {
+    "kind": "our 16-frame candy crescent sheet (3 strands, rounded tips)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "edgeFrames": "frame 1 and the last frame drawn empty: they hide the birth and the death (U2.3 waiver)",
+    "toDraw": true,
+    "role": "kit.ribbon_swoosh"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     30.0,
+     30.0
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.3,
+     0.3
+    ],
+    "Rate": 0,
+    "Speed": [
+     0.002,
+     0.002
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3.9,
+      0
+     ],
+     [
+      1,
+      3.9,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.1,
+      0.35,
+      0.0
+     ],
+     [
+      0.75,
+      0.35,
+      0.0
+     ],
+     [
+      1.0,
+      1.0,
+      0.0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#231C57"
+     ],
+     [
+      1,
+      "#231C57"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -0.2,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     155,
+     155
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst",
+    "EmitAtMs": [
+     0,
+     150
+    ]
+   },
+   "placement": {},
+   "from": "crescent template; tier dark shade instead of black",
+   "tag": "[Choice] [Choice: section 5] [Choice: section 5]",
+   "tags": {},
+   "choice": {
+    "Size": "[Choice]",
+    "Color": "[Choice]",
+    "ZOffset": "[Choice]",
+    "Lifetime": "[Choice]",
+    "EmitCount": "[Choice]"
+   },
+   "notes": [
+    "PROPS-PLAYBOOK section 5 fix: props.Orientation \"VelocityPerpendicular\" -> \"FacingCamera\" (R3/U11, as SwooshBody)",
+    "PROPS-PLAYBOOK section 5 fix: props.Lifetime [0.2, 0.2] -> [0.3, 0.3] (U10.5, as SwooshBody)",
+    "twinOf SwooshBody: inferred from the study's role text 'swoosh under-copy' (name stem)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: [[0, \"tier.dark\"], [1, \"tier.dark\"]] -> per-tier hex (rule dark)",
+    "ZOffset -0.2 (behind the body) stays a Candy [Choice]: in Ball the dark 155-degree card sits in front of the colour card but under a Size 20 hero card; Candy has no hero card, so the ink goes behind the colour"
+   ],
+   "fixes": [
+    {
+     "prop": "Size",
+     "from": [
+      [
+       0,
+       3.7,
+       0
+      ],
+      [
+       1,
+       3.7,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       3.9,
+       0
+      ],
+      [
+       1,
+       3.9,
+       0
+      ]
+     ],
+     "rule": "U7",
+     "why": "re-derived from the measured library pairs: the dark card is 1.15x (Ball) to 1.17x (Slash VFX) the colour card, not 1.09x; Rotation 155 against 166 (-11 deg) is Ball's"
+    },
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0.1,
+       0,
+       0
+      ],
+      [
+       0.75,
+       0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "rule": "U0.2",
+     "why": "a fade in and out (U2.3)"
+    },
+    {
+     "prop": "props.Color/Transparency",
+     "from": {
+      "Color": [
+       [
+        0,
+        "#231C57"
+       ],
+       [
+        1,
+        "#231C57"
+       ]
+      ],
+      "Transparency": [
+       [
+        0,
+        1,
+        0
+       ],
+       [
+        0.1,
+        0,
+        0
+       ],
+       [
+        0.75,
+        0,
+        0
+       ],
+       [
+        1,
+        1,
+        0
+       ]
+      ]
+     },
+     "to": {
+      "Color": [
+       [
+        0,
+        "#231C57"
+       ],
+       [
+        1,
+        "#231C57"
+       ]
+      ],
+      "peakOpacity": 0.65
+     },
+     "rule": "U7.3",
+     "why": "a Candy twin peaks at opacity 0.5-0.8 in ink, the hue's darkest shade or grape (PLAYBOOK L3 wins over PROPS U7.3 (opacity 0.2-0.5): every twin at opacity 0.2-0.5 scored R1 outline 0.00 on the sky (soft judge), and the library's working outline twins are near-opaque (Love Aura sky contrast 1.5 -> 5.27))"
+    },
+    {
+     "prop": "props.FlipbookFramerate",
+     "from": [
+      1,
+      1
+     ],
+     "to": [
+      30.0,
+      30.0
+     ],
+     "rule": "U10.5",
+     "why": "frames x TimeScale / Lifetime (the engine caps it at 30): the same play whether OneShot reads it or not (E9)"
+    },
+    {
+     "prop": "tierProps.Common.Size (peak)",
+     "from": 3.9,
+     "to": 2.5,
+     "rule": "U4.5",
+     "why": "the Candy Common cap; the higher tiers keep their own caps"
+    },
+    {
+     "prop": "tierProps.Rare.Size (peak)",
+     "from": 3.9,
+     "to": 3.75,
+     "rule": "U4.5",
+     "why": "the Candy Rare cap; the higher tiers keep their own caps"
+    }
+   ],
+   "tierProps": {
+    "Common": {
+     "Color": [
+      [
+       0,
+       "#0B0820"
+      ],
+      [
+       1,
+       "#0B0820"
+      ]
+     ],
+     "Size": [
+      [
+       0,
+       2.5,
+       0.0
+      ],
+      [
+       1,
+       2.5,
+       0.0
+      ]
+     ]
+    },
+    "Rare": {
+     "Color": [
+      [
+       0,
+       "#0B0820"
+      ],
+      [
+       1,
+       "#0B0820"
+      ]
+     ],
+     "Size": [
+      [
+       0,
+       3.75,
+       0.0
+      ],
+      [
+       1,
+       3.75,
+       0.0
+      ]
+     ]
+    },
+    "Epic": {
+     "Color": [
+      [
+       0,
+       "#231C57"
+      ],
+      [
+       1,
+       "#231C57"
+      ]
+     ]
+    },
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#5A3300"
+      ],
+      [
+       1,
+       "#5A3300"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#231C57"
+      ],
+      [
+       1,
+       "#231C57"
+      ]
+     ]
+    }
+   },
+   "waivers": [
+    {
+     "rule": "U2.3-birth",
+     "why": "hidden by the sheet: a OneShot flipbook whose frame 1 and last frame are drawn empty (texture.edgeFrames); the Transparency and Size keys stay flat so the drawn frames carry the birth [Choice; check the sheet on the capture]"
+    },
+    {
+     "rule": "U2.3-death",
+     "why": "hidden by the sheet: a OneShot flipbook whose frame 1 and last frame are drawn empty (texture.edgeFrames); the Transparency and Size keys stay flat so the drawn frames carry the death [Choice; check the sheet on the capture]"
+    }
+   ],
+   "twinOf": "SwooshBody"
+  },
+  {
+   "name": "SwooshBody",
+   "role": "swoosh body",
+   "class": "ParticleEmitter",
+   "parent": "DiceCentre",
+   "texture": {
+    "kind": "our candy crescent sheet",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.3: normal blend: must read as a solid shape on the pastel sky",
+    "edgeFrames": "frame 1 and the last frame drawn empty: they hide the birth and the death (U2.3 waiver)",
+    "toDraw": true,
+    "role": "kit.ribbon_swoosh"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     30.0,
+     30.0
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.3,
+     0.3
+    ],
+    "Rate": 0,
+    "Speed": [
+     0.002,
+     0.002
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3.4,
+      0
+     ],
+     [
+      1,
+      3.4,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0.0,
+      0.0,
+      0
+     ],
+     [
+      0.88,
+      0.0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#B07CFF"
+     ],
+     [
+      1,
+      "#B07CFF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 3,
+    "ZOffset": 0,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     166,
+     166
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst",
+    "EmitAtMs": [
+     0,
+     150
+    ]
+   },
+   "placement": {},
+   "from": "crescent template",
+   "tag": "[Choice] [Choice: section 5] [Choice: section 5]",
+   "tags": {},
+   "choice": {
+    "Size": "[Choice]",
+    "LightEmission": "[Choice]",
+    "Brightness": "[Choice]",
+    "Lifetime": "[Choice]",
+    "EmitCount": "[Choice]",
+    "ZOffset": "[Choice]"
+   },
+   "notes": [
+    "PROPS-PLAYBOOK section 5 fix: props.Orientation \"VelocityPerpendicular\" -> \"FacingCamera\" (R3/U11: CameraRoll sees the dice spin plane at about 11 deg (< 25), so a VelocityPerpendicular swoosh reads as a line [I from the altar geometry; needs Studio check])",
+    "PROPS-PLAYBOOK section 5 fix: props.Lifetime [0.2, 0.2] -> [0.3, 0.3] (U10.5: a 16-frame OneShot over 0.2 s plays at 80 fps (> 64); 0.3 s = 53 fps, as PLAYBOOK 3.6)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: [[0, \"tier.hue\"], [1, \"tier.hue\"]] -> per-tier hex (rule hue)"
+   ],
+   "fixes": [
+    {
+     "prop": "LightEmission",
+     "from": 0.6,
+     "to": 0.3,
+     "rule": "U6.6",
+     "why": "the swoosh body carries the tier colour; Glints keep the additive slot"
+    },
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0.1,
+       0,
+       0
+      ],
+      [
+       0.75,
+       0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "rule": "U0.2",
+     "why": "a fade in and out (U2.3)"
+    },
+    {
+     "prop": "props.FlipbookFramerate",
+     "from": [
+      1,
+      1
+     ],
+     "to": [
+      30.0,
+      30.0
+     ],
+     "rule": "U10.5",
+     "why": "frames x TimeScale / Lifetime (the engine caps it at 30): the same play whether OneShot reads it or not (E9)"
+    },
+    {
+     "prop": "tierProps.Common.Size (peak)",
+     "from": 3.4,
+     "to": 2.5,
+     "rule": "U4.5",
+     "why": "the Candy Common cap; the higher tiers keep their own caps"
+    },
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0.1,
+       0,
+       0
+      ],
+      [
+       0.75,
+       0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       0.0,
+       0
+      ],
+      [
+       0.1,
+       0.0,
+       0.0
+      ],
+      [
+       0.75,
+       0.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       0.0
+      ]
+     ],
+     "rule": "TM1",
+     "why": "no fade-in on the hero: a fade hides the pin (the seed frame, or the small first frame) and the first frame seen is already large"
+    },
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       0.0,
+       0
+      ],
+      [
+       0.1,
+       0.0,
+       0.0
+      ],
+      [
+       0.75,
+       0.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       0.0
+      ]
+     ],
+     "to": [
+      [
+       0.0,
+       0.0,
+       0
+      ],
+      [
+       0.88,
+       0.0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "rule": "C5",
+     "why": "the sheet's own frames end the shape: opaque to 88 % of the life, then one cut (an engine fade over eroding frames leaves grey ghosts of the ink)"
+    }
+   ],
+   "tierProps": {
+    "Common": {
+     "Color": [
+      [
+       0,
+       "#9AA3B8"
+      ],
+      [
+       1,
+       "#9AA3B8"
+      ]
+     ],
+     "Size": [
+      [
+       0,
+       2.5,
+       0.0
+      ],
+      [
+       1,
+       2.5,
+       0.0
+      ]
+     ]
+    },
+    "Rare": {
+     "Color": [
+      [
+       0,
+       "#4DA8FF"
+      ],
+      [
+       1,
+       "#4DA8FF"
+      ]
+     ]
+    },
+    "Epic": {
+     "Color": [
+      [
+       0,
+       "#B07CFF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    },
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FF9F1C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF7AB6"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    }
+   },
+   "waivers": [
+    {
+     "rule": "U2.3-birth",
+     "why": "hidden by the sheet: a OneShot flipbook whose frame 1 and last frame are drawn empty (texture.edgeFrames); the Transparency and Size keys stay flat so the drawn frames carry the birth (the stroke draws on) [Choice; check the sheet on the capture]"
+    },
+    {
+     "rule": "U2.3-death",
+     "why": "hidden by the sheet: a OneShot flipbook whose frame 1 and last frame are drawn empty (texture.edgeFrames); the Transparency and Size keys stay flat so the drawn frames carry the death (the stroke thins out) [Choice; check the sheet on the capture]"
+    }
+   ],
+   "rank": "hero"
+  },
+  {
+   "name": "SugarSpecks",
+   "role": "sugar specks",
+   "class": "ParticleEmitter",
+   "parent": "DiceCentre",
+   "texture": {
+    "kind": "soft spindle",
+    "grid": "single image",
+    "stroke": "streak drawn along X; the library turns it with Rotation +-90 (E2)",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.3: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.38,
+     0.58
+    ],
+    "Rate": 0,
+    "Speed": [
+     53.28,
+     53.28
+    ],
+    "SpreadAngle": {
+     "x": 100,
+     "y": 100
+    },
+    "Acceleration": [
+     0,
+     -10,
+     0
+    ],
+    "Drag": 11.1,
+    "Size": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.1667,
+      0.0,
+      0.0
+     ],
+     [
+      0.25,
+      0.35,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1567,
+      1,
+      0
+     ],
+     [
+      0.1667,
+      0.0,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0.5,
+      0.0
+     ],
+     [
+      0.1667,
+      0.5,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#E4DBFF"
+     ],
+     [
+      1.0,
+      "#E4DBFF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 2,
+    "ZOffset": 0.5,
+    "Orientation": "VelocityParallel",
+    "Rotation": [
+     -90,
+     -90
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 8,
+    "EmitDelay": 0.0
+   },
+   "fire": {
+    "mode": "burst",
+    "EmitAtMs": [
+     150
+    ]
+   },
+   "placement": {},
+   "from": "streak template, scaled down",
+   "tag": "[Choice] [Choice: section 5]",
+   "tags": {},
+   "choice": {
+    "Speed": "[Choice]",
+    "Size": "[Choice]",
+    "Color": "[Choice]",
+    "LightEmission": "[Choice]",
+    "Brightness": "[Choice]",
+    "EmitCount": "[Choice]"
+   },
+   "notes": [
+    "PROPS-PLAYBOOK section 5 fix: props.LightEmission 0.5 -> 0.3 (CO4: SwooshBody (0.6) and Glints (1) are the two additive layers)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "FlipbookFramerate"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "Size",
+     "from": [
+      [
+       0,
+       0.35,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       0.1,
+       0.35,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "rule": "U2.3",
+     "why": "born at full size; a 10% grow-in hides the birth"
+    },
+    {
+     "prop": "attributes.EmitDelay",
+     "from": 0,
+     "to": 0.08,
+     "rule": "U10.3",
+     "why": "the hit rides the swipe at +80 ms (a delay inside beat 1 is 50-120 ms); a second beat at +150 ms was too early for beat 2 (300-500 ms)"
+    },
+    {
+     "prop": "reasons.Transparency",
+     "from": null,
+     "to": "opaque sticker",
+     "rule": "U0.2",
+     "why": "the constant 0 is a decision, now written"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 5.0,
+     "to": 11.1,
+     "rule": "U3.3",
+     "why": "Candy: Speed 24 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 0.30 s) inside Lifetime min 0.3 s"
+    },
+    {
+     "prop": "props.Speed",
+     "from": [
+      24,
+      24
+     ],
+     "to": [
+      53.28,
+      53.28
+     ],
+     "rule": "U3.3",
+     "why": "reach kept at 4.80 studs (Speed / Drag): the piece stops sooner, not nearer"
+    },
+    {
+     "prop": "attributes.EmitDelay / props.Lifetime",
+     "from": {
+      "EmitDelay": 0.08,
+      "Lifetime": [
+       0.3,
+       0.5
+      ]
+     },
+     "to": {
+      "EmitDelay": 0.0,
+      "Lifetime": [
+       0.38,
+       0.58
+      ],
+      "hidden": 0.167
+     },
+     "rule": "TM2",
+     "why": "it fires with its beat and stays hidden for the first 17% of its life (80 ms): a Transparency window, not a delay"
+    }
+   ],
+   "tierAttributes": {
+    "Common": {
+     "EmitCount": 4
+    },
+    "Rare": {
+     "EmitCount": 6
+    },
+    "Epic": {
+     "EmitCount": 8
+    },
+    "Legendary": {
+     "EmitCount": 10
+    },
+    "Mythic": {
+     "EmitCount": 12
+    }
+   },
+   "reasons": {
+    "Transparency": "opaque on purpose: a Candy sticker stays solid; the Size curve (0 at birth and death) hides both ends (U2.3)"
+   }
+  },
+  {
+   "name": "Glints",
+   "role": "glints (Epic 2, Legendary 4-6, Mythic 6-8; none below Epic)",
+   "class": "ParticleEmitter",
+   "parent": "DiceCentre",
+   "texture": {
+    "kind": "our chubby 4-point glint",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.38,
+     0.53
+    ],
+    "Rate": 0,
+    "Speed": [
+     89.5,
+     89.5
+    ],
+    "SpreadAngle": {
+     "x": 360,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 22,
+    "Size": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.1758,
+      0.0,
+      0.0
+     ],
+     [
+      0.5055,
+      0.1583,
+      0.0
+     ],
+     [
+      0.5879,
+      0.95,
+      0.0
+     ],
+     [
+      0.6703,
+      0.1583,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1658,
+      1,
+      0
+     ],
+     [
+      0.1758,
+      0.0,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.1758,
+      0.0,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#B07CFF"
+     ],
+     [
+      1.0,
+      "#B07CFF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 3,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -15.0,
+     15.0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 2,
+    "EmitDelay": 0.0
+   },
+   "fire": {
+    "mode": "burst",
+    "EmitAtMs": [
+     150
+    ]
+   },
+   "placement": {},
+   "from": "Slash VFX star delayed bloom",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Size": "[Choice]",
+    "EmitCount": "[Choice]",
+    "Color": "[Choice]"
+   },
+   "notes": [],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "FlipbookFramerate"
+   ],
+   "tiers": [
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: \"tier.hue (Legendary: tier.shine)\" -> per-tier hex (rule hueShine)"
+   ],
+   "tierProps": {
+    "Epic": {
+     "Color": [
+      [
+       0,
+       "#B07CFF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    },
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FFE98A"
+      ],
+      [
+       0.5,
+       "#FFC93C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF7AB6"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    }
+   },
+   "tierAttributes": {
+    "Epic": {
+     "EmitCount": 2
+    },
+    "Legendary": {
+     "EmitCount": 5
+    },
+    "Mythic": {
+     "EmitCount": 7
+    }
+   },
+   "fixes": [
+    {
+     "prop": "attributes.EmitDelay",
+     "from": 0,
+     "to": 0.08,
+     "rule": "U10.3",
+     "why": "the hit rides the swipe at +80 ms (a delay inside beat 1 is 50-120 ms); a second beat at +150 ms was too early for beat 2 (300-500 ms)"
+    },
+    {
+     "prop": "reasons.Transparency",
+     "from": null,
+     "to": "opaque sticker",
+     "rule": "U0.2",
+     "why": "the constant 0 is a decision, now written"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6",
+     "why": "the sheet has a lit side (or erodes one way): the sprites differ by a small tilt, never by a turn"
+    },
+    {
+     "prop": "attributes.EmitDelay / props.Lifetime",
+     "from": {
+      "EmitDelay": 0.08,
+      "Lifetime": [
+       0.3,
+       0.45
+      ]
+     },
+     "to": {
+      "EmitDelay": 0.0,
+      "Lifetime": [
+       0.38,
+       0.53
+      ],
+      "hidden": 0.176
+     },
+     "rule": "TM2",
+     "why": "it fires with its beat and stays hidden for the first 18% of its life (80 ms): a Transparency window, not a delay"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 1.2,
+     "to": 0.95,
+     "rule": "U9.5",
+     "why": "a tail glint is 0.10-0.19 H (K3): at that size a thrown pair no longer reads as two heroes"
+    },
+    {
+     "prop": "props.LightEmission",
+     "from": 1,
+     "to": 0.3,
+     "rule": "R15",
+     "why": "Candy in a bright scene: LightEmission <= 0.3 (R15, the judges' b1 glint value); it also keeps additive layers under R7"
+    }
+   ],
+   "reasons": {
+    "Transparency": "opaque on purpose: a Candy sticker stays solid; the Size curve (0 at birth and death) hides both ends (U2.3)"
+   }
+  }
+ ],
+ "firing": {
+  "source": {
+   "summary": "script: Emit at 0 ms and 150 ms of the spin-up; specks and glints at 150 ms; live budget <= 20 (Common) ... <= 40 (Mythic)."
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SwooshUnderCopy",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SwooshBody",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SugarSpecks",
+     "action": "Emit(8)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Glints",
+     "action": "Emit(2)"
+    }
+   ],
+   "cleanup_ms": 750,
+   "preload": "FxPlayer.preload({ \"energy_slash_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0,
+  150
+ ],
+ "budget": {
+  "computed": {
+   "Common": {
+    "layers": 2,
+    "burstParticles": 6.0,
+    "liveLoop": 0.0,
+    "cap": 12,
+    "layerMax": 2,
+    "which": "Common moment (U12.2)",
+    "pass": true
+   },
+   "Rare": {
+    "layers": 2,
+    "burstParticles": 8.0,
+    "liveLoop": 0.0,
+    "cap": 20,
+    "layerMax": 3,
+    "which": "Rare moment (U12.2)",
+    "pass": true
+   },
+   "Epic": {
+    "layers": 3,
+    "burstParticles": 12.0,
+    "liveLoop": 0.0,
+    "cap": 60,
+    "layerMax": 5,
+    "which": "Epic moment (U12.2)",
+    "pass": true
+   },
+   "Legendary": {
+    "layers": 3,
+    "burstParticles": 17.0,
+    "liveLoop": 0.0,
+    "cap": 150,
+    "layerMax": 8,
+    "which": "Legendary moment (U12.2)",
+    "pass": true
+   },
+   "Mythic": {
+    "layers": 3,
+    "burstParticles": 21.0,
+    "liveLoop": 0.0,
+    "cap": 250,
+    "layerMax": 10,
+    "which": "Mythic moment (U12.2)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 7.8,
+  "reference": "the largest drawn layer: SwooshUnderCopy at 7.8 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of SwooshUnderCopy / 7.8",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "Glints",
+    "SugarSpecks"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E2",
+   "question": "VelocityParallel texture axis",
+   "layers": [
+    "SugarSpecks"
+   ],
+   "fallback": "draw streaks along X and keep the library Rotation +-90"
+  },
+  {
+   "id": "E5",
+   "question": "Squash axis and scale",
+   "layers": [
+    "SugarSpecks"
+   ],
+   "fallback": "keep the library keys"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "SwooshBody",
+    "SwooshUnderCopy"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E11",
+   "question": "ZOffset units",
+   "layers": [
+    "SugarSpecks",
+    "SwooshBody",
+    "SwooshUnderCopy"
+   ],
+   "fallback": "Z >= the solid's half-depth + 0.5 (dice: Z 3)"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "Glints"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0,
+   150
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "Common": {
+   "layers": [
+    "SwooshUnderCopy",
+    "SwooshBody",
+    "SugarSpecks"
+   ]
+  },
+  "Rare": {
+   "layers": [
+    "SwooshUnderCopy",
+    "SwooshBody",
+    "SugarSpecks"
+   ]
+  },
+  "Epic": {
+   "layers": [
+    "SwooshUnderCopy",
+    "SwooshBody",
+    "SugarSpecks",
+    "Glints"
+   ]
+  },
+  "Legendary": {
+   "layers": [
+    "SwooshUnderCopy",
+    "SwooshBody",
+    "SugarSpecks",
+    "Glints"
+   ]
+  },
+  "Mythic": {
+   "layers": [
+    "SwooshUnderCopy",
+    "SwooshBody",
+    "SugarSpecks",
+    "Glints"
+   ]
+  }
+ },
+ "referenceTier": "Epic",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {
+  "placement": "both swooshes lie in the spin plane through the dice centre (VelocityPerpendicular + Top = horizontal, assuming a vertical spin axis); drawn arc 6.8 studs = 1.36x the dice; nothing sits over the dice faces.",
+  "restraint": "one focal swoosh pair; no lightning, no cut line, no second flash."
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "energy.slash",
+  "variant": "candy",
+  "chapter": "2.7",
+  "family": "energy",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "SwooshUnderCopy: twinOf SwooshBody (inferred)",
+   "card: firing.contract.steps 'swoosh re-emitted at 150 ms' -> 'one swipe at 0 ms' (U10.1)",
+   "SugarSpecks: attributes.EmitDelay 0 -> 0.08 (U10.3)",
+   "Glints: attributes.EmitDelay 0 -> 0.08 (U10.3)",
+   "SwooshUnderCopy: props.Transparency [[0, 0, 0], [1, 0, 0]] -> [[0, 1, 0], [0.1, 0, 0], [0.75, 0, 0], [1, 1, 0]] (U0.2)",
+   "SwooshBody: props.Transparency [[0, 0, 0], [1, 0, 0]] -> [[0, 1, 0], [0.1, 0, 0], [0.75, 0, 0], [1, 1, 0]] (U0.2)",
+   "SugarSpecks: reasons.Transparency None -> 'opaque sticker' (U0.2)",
+   "Glints: reasons.Transparency None -> 'opaque sticker' (U0.2)",
+   "Glints: props.Rotation [0, 0] -> [-15.0, 15.0] (U2.6)",
+   "SugarSpecks: props.Drag 5.0 -> 11.1 (U3.3)",
+   "SugarSpecks: props.Speed [24, 24] -> [53.28, 53.28] (U3.3)",
+   "SwooshUnderCopy: props.Color/Transparency {'Color': [[0, '#231C57'], [1, '#231C57']], 'Transparency': [[0, 1, 0], [0.1, 0, 0], [0.75, 0, 0], [1, 1, 0]]} -> {'Color': [[0, '#231C57'], [1, '#231C57']], 'peakOpacity': 0.65} (U7.3)",
+   "SwooshUnderCopy: props.FlipbookFramerate [1, 1] -> [30.0, 30.0] (U10.5)",
+   "SwooshBody: props.FlipbookFramerate [1, 1] -> [30.0, 30.0] (U10.5)",
+   "Glints: attributes.EmitDelay / props.Lifetime {'EmitDelay': 0.08, 'Lifetime': [0.3, 0.45]} -> {'EmitDelay': 0.0, 'Lifetime': [0.38, 0.53], 'hidden': 0.176} (TM2)",
+   "Glints: props.Size (peak) 1.2 -> 0.95 (U9.5)",
+   "SwooshUnderCopy: tierProps.Common.Size (peak) 3.9 -> 2.5 (U4.5)",
+   "SwooshBody: tierProps.Common.Size (peak) 3.4 -> 2.5 (U4.5)",
+   "SwooshUnderCopy: tierProps.Rare.Size (peak) 3.9 -> 3.75 (U4.5)",
+   "Glints: props.LightEmission 1 -> 0.3 (R15)",
+   "SugarSpecks: attributes.EmitDelay / props.Lifetime {'EmitDelay': 0.08, 'Lifetime': [0.3, 0.5]} -> {'EmitDelay': 0.0, 'Lifetime': [0.38, 0.58], 'hidden': 0.167} (TM2)",
+   "SwooshBody: props.Transparency [[0, 1, 0], [0.1, 0, 0], [0.75, 0, 0], [1, 1, 0]] -> [[0, 0.0, 0], [0.1, 0.0, 0.0], [0.75, 0.0, 0.0], [1.0, 1.0, 0.0]] (TM1)",
+   "SwooshBody: props.Transparency [[0, 0.0, 0], [0.1, 0.0, 0.0], [0.75, 0.0, 0.0], [1.0, 1.0, 0.0]] -> [[0.0, 0.0, 0], [0.88, 0.0, 0], [1, 1, 0]] (C5)"
+  ]
+ },
+ "fixes": [
+  {
+   "prop": "firing.contract.steps",
+   "from": "swoosh re-emitted at 150 ms",
+   "to": "one swipe at 0 ms",
+   "rule": "U10.1",
+   "why": "section 3 #18: a second Emit of the same layer is a script per beat; the specks and glints are the hit"
+  }
+ ],
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "SwooshUnderCopy": {
+    "sizePeak": 3.9,
+    "studs1x": 3.9,
+    "studs2x": 7.8,
+    "H1x": 0.78,
+    "H2x": 1.56
+   },
+   "SwooshBody": {
+    "sizePeak": 3.4,
+    "studs1x": 3.4,
+    "studs2x": 6.8,
+    "H1x": 0.68,
+    "H2x": 1.36
+   },
+   "SugarSpecks": {
+    "sizePeak": 0.35,
+    "studs1x": 0.35,
+    "studs2x": 0.7,
+    "H1x": 0.07,
+    "H2x": 0.14
+   },
+   "Glints": {
+    "sizePeak": 0.95,
+    "studs1x": 0.95,
+    "studs2x": 1.9,
+    "H1x": 0.19,
+    "H2x": 0.38
+   }
+  },
+  "movers": {
+   "SugarSpecks": {
+    "reach_exp": 4.8,
+    "reach_half": 6.925,
+    "t90_exp": 0.207,
+    "t90_half": 0.299,
+    "lifetimeMax": 0.58
+   },
+   "Glints": {
+    "reach_exp": 4.068,
+    "reach_half": 5.869,
+    "t90_exp": 0.105,
+    "t90_half": 0.151,
+    "lifetimeMax": 0.53
+   }
+  },
+  "planes": {},
+  "fps": {
+   "SwooshUnderCopy": [
+    53.333,
+    53.333
+   ],
+   "SwooshBody": [
+    53.333,
+    53.333
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    1.0,
+    "Glints",
+    "glint"
+   ],
+   [
+    0.5,
+    "SugarSpecks",
+    "mote"
+   ],
+   [
+    0.0,
+    "SwooshBody",
+    "crescent"
+   ],
+   [
+    -0.2,
+    "SwooshUnderCopy",
+    "twin"
+   ]
+  ],
+  "emitTotals": {
+   "SwooshUnderCopy": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "SwooshBody": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "SugarSpecks": {
+    "perCopy": 8,
+    "instances": 1,
+    "total": 8
+   },
+   "Glints": {
+    "perCopy": 2,
+    "instances": 1,
+    "total": 2
+   }
+  }
+ }
+}

@@ -1,0 +1,743 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "style_siblings_pro_fire",
+  "type": "style.siblings",
+  "variant": "pro_fire",
+  "chapter": "2.38",
+  "family": "element",
+  "kind": "burst",
+  "style": "pro",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "Fire1Toon",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "Fire_Dissipate_1: Realistic vs Toon vs Toon_Contrast (colour timing)",
+  "about": "One motion, several property looks: the pack 28 Kit ships Toon, Realistic, Pixel and Contrast siblings of the same emitter"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Host",
+  "note": "the effect centre (library host part of p28u2367)",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Host",
+  "class": "Part",
+  "size": [
+   2.0,
+   2.0,
+   2.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the effect centre (library host part of p28u2367)",
+  "tag": "[M] p28u2367 host",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Attachment",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p28u2367 Attachment"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Fire1Realistic",
+   "role": "fire body",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a fire body sheet in the library's style (see src)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.5: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.floss_boil"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     32,
+     32
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 1,
+    "Speed": [
+     0.1,
+     0.1
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      8,
+      0
+     ],
+     [
+      1,
+      8,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF8C27"
+     ],
+     [
+      0.792,
+      "#FF0E0E"
+     ],
+     [
+      0.849,
+      "#150101"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0.5,
+    "LightInfluence": 0,
+    "Brightness": 7.45,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "off",
+    "note": "off (style sibling of Fire1Toon)"
+   },
+   "placement": {},
+   "from": "p28u2367 Attachment/Fire_1_Realistic",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p28u2367",
+     "path": "Attachment/Fire_1_Realistic",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [],
+   "parent": "Attachment"
+  },
+  {
+   "name": "Fire1ToonContrast",
+   "role": "fire body",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a fire body sheet in the library's style (see src)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.5: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.floss_boil"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     32,
+     32
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 1,
+    "Speed": [
+     0.1,
+     0.1
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      8,
+      0
+     ],
+     [
+      1,
+      8,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF8C27"
+     ],
+     [
+      0.424,
+      "#CF1E11"
+     ],
+     [
+      0.706,
+      "#150101"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0.5,
+    "LightInfluence": 0,
+    "Brightness": 7.45,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "off",
+    "note": "off (style sibling of Fire1Toon)"
+   },
+   "placement": {},
+   "from": "p28u2367 Attachment/Fire_1_Toon_Contrast",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p28u2367",
+     "path": "Attachment/Fire_1_Toon_Contrast",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [],
+   "parent": "Attachment"
+  },
+  {
+   "name": "Fire1Toon",
+   "role": "fire body",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a fire body sheet in the library's style (see src)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.5: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.floss_boil"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     32,
+     32
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 1,
+    "Speed": [
+     0.1,
+     0.1
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      8,
+      0
+     ],
+     [
+      1,
+      8,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF8C27"
+     ],
+     [
+      0.424,
+      "#CF1E11"
+     ],
+     [
+      0.706,
+      "#150101"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0.5,
+    "LightInfluence": 0,
+    "Brightness": 7.45,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst",
+    "note": "fired: the library-enabled sibling"
+   },
+   "placement": {},
+   "from": "p28u2367 Attachment/Fire_1_Toon",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p28u2367",
+     "path": "Attachment/Fire_1_Toon",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ],
+   "parent": "Attachment",
+   "rank": "hero"
+  }
+ ],
+ "firing": {
+  "source": {},
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Fire1Realistic",
+     "action": "stays off (a library opt-in sibling); Emit(1) only if this style is picked"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Fire1ToonContrast",
+     "action": "stays off (a library opt-in sibling); Emit(1) only if this style is picked"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Fire1Toon",
+     "action": "Emit(1)"
+    }
+   ],
+   "cleanup_ms": 1100
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 3,
+    "burstParticles": 1,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 16,
+  "reference": "the largest drawn layer: Fire1Realistic at 16 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of Fire1Realistic / 16",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "Fire1Realistic",
+    "Fire1Toon",
+    "Fire1ToonContrast"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "siblingPick": {
+  "fired": "Fire1Toon",
+  "why": "the library-enabled sibling",
+  "rule": "fire exactly one sibling; switch the look by firing another one instead, never two together"
+ },
+ "placementNotes": [
+  "Built by new_recipes.py straight from the catalog unit p28u2367; captures: none"
+ ],
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "style.siblings",
+  "variant": "pro_fire",
+  "chapter": "2.38",
+  "family": "element",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "colours #000000 -> #0B0820 (our ink, never pure black)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Fire1Realistic": {
+    "sizePeak": 8.0,
+    "studs1x": 8.0,
+    "studs2x": 16.0,
+    "H1x": 1.6,
+    "H2x": 3.2
+   },
+   "Fire1ToonContrast": {
+    "sizePeak": 8.0,
+    "studs1x": 8.0,
+    "studs2x": 16.0,
+    "H1x": 1.6,
+    "H2x": 3.2
+   },
+   "Fire1Toon": {
+    "sizePeak": 8.0,
+    "studs1x": 8.0,
+    "studs2x": 16.0,
+    "H1x": 1.6,
+    "H2x": 3.2
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {
+   "Fire1Realistic": [
+    16.0,
+    16.0
+   ],
+   "Fire1ToonContrast": [
+    16.0,
+    16.0
+   ],
+   "Fire1Toon": [
+    16.0,
+    16.0
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    1.0,
+    "Fire1Realistic",
+    "fire"
+   ],
+   [
+    1.0,
+    "Fire1Toon",
+    "fire"
+   ],
+   [
+    1.0,
+    "Fire1ToonContrast",
+    "fire"
+   ]
+  ],
+  "emitTotals": {
+   "Fire1Realistic": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "Fire1ToonContrast": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "Fire1Toon": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   }
+  }
+ }
+}

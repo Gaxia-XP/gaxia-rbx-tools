@@ -1,0 +1,489 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "body_head_accent_candy",
+  "type": "body.head_accent",
+  "variant": "candy",
+  "chapter": "2.11",
+  "family": "body loop",
+  "kind": "loop",
+  "style": "candy",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "Emote",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tag": "[Choice]",
+  "use": "",
+  "about": "Emotion or state mark on the face (anger vein, sweat, glowing eyes): one flat card on the face plane.",
+  "dim": false,
+  "momentRow": {
+   "source": "not in PROPS 5.2: tier-less (the lowest tier's caps apply, 6.7)"
+  }
+ },
+ "anchor": {
+  "kind": "character",
+  "ref": "character.Head",
+  "note": "character: centre at HumanoidRootPart + (0, 1.5, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig part (FxPlayer opts.bind)"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Head",
+  "class": "Part",
+  "size": [
+   2,
+   1,
+   1
+  ],
+  "where": "character: centre at HumanoidRootPart + (0, 1.5, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig (p02u0094, p07u0010)",
+  "weld": "none: the layers go on this existing part and move with it",
+  "existing": true,
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Face",
+   "parent": "Head",
+   "pos": [
+    0.0,
+    0.0,
+    -0.6
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]",
+   "note": "R6; R15 head about (0, 0, -0.7)"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Emote",
+   "role": "head_accent",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Face",
+   "texture": {
+    "kind": "own art: NEW emote_*.png to draw: mark in one upper corner, cream fill with ink #0B0820 stroke (the our kit texture look)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.heart_sticker"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.5,
+     0.5
+    ],
+    "Rate": 6,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0.7,
+      0
+     ],
+     [
+      1,
+      0.7,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.5,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0.1,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "pro Accent",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "defaults_filled": [],
+   "tiers": [
+    "all"
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "NEW emote_*.png to draw: mark in one upper corner, cream fill with ink #0B0820 stroke (the sparkle_ink look)",
+     "to": "kit.heart_sticker",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "roleClass",
+     "from": "other",
+     "to": "symbol",
+     "rule": "U4.1",
+     "why": "the texture role kit.heart_sticker draws a symbol; the study's words read as other"
+    }
+   ],
+   "rank": "hero",
+   "roleClass": "symbol"
+  }
+ ],
+ "firing": {
+  "source": {
+   "loop": "Enabled while the state lasts"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Emote",
+     "action": "Enabled = true (loop, Rate 6)"
+    }
+   ],
+   "cleanup_ms": "on stop + 600",
+   "loop": {
+    "layers": [
+     "Emote"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 600 ms later (the longest loop Lifetime + 100 ms)"
+   },
+   "preload": "FxPlayer.preload({ \"body_head_accent_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "budget_cap": 6,
+  "firstStudy": {
+   "budget_live": 3.0
+  },
+  "firstStudyNote": "the first study's hand counts; `computed` replaces them (critic P2-4)",
+  "computed": {
+   "Common": {
+    "layers": 1,
+    "burstParticles": 0.0,
+    "liveLoop": 3.0,
+    "cap": 300,
+    "layerMax": null,
+    "which": "any effect (U12.2 standing cap)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 5.0,
+  "reference": "the R6 character (H = 5 studs); the largest layer, Emote, draws 1.4 studs",
+  "s": "s = target character height / 5",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "Emote"
+   ],
+   "fallback": "aim by turning the attachment"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark",
+   "as-placed on a character"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "body cover <= 5% of the character's pixels on the as-placed capture (U5.4)",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "all": {
+   "layers": [
+    "Emote"
+   ],
+   "note": "not tiered (state marks)"
+  }
+ },
+ "referenceTier": null,
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {
+  "choices": [
+   "[Choice] Colour texture with ink stroke, Color white, Br 1: the pro flat red/green tint at Br 5 has no outline and disappears on skin tones.",
+   "[Choice] Keep the pro timing exactly (Rate 6, Life 0.5, triangle): the steady-card rule.",
+   "[Choice] Keep the card inside the head silhouette + 0.35 stud, so it never meets the RollTag above."
+  ]
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "body.head_accent",
+  "variant": "candy",
+  "chapter": "2.11",
+  "family": "body loop",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "Emote: v1 texture -> kit.heart_sticker",
+   "Emote: roleClass 'other' -> 'symbol' (U4.1)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Emote": {
+    "sizePeak": 0.7,
+    "studs1x": 0.7,
+    "studs2x": 1.4,
+    "H1x": 0.14,
+    "H2x": 0.28
+   }
+  },
+  "movers": {},
+  "planes": {
+   "Emote": {
+    "deg": 75.393,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [
+   [
+    0.1,
+    "Emote",
+    "symbol"
+   ]
+  ],
+  "emitTotals": {}
+ }
+}

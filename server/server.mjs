@@ -12,6 +12,7 @@
  * and posts results to /result/<id>.
  */
 
+import { runHeadlessTest } from "./lib/headless-test.mjs";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -19,11 +20,12 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { createBridge } from "./lib/http-bridge.mjs";
-import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId } from "./lib/broker-client.mjs";
+import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId, appendNotices, createNoticeCollector, mergeBrokerNotice } from "./lib/broker-client.mjs";
 import { routeCall, normTarget } from "./lib/dispatch-routing.mjs";
-import { uploadAsset, pollOperation, openCloudCreds } from "./lib/open-cloud.mjs";
+import { credsForPlace, uploadAsset, pollOperation, openCloudCreds, fillOpenCloudEnv, takeImportCreds } from "./lib/open-cloud.mjs";
+import { modelName, modelFile, readModel } from "./lib/cloud-models.mjs";
 import { tmpdir } from "node:os";
-import { writeFileSync, unlinkSync } from "node:fs";
+import { writeFileSync, unlinkSync, mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -32,10 +34,10 @@ import { toInt, sanitizeRegion, coerceMcpValue, toolTimeoutMs } from "./lib/help
 import { TOOLS, TOOL_NAMES } from "./tools.mjs";
 import { translate } from "./lib/actions.mjs";
 import { createScriptHashes, scriptScope, SCRIPT_HASH_COMMANDS } from "./lib/script-hashes.mjs";
-import { elicitorFor, runGuardedCall, GUARDED_COMMANDS } from "./lib/script-guard.mjs";
+import { elicitorFor, runGuardedCall, guardCall, withGuard, GUARDED_COMMANDS } from "./lib/script-guard.mjs";
 import { selectTools } from "./lib/toolsets.mjs";
-import { versionHint } from "./lib/version.mjs";
-import { simulateInputOS, screenshotDiff, captureStudioWindow } from "./os-tools.mjs";
+import { compareRelease, versionHint } from "./lib/version.mjs";
+import { screenshotDiff, captureStudioWindow } from "./os-tools.mjs";
 import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/design.mjs";
 import { searchCreatorStore } from "./lib/creator-store.mjs";
 import { runMonetize, openCloudKey, missingKey } from "./lib/monetize.mjs";
@@ -44,9 +46,13 @@ import { runAssetInsert, runAssetScan } from "./lib/asset-vet.mjs";
 import { labelUntrusted } from "./lib/lures.mjs";
 import { runKitAudit } from "./lib/kit-audit.mjs";
 import { runScriptLint } from "./lib/luau-lint.mjs";
+import { burstGifSaver, captureViewport, diffViewport } from "./lib/viewport-capture.mjs";
+import { runScriptTypecheck } from "./lib/luau-typecheck.mjs";
+import { runGaxiaInstall } from "./lib/gaxia.mjs";
+import { runSync, runSyncPull, runSyncRelease, runSyncStatus } from "./lib/studio-sync.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
-const SERVER_VERSION = "7.14.9";
+const SERVER_VERSION = "8.14.1";
 
 // ---------------------------------------------------------------------------
 // HTTP bridge (Roblox plugin talks to this)
@@ -58,9 +64,9 @@ const HTTP_PORT = (() => {
 })();
 
 // ── Session identity + per-session studio pin ──
-// A session is identified by its working directory (per-cwd, persisted by the
-// broker-client helper). Reusing the id on MCP restart preserves an established
-// pairing; different worktrees → different cwd → different sessions.
+// A session is identified by its Claude Code session (CLAUDE_CODE_SESSION_ID),
+// else its working directory; the id is persisted by the broker-client helper.
+// Reusing the id on MCP restart preserves an established pairing.
 const SESSION_ID = loadOrMintSessionId();
 
 // Optional per-session studio pin (mode-2 convenience). Empty → null. Read by the
@@ -84,7 +90,7 @@ const bridge = BROKER_MODE
       port: HTTP_PORT,
       host: "127.0.0.1",
       authToken: OUTER_TOKEN,
-      brandPrefix: "[roblox-mcp]",
+      brandPrefix: "[gaxia-rbx-tools]",
       sessionId: SESSION_ID,
     })
   : (() => {
@@ -96,7 +102,7 @@ const bridge = BROKER_MODE
       const b = createBridge({
         port: HTTP_PORT,
         authToken: OUTER_TOKEN,
-        brandPrefix: "[roblox-mcp]",
+        brandPrefix: "[gaxia-rbx-tools]",
       });
       const noBroker = (op) => ({ error: `${op} requires broker mode (ROBLOX_MCP_MODE=broker)`, code: "INLINE_MODE" });
       return {
@@ -114,14 +120,29 @@ const bridge = BROKER_MODE
         attachStudio: async () => noBroker("attach_studio"),
         detachStudio: async () => noBroker("detach_studio"),
         sessionStatus: async () => noBroker("session_status"),
+        joinStudio: async () => noBroker("studio join"),
+        renameSession: async () => noBroker("studio name"),
+        leasePaths: async () => noBroker("studio lease"),
+        releaseLeases: async () => noBroker("studio release"),
+        who: async () => noBroker("studio who"),
+        drainNotices: () => [],
         stopHeartbeat: () => {},
       };
     })();
 
 const {
-  submit, submitTo, submitControl, fanoutSubmit, resolveSessionTarget, getStatus,
+  resolveSessionTarget, getStatus,
   listStudios, attachStudio, detachStudio, sessionStatus,
+  joinStudio, renameSession, leasePaths, releaseLeases, who, drainNotices,
 } = bridge;
+
+// Every plugin result of one tool call gives its broker_notice lines to that
+// call (a composite call sends several commands); the final result shows them all.
+const callNotices = createNoticeCollector();
+const submit = callNotices.wrap(bridge.submit);
+const submitTo = callNotices.wrap(bridge.submitTo);
+const submitControl = callNotices.wrap(bridge.submitControl);
+const fanoutSubmit = callNotices.wrap(bridge.fanoutSubmit);
 
 // ---------------------------------------------------------------------------
 // MCP tools
@@ -130,7 +151,7 @@ const {
 // ROBLOX_MCP_TOOLSETS narrows what the client sees (tool-count caps, context cost).
 const { tools: ENABLED_TOOLS, unknown: UNKNOWN_TOOLSETS } = selectTools(TOOLS, process.env.ROBLOX_MCP_TOOLSETS);
 if (UNKNOWN_TOOLSETS.length) {
-  console.error(`[roblox-mcp] ROBLOX_MCP_TOOLSETS: ignoring unknown name(s): ${UNKNOWN_TOOLSETS.join(", ")}`);
+  console.error(`[gaxia-rbx-tools] ROBLOX_MCP_TOOLSETS: ignoring unknown name(s): ${UNKNOWN_TOOLSETS.join(", ")}`);
 }
 const ENABLED_TOOL_NAMES = new Set(ENABLED_TOOLS.map((t) => t.name));
 
@@ -225,7 +246,11 @@ async function opStatus(args) {
   const out = { ...status, serverVersion: SERVER_VERSION };
   const session = await sessionStatus();
   if (session && !session.code) out.session = session;
-  if (status.pluginConnected && status.ready) {
+  // Only an idle Studio is asked: plugin_info would wait behind queued and
+  // running commands (minutes). A `run` test blocks the command loop; a started
+  // test (or a play flag an old plugin left after a manual Stop) does not.
+  const running = !!(status.play && status.play.kind === "run");
+  if (status.ready && !running) {
     const info = await runPlugin("plugin_info", {}, args.studio_target, 8_000);
     if (info && !info.error) {
       out.plugin = info;
@@ -235,10 +260,30 @@ async function opStatus(args) {
       out.plugin = { error: info.error };
       out.hint = info.hint;
     }
+  } else if (status.pluginConnected && running) {
+    out.note = "A play test is running; mode not queried.";
   } else if (status.pluginConnected) {
-    out.note = "The plugin is busy (a command or play test is running); mode not queried.";
+    out.note = `Studio is busy (${status.queued || 0} queued, ${status.inFlight || 0} running); plugin not queried. studio who shows what is running.`;
   }
+  const companion = BROKER_MODE ? await companionHint() : null;
+  if (companion) out.hint = [out.hint, companion].filter(Boolean).join(" ");
   return jsonResult(out);
+}
+
+// The hint for a companion on this PC older than this server, from its last report
+// to the broker; null when it is current, not running, or the broker can't say.
+async function companionHint() {
+  try {
+    const res = await fetch(`http://127.0.0.1:${HTTP_PORT}/studio/companion`, {
+      headers: { "x-mcp-token": OUTER_TOKEN },
+      signal: AbortSignal.timeout(2_000),
+    });
+    const report = await res.json();
+    if (!report?.running || typeof report.version !== "string" || compareRelease(report.version, SERVER_VERSION) >= 0) return null;
+    return versionHint("companion", report.version, SERVER_VERSION);
+  } catch {
+    return null;
+  }
 }
 
 // The Studio a capture targets: the one this call is routed to (see
@@ -249,7 +294,50 @@ async function captureTarget(studioTarget) {
   return t.error ? t : { ...t, place: studioPlaceName(t.label) };
 }
 
+// view screenshot / diff: the plugin's own capture of the routed Studio's 3D view
+// (lib/viewport-capture.mjs). The OS window capture below stays for `source: "window"`
+// (the whole window, with screen coordinates for playtest input) and for an older
+// plugin or Studio that can't capture.
+async function pluginCapture(kind, a, studioTarget) {
+  const pin = await pinnedSubmitter(studioTarget);
+  if (pin.error) return { unsupported: true, error: pin.error.error || "no Studio to capture" };
+  const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+  return kind === "diff" ? diffViewport(send, a) : captureViewport(send, a, { saveGif: burstGifSaver(saveBurstGif) });
+}
+
+// A burst's GIF goes to a file the person can open or share.
+function saveBurstGif(buf) {
+  const dir = join(tmpdir(), "gaxia-rbx-tools-bursts");
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `burst-${new Date().toISOString().replace(/[:.]/g, "-")}.gif`);
+  writeFileSync(file, buf);
+  return { file };
+}
+
+const withFallbackNote = (result, why) => {
+  const note = { type: "text", text: `Used the window capture: the plugin couldn't capture (${why}). Update the plugin (sync-plugin.ps1) and Studio for the plugin's own capture.` };
+  return { ...result, content: [note, ...(result.content || [])] };
+};
+
 async function opScreenshot(a, studioTarget) {
+  if (a.source !== "window") {
+    const r = await pluginCapture("screenshot", a, studioTarget);
+    if (!r.unsupported) return r;
+    return withFallbackNote(await opWindowScreenshot(a, studioTarget), r.error);
+  }
+  return opWindowScreenshot(a, studioTarget);
+}
+
+async function opScreenshotDiff(a, studioTarget) {
+  if (a.source !== "window") {
+    const r = await pluginCapture("diff", a, studioTarget);
+    if (!r.unsupported) return r;
+    return withFallbackNote(await opWindowScreenshotDiff(a, studioTarget), r.error);
+  }
+  return opWindowScreenshotDiff(a, studioTarget);
+}
+
+async function opWindowScreenshot(a, studioTarget) {
   const maxWidth = toInt(a.max_width, 1280, { max: 4096 });
   const format = a.format === "png" ? "png" : "jpeg";
   // Only the Studio window, never the screen, so windows on top don't show.
@@ -272,7 +360,7 @@ async function opScreenshot(a, studioTarget) {
   };
 }
 
-async function opScreenshotDiff(a, studioTarget) {
+async function opWindowScreenshotDiff(a, studioTarget) {
   const threshold = toInt(a.threshold, 10, { min: 0, max: 765 });
   const delayMs = Math.round(Math.min(60, Math.max(0, Number(a.delay_seconds ?? 1) || 0)) * 1000);
   const t = await captureTarget(studioTarget);
@@ -298,7 +386,7 @@ async function opAssetUpload(a, studioTarget) {
   if (!creds) {
     return jsonResult({
       ok: false,
-      error: "Open Cloud isn't configured: set ROBLOX_OPEN_CLOUD_API_KEY and ROBLOX_OPEN_CLOUD_CREATOR_ID (and ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group for a group) in the environment that launches Claude Code.",
+      error: "Open Cloud isn't configured: set ROBLOX_OPEN_CLOUD_API_KEY and ROBLOX_OPEN_CLOUD_CREATOR_ID (and ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group for a group) in the Windows user environment (on another system, where this server is started), then restart the app that runs it.",
     });
   }
   const { operationId, assetType } = await uploadAsset({
@@ -330,7 +418,7 @@ const EM_VERT_BATCH = 4000; // triangles ride the final vertex batch; no separat
 async function importViaEditableMesh(args, send) {
   let mesh;
   try {
-    mesh = parseGlb(await readFile(args.local_path));
+    mesh = parseGlb(args.bytes ?? await readFile(args.local_path));
   } catch (e) {
     return { ok: false, via: "editable_mesh", error: `glb parse failed: ${e.message}` };
   }
@@ -363,22 +451,47 @@ async function importViaEditableMesh(args, send) {
   return { ok: true, via: "editable_mesh", ...last };
 }
 
+const cloudSession = process.env.ROBLOX_MCP_SESSION_KIND === "cloud";
+const cloudImportCreds = cloudSession ? takeImportCreds() : null;
+fillOpenCloudEnv();
+const NO_IMPORT_KEY = `${cloudSession ? "The PC has" : "This server found"} no Open Cloud key and creator id, so only part of the model came in: the faces of the first mesh's first material, without colors, textures or other objects. For the whole model, the user sets ROBLOX_OPEN_CLOUD_API_KEY and ROBLOX_OPEN_CLOUD_CREATOR_ID ${cloudSession ? "in the Windows user environment, then signs out and in" : "in the Windows user environment (on another system, where this server is started), then restarts the app that runs it"}.`;
+
+// A cloud session names a model it exported (lib/cloud-models.mjs), never a file.
 async function opAssetImport(a, studioTarget) {
-  const creds = openCloudCreds();
-  if (creds) {
-    const { operationId } = await uploadAsset({ ...creds, filePath: a.local_path, displayName: a.name || "BlenderModel", assetType: "Model" });
-    const { assetId } = await pollOperation({ apiKey: creds.apiKey, operationId });
-    // the upload goes through the same vetted insert as asset insert (keep: it's the user's own)
+  if (cloudSession) {
+    const model = modelName(a.local_path);
+    const { problem, bytes } = model === null ? { problem: "is not a plain model name" } : readModel(modelFile(model));
+    if (problem) return jsonResult({ ok: false, error: `The model ${JSON.stringify(String(a.local_path).slice(0, 80))} ${problem}. Export it with blender_export export first, and give the same name here.` });
+    a = { ...a, local_path: modelFile(model), bytes, name: a.name || model };
+  }
+  const configured = cloudSession ? cloudImportCreds : openCloudCreds();
+  if (configured) {
+    // The place says who must own the asset, so nothing is uploaded until its Studio answers.
     const pin = await pinnedSubmitter(studioTarget);
-    if (pin.error) return jsonResult({ ok: false, via: "open_cloud", asset_id: assetId, ...pin.error });
+    if (pin.error) return jsonResult({ ok: false, via: "open_cloud", ...pin.error });
     const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+    const place = await send("plugin_info", {}, 8_000);
+    if (!place || place.error || place.fanout) return jsonResult({ ...place, ok: false, via: "open_cloud", error: `Nothing was uploaded: Studio didn't say who owns the open place (${place?.error ?? "no single Studio answered"}).` });
+    if (typeof place.creator_type !== "string") return jsonResult({ ok: false, via: "open_cloud", error: "Nothing was uploaded: the Studio plugin is too old to say who owns the open place. Run the gaxia-rbx-tools:setup skill (or sync-plugin.ps1), then reload the plugin in Studio." });
+    const creds = credsForPlace(configured, place);
+    let assetId;
+    try {
+      const { operationId } = await uploadAsset({ ...creds, filePath: a.local_path, bytes: a.bytes, displayName: a.name || "BlenderModel", assetType: "Model" });
+      ({ assetId } = await pollOperation({ apiKey: creds.apiKey, operationId }));
+    } catch (e) {
+      if (creds === configured || !/HTTP 40[0-4]/.test(e.message)) throw e;
+      throw new Error(`${e.message}. The open place belongs to group ${creds.creatorId}, so the upload goes to that group: the Open Cloud key must be allowed to create assets for it.`);
+    }
+    // the upload goes through the same vetted insert as asset insert (keep: it's the user's own)
     const result = await runAssetInsert({ asset_id: Number(assetId), parent: a.parent_path || "Workspace", name: a.name, uploaded: true }, { send });
     return jsonResult({ ...result, via: "open_cloud", asset_id: assetId });
   }
   // All EditableMesh batches must land on one Studio: resolve it once, then pin.
   const pin = await pinnedSubmitter(studioTarget);
   if (pin.error) return jsonResult({ ok: false, via: "editable_mesh", ...pin.error });
-  return jsonResult(await importViaEditableMesh(a, pin.submit));
+  const result = await importViaEditableMesh(a, pin.submit);
+  if (result.ok) result.note = [result.note, NO_IMPORT_KEY].filter(Boolean).join(" ");
+  return jsonResult(result);
 }
 
 // Publish a KeyframeSequence: the plugin serializes it to .rbxm bytes, then Open
@@ -446,8 +559,33 @@ async function opScriptLint(a, studioTarget) {
   return jsonResult(await runScriptLint(a, { send }));
 }
 
+// script typecheck (lib/luau-typecheck.mjs): the same feed from one Studio,
+// checked here by luau-lsp.
+async function opScriptTypecheck(a, studioTarget) {
+  const pin = await pinnedSubmitter(studioTarget);
+  if (pin.error) return jsonResult(pin.error);
+  const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+  return jsonResult(await runScriptTypecheck(a, { send, elicit: elicitorFor(server) }));
+}
+
 // The UI kit (lib/uikit). A build probes, builds and checks, so it pins one
 // Studio for all three; catalog never reaches Studio.
+async function opGaxiaInstall(a, studioTarget) {
+  const pin = await pinnedSubmitter(studioTarget);
+  if (pin.error) return jsonResult(pin.error);
+  const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+  return jsonResult(await runGaxiaInstall(a, { send }));
+}
+
+// script sync/sync_pull/sync_status/sync_release: several plugin calls that must reach one Studio.
+async function opStudioSync(op, a, studioTarget) {
+  const pin = await pinnedSubmitter(studioTarget);
+  if (pin.error) return jsonResult(pin.error);
+  const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+  const run = { studio_sync: runSync, studio_sync_pull: runSyncPull, studio_sync_status: runSyncStatus }[op] ?? runSyncRelease;
+  return jsonResult(await run(a, { send }));
+}
+
 async function opUikit(action, a, studioTarget) {
   if (action === "catalog") return jsonResult(await runUikit(action, a, {}));
   const pin = await pinnedSubmitter(studioTarget);
@@ -456,6 +594,9 @@ async function opUikit(action, a, studioTarget) {
   return jsonResult(await runUikit(action, a, { send }));
 }
 
+// The studio a lease/release/who call names: `studio_target`, else ROBLOX_MCP_TARGET.
+const sessionTarget = (studioTarget) => normTarget(studioTarget) ?? SESSION_TARGET ?? undefined;
+
 async function runLocal(op, a, rawArgs) {
   const studioTarget = rawArgs.studio_target;
   switch (op) {
@@ -463,15 +604,26 @@ async function runLocal(op, a, rawArgs) {
     case "list_studios": return jsonResult(await listStudios());
     case "attach_studio": return jsonResult(await attachStudio(a.target, a.claim));
     case "detach_studio": return jsonResult(await detachStudio(a.target));
+    case "studio_join": return jsonResult(await joinStudio(a.target));
+    case "studio_name": return jsonResult(await renameSession(a.name));
+    case "studio_lease": return jsonResult(await leasePaths(a.paths, a.note, sessionTarget(studioTarget)));
+    case "studio_release": return jsonResult(await releaseLeases(a.paths, a.force, sessionTarget(studioTarget)));
+    case "studio_who": return jsonResult(await who(sessionTarget(studioTarget)));
     case "screenshot": return opScreenshot(a, studioTarget);
     case "screenshot_diff": return opScreenshotDiff(a, studioTarget);
-    case "input": return jsonResult(simulateInputOS(a.actions ?? []));
     case "asset_search": return jsonResult(await searchCreatorStore(a));
     case "asset_insert":
     case "asset_scan":
     case "asset_kit_audit":
       return opAssetVet(op, a, studioTarget);
     case "script_lint": return opScriptLint(a, studioTarget);
+    case "script_typecheck": return opScriptTypecheck(a, studioTarget);
+    case "gaxia_install": return opGaxiaInstall(a, studioTarget);
+    case "studio_sync":
+    case "studio_sync_pull":
+    case "studio_sync_status":
+    case "studio_sync_release":
+      return opStudioSync(op, a, studioTarget);
     case "asset_upload": return opAssetUpload(a, studioTarget);
     case "asset_import": return opAssetImport(a, studioTarget);
     case "anim_publish": return opAnimPublish(a, studioTarget);
@@ -525,7 +677,27 @@ async function runGuarded(name, args, d) {
   });
 }
 
+// script test runs agent code in a Studio of its own: the same tripwire as
+// script run checks it first (a `file` is read here so its text is checked).
+async function runScriptTest(name, args, d) {
+  let a = d.args;
+  if (a.file !== undefined) {
+    try { a = { ...a, code: await readFile(a.file, "utf8"), file: undefined }; } catch (e) { return errorText(`script test: can't read ${a.file}: ${e.message}`); }
+  }
+  const g = await guardCall("run_luau", { code: a.code }, d.approve, { elicit: elicitorFor(server), label: `${name} ${args.action}` });
+  if (g.refuse) return jsonResult(g.refuse);
+  return jsonResult(withGuard(await runHeadlessTest(a), g));
+}
+
+// Notices the broker queued for this session (other sessions' changes, lost
+// leases, a broker restart) ride the next tool result, once. The broker_notice
+// lines of every plugin result of this call are merged into its result.
 server.setRequestHandler(CallToolRequestSchema, async (req) => {
+  const [result, lines] = await callNotices.run(() => callTool(req));
+  return appendNotices(mergeBrokerNotice(result, lines), drainNotices());
+});
+
+async function callTool(req) {
   const { name, arguments: rawArgs = {} } = req.params;
   if (!TOOL_NAMES.has(name)) return errorText(`unknown tool: ${name}`);
   if (!ENABLED_TOOL_NAMES.has(name)) {
@@ -535,6 +707,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
   const d = translate(name, args);
   if (d.kind === "error") return errorText(d.error);
   try {
+    if (d.kind === "local" && d.op === "script_test") return await runScriptTest(name, args, d);
     if (d.kind === "local") return await runLocal(d.op, d.args, args);
     const result = GUARDED_COMMANDS.has(d.command)
       ? await runGuarded(name, args, d)
@@ -546,7 +719,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
   } catch (err) {
     return errorText(`${name} ${args.action} failed: ${err && err.message ? err.message : String(err)}`);
   }
-});
+}
 
 // ---------------------------------------------------------------------------
 // Connect MCP transport
@@ -554,24 +727,33 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
 
 // ── Session teardown ──
 // An in-proc broker leader owns an httpServer with no free-running idle-reaper,
-// so it must not outlive THIS session. When the stdio transport ends, stop the
-// heartbeat and close the bound httpServer (if any) so the in-proc broker dies
-// with the session. A client session can become the leader later (it re-runs
-// the election when its broker dies), so bridge.httpServer is read here, at
-// teardown, not at startup. stopHeartbeat() also stops any further election.
+// so it must not outlive THIS session. When the stdio transport ends, leave the
+// broker (deregister: the other sessions see MEMBER_LEFT now and this
+// session's leases free at once; 500 ms cap), stop the heartbeat and close the
+// bound httpServer (if any) so the in-proc broker dies with the session. A
+// client session can become the leader later (it re-runs the election when its
+// broker dies), so bridge.httpServer is read here, at teardown, not at
+// startup. stopHeartbeat() also stops any further election.
 // Idempotent; safe in both modes.
-let teardownDone = false;
+let teardown = null;
 function teardownBridge() {
-  if (teardownDone) return;
-  teardownDone = true;
-  try { bridge.stopHeartbeat?.(); } catch {}
-  try { bridge.httpServer?.close?.(); } catch {}
+  if (!teardown) {
+    teardown = (async () => {
+      try { await bridge.deregister?.(); } catch {}
+      try { bridge.stopHeartbeat?.(); } catch {}
+      try { bridge.httpServer?.close?.(); } catch {}
+    })();
+  }
+  return teardown;
 }
+const exitAfterTeardown = () => { teardownBridge().finally(() => process.exit(0)); };
 
 const transport = new StdioServerTransport();
 // server.onclose is the SDK's public teardown hook — it fires when the stdio
-// transport closes (the host disconnects). Signals cover an external kill.
-server.onclose = teardownBridge;
-process.once("SIGINT", () => { teardownBridge(); process.exit(0); });
-process.once("SIGTERM", () => { teardownBridge(); process.exit(0); });
+// transport closes. The host closing stdin (it disconnects) and signals (an
+// external kill) end the process once teardown is done.
+server.onclose = () => { teardownBridge(); };
+process.once("SIGINT", exitAfterTeardown);
+process.once("SIGTERM", exitAfterTeardown);
+process.stdin.once("end", exitAfterTeardown);
 await server.connect(transport);

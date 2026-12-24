@@ -1,0 +1,2133 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "ground_T4_candy",
+  "type": "ground.T4",
+  "variant": "candy",
+  "chapter": "2.21",
+  "family": "ground",
+  "kind": "loop",
+  "style": "candy",
+  "job": "reward",
+  "class": "reward",
+  "focal": "RimOpen",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "arrival or teleport portal (a pad, a pet arriving, a zone door); tier-neutral, rim coloured by rarity when a pet arrives",
+  "about": "A vertical ring that opens, holds a dark core, pulls lines inward and collapses.",
+  "dim": false,
+  "tiers": [
+   "Common",
+   "Rare",
+   "Epic",
+   "Legendary",
+   "Mythic"
+  ],
+  "momentRow": {
+   "source": "the variant's tier table (not a PROPS 5.2 row)",
+   "tiers": {
+    "Common": "plays",
+    "Rare": "plays",
+    "Epic": "plays",
+    "Legendary": "plays",
+    "Mythic": "plays"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "PortalHost",
+  "note": "portal centre 3.2 studs above the floor, Front toward the player's approach",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "PortalHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "portal centre 3.2 studs above the floor, Front toward the player's approach",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Portal",
+   "parent": "PortalHost",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]",
+   "note": "the 6.4-wide rim's bottom sits on the floor"
+  }
+ ],
+ "layers": [
+  {
+   "name": "RimOpen",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "Portal",
+   "texture": {
+    "kind": "NEW TEXTURE: static candy ring band with ink rims (the fb_ring_* textures are burst flipbooks)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.x.ring_band"
+   },
+   "props": {
+    "Orientation": "VelocityPerpendicular",
+    "EmissionDirection": "Front",
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 0,
+    "Lifetime": [
+     0.5,
+     0.5
+    ],
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.3,
+      3.3,
+      0
+     ],
+     [
+      0.5,
+      3.2,
+      0
+     ],
+     [
+      1,
+      3.2,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.8,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#B07CFF"
+     ],
+     [
+      1,
+      "#B07CFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1.2,
+    "ZOffset": 1,
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     60,
+     90
+    ],
+    "LockedToPart": true,
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "EmitCount": "1, library 10 stacked copies",
+    "Size": "pops open in 150 ms with a 3% overshoot, then cross-fades into RimHold",
+    "LightEmission": "0 so the rim keeps its hue on the pastel sky (the library LightEmission 1 rim washes white on the sky sheet)"
+   },
+   "notes": [
+    "not a tier, dropped from tiers: Door (a variant of the effect, not a rarity tier)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "Rate",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "Acceleration",
+    "Squash",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: \"tier hue\" -> per-tier hex (rule hue)"
+   ],
+   "tierProps": {
+    "Common": {
+     "Color": [
+      [
+       0,
+       "#9AA3B8"
+      ],
+      [
+       1,
+       "#9AA3B8"
+      ]
+     ],
+     "Size": [
+      [
+       0,
+       0.0,
+       0.0
+      ],
+      [
+       0.3,
+       2.5,
+       0.0
+      ],
+      [
+       0.5,
+       2.4242,
+       0.0
+      ],
+      [
+       1,
+       2.4242,
+       0.0
+      ]
+     ]
+    },
+    "Rare": {
+     "Color": [
+      [
+       0,
+       "#4DA8FF"
+      ],
+      [
+       1,
+       "#4DA8FF"
+      ]
+     ]
+    },
+    "Epic": {
+     "Color": [
+      [
+       0,
+       "#B07CFF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    },
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FF9F1C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF7AB6"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    },
+    "Door": {
+     "Color": [
+      [
+       0,
+       "#8BE22B"
+      ],
+      [
+       1,
+       "#8BE22B"
+      ]
+     ]
+    }
+   },
+   "rank": "hero",
+   "fixes": [
+    {
+     "prop": "texture.role",
+     "from": "kit.frosting_ring",
+     "to": "kit.x.ring_band",
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('NEW TEXTURE: static candy ring band with ink rims (the fb_ri'), a role the kit lacks, drawn new at the layer's layout"
+    },
+    {
+     "prop": "tierProps.Common.Size (peak)",
+     "from": 3.3,
+     "to": 2.5,
+     "rule": "U4.5",
+     "why": "the Candy Common cap; the higher tiers keep their own caps"
+    }
+   ]
+  },
+  {
+   "name": "RimHold",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "Portal",
+   "copy_of": "RimOpen",
+   "texture": {
+    "kind": "NEW TEXTURE: static candy ring band with ink rims (the fb_ring_* textures are burst flipbooks)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.x.ring_band"
+   },
+   "props": {
+    "Orientation": "VelocityPerpendicular",
+    "EmissionDirection": "Front",
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 0,
+    "Lifetime": [
+     1.2,
+     1.2
+    ],
+    "Size": [
+     [
+      0,
+      3.2,
+      0
+     ],
+     [
+      1,
+      3.2,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.2,
+      0,
+      0
+     ],
+     [
+      0.8,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#B07CFF"
+     ],
+     [
+      1,
+      "#B07CFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1.2,
+    "ZOffset": 1,
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     60,
+     90
+    ],
+    "LockedToPart": true,
+    "Rate": 1.5,
+    "Enabled": true,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitDelay": 0
+   },
+   "fire": {
+    "Enabled_while_open": true,
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Rate": "1.5 with plateau copies at random Rotation; library holds by Rate 10 at Rotation 0",
+    "RotSpeed": "60-90, library 1000: a calm spin fits Candy"
+   },
+   "notes": [
+    "not a tier, dropped from tiers: Door (a variant of the effect, not a rarity tier)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "Acceleration",
+    "Squash",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: \"tier hue\" -> per-tier hex (rule hue)"
+   ],
+   "tierProps": {
+    "Common": {
+     "Color": [
+      [
+       0,
+       "#9AA3B8"
+      ],
+      [
+       1,
+       "#9AA3B8"
+      ]
+     ],
+     "Size": [
+      [
+       0,
+       2.5,
+       0.0
+      ],
+      [
+       1,
+       2.5,
+       0.0
+      ]
+     ]
+    },
+    "Rare": {
+     "Color": [
+      [
+       0,
+       "#4DA8FF"
+      ],
+      [
+       1,
+       "#4DA8FF"
+      ]
+     ]
+    },
+    "Epic": {
+     "Color": [
+      [
+       0,
+       "#B07CFF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    },
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FF9F1C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF7AB6"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    },
+    "Door": {
+     "Color": [
+      [
+       0,
+       "#8BE22B"
+      ],
+      [
+       1,
+       "#8BE22B"
+      ]
+     ]
+    }
+   },
+   "partOf": "RimOpen",
+   "fixes": [
+    {
+     "prop": "partOf",
+     "from": null,
+     "to": "RimOpen",
+     "rule": "R3",
+     "why": "a timed phase of the one rim (open, hold, close never overlap); R3, U1.1 and U12.2 weigh it with its base as one element"
+    },
+    {
+     "prop": "texture.role",
+     "from": "kit.frosting_ring",
+     "to": "kit.x.ring_band",
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('NEW TEXTURE: static candy ring band with ink rims (the fb_ri'), a role the kit lacks, drawn new at the layer's layout"
+    },
+    {
+     "prop": "tierProps.Common.Size (peak)",
+     "from": 3.2,
+     "to": 2.5,
+     "rule": "U4.5",
+     "why": "the Candy Common cap; the higher tiers keep their own caps"
+    }
+   ]
+  },
+  {
+   "name": "CoreHold",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "Portal",
+   "copy_of": "RimHold",
+   "texture": {
+    "kind": "solid soft disc",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.soft_halo"
+   },
+   "props": {
+    "Orientation": "VelocityPerpendicular",
+    "EmissionDirection": "Front",
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 0,
+    "Lifetime": [
+     1.2,
+     1.2
+    ],
+    "Size": [
+     [
+      0,
+      2.3,
+      0
+     ],
+     [
+      1,
+      2.3,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.2,
+      0,
+      0
+     ],
+     [
+      0.8,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#231C57"
+     ],
+     [
+      1,
+      "#231C57"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0.5,
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "LockedToPart": true,
+    "Rate": 1.5,
+    "Enabled": true,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitDelay": 0
+   },
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Color": "surface #231C57 instead of black (DESIGN: never #0B0820)"
+   },
+   "notes": [
+    "not a tier, dropped from tiers: Door (a variant of the effect, not a rarity tier)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "Acceleration",
+    "Squash",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ]
+  },
+  {
+   "name": "Swirl",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "Portal",
+   "texture": {
+    "kind": "swirl ring",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.x.swirl_ring"
+   },
+   "props": {
+    "Orientation": "VelocityPerpendicular",
+    "EmissionDirection": "Front",
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "Rate": 2,
+    "Lifetime": [
+     1.2,
+     1.2
+    ],
+    "Size": [
+     [
+      0,
+      3.2548,
+      0.0
+     ],
+     [
+      1,
+      1.2658,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.5,
+      0.3,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#E4DBFF"
+     ],
+     [
+      1,
+      "#E4DBFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "Brightness": 1,
+    "ZOffset": 0.8,
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     180,
+     240
+    ],
+    "LockedToPart": true,
+    "Enabled": true,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightInfluence": 0,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {},
+   "fire": {
+    "Enabled_while_open": true,
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "LightEmission": "0, library 1 at Brightness 10",
+    "RotSpeed": "180-240, library 500"
+   },
+   "notes": [
+    "not a tier, dropped from tiers: Door (a variant of the effect, not a rarity tier)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "SpreadAngle",
+    "Acceleration",
+    "Drag",
+    "Squash",
+    "LightInfluence",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "texture.role",
+     "from": "kit.frosting_ring",
+     "to": "kit.x.swirl_ring",
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('swirl ring'), a role the kit lacks, drawn new at the layer's layout"
+    },
+    {
+     "prop": "tierProps.Common.Size (peak)",
+     "from": 3.6,
+     "to": 2.5,
+     "rule": "U4.5",
+     "why": "the Candy Common cap; the higher tiers keep their own caps"
+    },
+    {
+     "prop": "Size (peak)",
+     "from": 3.6,
+     "to": 3.255,
+     "rule": "R3",
+     "why": "mass 21.8 vs hero 39.6: a support stays under 0.45 x the hero (Size x 0.90)"
+    }
+   ],
+   "tierProps": {
+    "Common": {
+     "Size": [
+      [
+       0,
+       2.2603,
+       0.0
+      ],
+      [
+       1,
+       0.879,
+       0.0
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "name": "Sprinkles",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "Portal",
+   "texture": {
+    "kind": "own art: our kit texture or our kit texture (our own)",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.sugar_dot",
+    "grid": "single image"
+   },
+   "props": {
+    "Orientation": "FacingCamera",
+    "EmissionDirection": "Front",
+    "Speed": [
+     -6,
+     -4
+    ],
+    "SpreadAngle": {
+     "x": 80,
+     "y": 80
+    },
+    "Rate": 6,
+    "Lifetime": [
+     0.5,
+     0.5
+    ],
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.1,
+      0.35,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "Brightness": 1,
+    "ZOffset": 1.2,
+    "LockedToPart": true,
+    "Enabled": true,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightInfluence": 0,
+    "Rotation": [
+     -15.0,
+     15.0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": true
+   },
+   "attributes": {},
+   "fire": {
+    "Enabled_while_open": true,
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Speed": "negative: the sprinkles fall into the core; the library pulls its lines with Speed 15 at Rotation -90"
+   },
+   "notes": [
+    "not a tier, dropped from tiers: Door (a variant of the effect, not a rarity tier)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "Acceleration",
+    "Drag",
+    "Squash",
+    "Transparency",
+    "Color",
+    "LightInfluence",
+    "Rotation",
+    "RotSpeed",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "Size",
+     "from": [
+      [
+       0,
+       0.35,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       0.1,
+       0.35,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "rule": "U2.3",
+     "why": "born at full size; a 10% grow-in hides the birth"
+    },
+    {
+     "prop": "texture.file",
+     "from": "star_<hue>.png or sparkle_ink.png (our own)",
+     "to": "kit.candy_bits",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid2x2",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": true
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.candy_bits is a Grid2x2 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid2x2 sheet)"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      0,
+      360
+     ],
+     "rule": "U2.6",
+     "why": "section 3 #13: the sprites of one emitter never share one angle"
+    },
+    {
+     "prop": "texture.role",
+     "from": "kit.candy_bits",
+     "to": "kit.sugar_dot",
+     "rule": "G13",
+     "why": "kit.candy_bits is drawn from Size 0.65: under it an ink line is most of the piece (art gate PX.ink); too few pieces would be left at Size 0.65, so the layer plays specks (a tinted dot with no line) in the same role"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      0,
+      360
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6b",
+     "why": "the sheet has a lit side (or erodes one way): the sprites differ by a small tilt, never by a turn"
+    },
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid2x2",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": true
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": true
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid2x2, the texture is a single image)"
+    }
+   ],
+   "roleClass": "bits"
+  },
+  {
+   "name": "RimClose",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "Portal",
+   "copy_of": "RimOpen",
+   "texture": {
+    "kind": "NEW TEXTURE: static candy ring band with ink rims (the fb_ring_* textures are burst flipbooks)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.x.ring_band"
+   },
+   "props": {
+    "Orientation": "VelocityPerpendicular",
+    "EmissionDirection": "Front",
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 0,
+    "Lifetime": [
+     0.4,
+     0.4
+    ],
+    "Size": [
+     [
+      0,
+      3.2,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1,
+      0,
+      0
+     ],
+     [
+      0.75,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#B07CFF"
+     ],
+     [
+      1,
+      "#B07CFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1.2,
+    "ZOffset": 1,
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     60,
+     90
+    ],
+    "LockedToPart": true,
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "all": "the library's collapse ring (2.48 -> 0) at Candy size, fired once on close"
+   },
+   "notes": [
+    "not a tier, dropped from tiers: Door (a variant of the effect, not a rarity tier)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "Rate",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "Acceleration",
+    "Squash",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: \"tier hue\" -> per-tier hex (rule hue)"
+   ],
+   "tierProps": {
+    "Common": {
+     "Color": [
+      [
+       0,
+       "#9AA3B8"
+      ],
+      [
+       1,
+       "#9AA3B8"
+      ]
+     ],
+     "Size": [
+      [
+       0,
+       2.5,
+       0.0
+      ],
+      [
+       1,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "Rare": {
+     "Color": [
+      [
+       0,
+       "#4DA8FF"
+      ],
+      [
+       1,
+       "#4DA8FF"
+      ]
+     ]
+    },
+    "Epic": {
+     "Color": [
+      [
+       0,
+       "#B07CFF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    },
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FF9F1C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF7AB6"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    },
+    "Door": {
+     "Color": [
+      [
+       0,
+       "#8BE22B"
+      ],
+      [
+       1,
+       "#8BE22B"
+      ]
+     ]
+    }
+   },
+   "waivers": [
+    {
+     "rule": "U2.3-birth",
+     "why": "handoff: RimClose is born at RimHold's size on the frame RimHold stops, so the layer it replaces hides its birth [Choice]"
+    }
+   ],
+   "partOf": "RimOpen",
+   "fixes": [
+    {
+     "prop": "partOf",
+     "from": null,
+     "to": "RimOpen",
+     "rule": "R3",
+     "why": "a timed phase of the one rim (open, hold, close never overlap); R3, U1.1 and U12.2 weigh it with its base as one element"
+    },
+    {
+     "prop": "texture.role",
+     "from": "kit.frosting_ring",
+     "to": "kit.x.ring_band",
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('NEW TEXTURE: static candy ring band with ink rims (the fb_ri'), a role the kit lacks, drawn new at the layer's layout"
+    },
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0.1,
+       0,
+       0
+      ],
+      [
+       0.75,
+       0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "rule": "U0.2",
+     "why": "a fade in and out (U2.3)"
+    },
+    {
+     "prop": "tierProps.Common.Size (peak)",
+     "from": 3.2,
+     "to": 2.5,
+     "rule": "U4.5",
+     "why": "the Candy Common cap; the higher tiers keep their own caps"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "beats_ms": {
+    "0": "RimOpen EmitCount 1 (open)",
+    "100": "RimHold, CoreHold, Swirl, Sprinkles Enabled = true while the portal is open",
+    "close": "the holds Enabled = false; RimClose EmitCount 1; the last copies fade within 1.2 s"
+   },
+   "live": 10
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RimOpen",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RimHold",
+     "action": "Enabled = true (loop, Rate 1.5)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CoreHold",
+     "action": "Enabled = true (loop, Rate 1.5)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Swirl",
+     "action": "Enabled = true (loop, Rate 2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Sprinkles",
+     "action": "Enabled = true (loop, Rate 6)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RimClose",
+     "action": "Emit(1)"
+    }
+   ],
+   "cleanup_ms": 600,
+   "loop": {
+    "layers": [
+     "RimHold",
+     "CoreHold",
+     "Swirl",
+     "Sprinkles"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 1300 ms later (the longest loop Lifetime + 100 ms)"
+   },
+   "preload": "FxPlayer.preload({ \"ground_T4_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "Common": {
+    "layers": 4,
+    "burstParticles": 2.0,
+    "liveLoop": 9.0,
+    "cap": 300,
+    "layerMax": null,
+    "which": "any effect (U12.2 standing cap)",
+    "pass": true
+   },
+   "Rare": {
+    "layers": 4,
+    "burstParticles": 2.0,
+    "liveLoop": 9.0,
+    "cap": 300,
+    "layerMax": null,
+    "which": "any effect (U12.2 standing cap)",
+    "pass": true
+   },
+   "Epic": {
+    "layers": 4,
+    "burstParticles": 2.0,
+    "liveLoop": 9.0,
+    "cap": 300,
+    "layerMax": null,
+    "which": "any effect (U12.2 standing cap)",
+    "pass": true
+   },
+   "Legendary": {
+    "layers": 4,
+    "burstParticles": 2.0,
+    "liveLoop": 9.0,
+    "cap": 300,
+    "layerMax": null,
+    "which": "any effect (U12.2 standing cap)",
+    "pass": true
+   },
+   "Mythic": {
+    "layers": 4,
+    "burstParticles": 2.0,
+    "liveLoop": 9.0,
+    "cap": 300,
+    "layerMax": null,
+    "which": "any effect (U12.2 standing cap)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 7.2,
+  "reference": "the largest drawn layer: Swirl at 7.2 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of Swirl / 7.2",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "CoreHold",
+    "RimClose",
+    "RimHold",
+    "RimOpen",
+    "Sprinkles",
+    "Swirl"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E16",
+   "question": "negative Speed on Box Surface",
+   "layers": [
+    "Sprinkles"
+   ],
+   "fallback": "if motes leave through one face, fall back to Size -> 0 at the centre (pro Converge)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "Common": {
+   "layers": [
+    "RimOpen",
+    "RimHold",
+    "CoreHold",
+    "Swirl",
+    "Sprinkles",
+    "RimClose"
+   ],
+   "note": "rim #9AA3B8"
+  },
+  "Rare": {
+   "layers": [
+    "RimOpen",
+    "RimHold",
+    "CoreHold",
+    "Swirl",
+    "Sprinkles",
+    "RimClose"
+   ],
+   "note": "rim #4DA8FF"
+  },
+  "Epic": {
+   "layers": [
+    "RimOpen",
+    "RimHold",
+    "CoreHold",
+    "Swirl",
+    "Sprinkles",
+    "RimClose"
+   ],
+   "note": "rim #B07CFF"
+  },
+  "Legendary": {
+   "layers": [
+    "RimOpen",
+    "RimHold",
+    "CoreHold",
+    "Swirl",
+    "Sprinkles",
+    "RimClose"
+   ],
+   "note": "rim #FF9F1C"
+  },
+  "Mythic": {
+   "layers": [
+    "RimOpen",
+    "RimHold",
+    "CoreHold",
+    "Swirl",
+    "Sprinkles",
+    "RimClose"
+   ],
+   "note": "rim #FF7AB6"
+  },
+  "Door": {
+   "layers": [
+    "RimOpen",
+    "RimHold",
+    "CoreHold",
+    "Swirl",
+    "Sprinkles",
+    "RimClose"
+   ],
+   "note": "rim #8BE22B (primary) for doors"
+  }
+ },
+ "referenceTier": "Epic",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "ground.T4",
+  "variant": "candy",
+  "chapter": "2.21",
+  "family": "ground",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "Sprinkles: v1 texture -> kit.candy_bits",
+   "colours #000000 -> #0B0820 (our ink, never pure black)",
+   "RimHold: partOf None -> 'RimOpen' (R3)",
+   "RimClose: partOf None -> 'RimOpen' (R3)",
+   "RimOpen: texture.role 'kit.frosting_ring' -> 'kit.x.ring_band' (G13)",
+   "RimHold: texture.role 'kit.frosting_ring' -> 'kit.x.ring_band' (G13)",
+   "Swirl: texture.role 'kit.frosting_ring' -> 'kit.x.swirl_ring' (G13)",
+   "Sprinkles: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid2x2', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': True} (G13)",
+   "RimClose: texture.role 'kit.frosting_ring' -> 'kit.x.ring_band' (G13)",
+   "RimClose: props.Transparency [[0, 0, 0], [1, 0, 0]] -> [[0, 1, 0], [0.1, 0, 0], [0.75, 0, 0], [1, 1, 0]] (U0.2)",
+   "Sprinkles: props.Rotation [0, 0] -> [0, 360] (U2.6)",
+   "Sprinkles: texture.role 'kit.candy_bits' -> 'kit.sugar_dot' (G13)",
+   "RimOpen: tierProps.Common.Size (peak) 3.3 -> 2.5 (U4.5)",
+   "RimHold: tierProps.Common.Size (peak) 3.2 -> 2.5 (U4.5)",
+   "Swirl: tierProps.Common.Size (peak) 3.6 -> 2.5 (U4.5)",
+   "RimClose: tierProps.Common.Size (peak) 3.2 -> 2.5 (U4.5)",
+   "Swirl: Size (peak) 3.6 -> 3.255 (R3)",
+   "Sprinkles: props.Rotation [0, 360] -> [-15.0, 15.0] (U2.6b)",
+   "Sprinkles: props.Flipbook* {'FlipbookLayout': 'Grid2x2', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': True} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': True} (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "RimOpen": {
+    "sizePeak": 3.3,
+    "studs1x": 3.3,
+    "studs2x": 6.6,
+    "H1x": 0.66,
+    "H2x": 1.32
+   },
+   "RimHold": {
+    "sizePeak": 3.2,
+    "studs1x": 3.2,
+    "studs2x": 6.4,
+    "H1x": 0.64,
+    "H2x": 1.28
+   },
+   "CoreHold": {
+    "sizePeak": 2.3,
+    "studs1x": 2.3,
+    "studs2x": 4.6,
+    "H1x": 0.46,
+    "H2x": 0.92
+   },
+   "Swirl": {
+    "sizePeak": 3.255,
+    "studs1x": 3.255,
+    "studs2x": 6.51,
+    "H1x": 0.651,
+    "H2x": 1.302
+   },
+   "Sprinkles": {
+    "sizePeak": 0.35,
+    "studs1x": 0.35,
+    "studs2x": 0.7,
+    "H1x": 0.07,
+    "H2x": 0.14
+   },
+   "RimClose": {
+    "sizePeak": 3.2,
+    "studs1x": 3.2,
+    "studs2x": 6.4,
+    "H1x": 0.64,
+    "H2x": 1.28
+   }
+  },
+  "movers": {},
+  "planes": {
+   "RimOpen": {
+    "deg": 75.004,
+    "camera": "booth_wide"
+   },
+   "RimHold": {
+    "deg": 75.004,
+    "camera": "booth_wide"
+   },
+   "CoreHold": {
+    "deg": 75.004,
+    "camera": "booth_wide"
+   },
+   "Swirl": {
+    "deg": 75.004,
+    "camera": "booth_wide"
+   },
+   "RimClose": {
+    "deg": 75.004,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [
+   [
+    1.2,
+    "Sprinkles",
+    "bits"
+   ],
+   [
+    1.0,
+    "RimClose",
+    "other"
+   ],
+   [
+    1.0,
+    "RimHold",
+    "other"
+   ],
+   [
+    1.0,
+    "RimOpen",
+    "other"
+   ],
+   [
+    0.8,
+    "Swirl",
+    "wind"
+   ],
+   [
+    0.5,
+    "CoreHold",
+    "other"
+   ]
+  ],
+  "emitTotals": {
+   "RimOpen": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "RimClose": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   }
+  }
+ }
+}

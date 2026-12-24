@@ -19,12 +19,13 @@
  * BROKER_TOKEN_PATH constants resolve inside the sandbox — the real per-user
  * Roblox-MCP dir is never touched.
  */
-import { test, before, after } from "node:test";
+import { test, before, after, mock } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync, readdirSync, mkdirSync, appendFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,6 +36,9 @@ const SANDBOX = mkdtempSync(join(tmpdir(), "rbxmcp-bc-"));
 process.env.LOCALAPPDATA = SANDBOX;
 // Make sure no stray token from the real env forces auth in the election tests.
 delete process.env.ROBLOX_MCP_TOKEN;
+// Tests run inside Claude Code: per-cwd ids are the default here.
+delete process.env.CLAUDE_CODE_SESSION_ID;
+delete process.env.ROBLOX_MCP_SESSION_NAME;
 process.env.ROBLOX_MCP_ALLOW_TOKENLESS = "1"; // tokenless election in tests
 
 const mod = await import("../lib/broker-client.mjs");
@@ -51,6 +55,9 @@ const CLIENT_URL = new URL("../lib/broker-client.mjs", import.meta.url).href;
 after(() => { try { rmSync(SANDBOX, { recursive: true, force: true }); } catch {} });
 
 // ── helpers ──────────────────────────────────────────────────────────────
+// A real-clock delay (captured before any test mocks setTimeout).
+const realSetTimeout = setTimeout;
+const delayReal = (ms) => new Promise((r) => realSetTimeout(r, ms));
 // GET /health JSON from a port.
 function getHealth(port) {
   return new Promise((resolve, reject) => {
@@ -652,4 +659,642 @@ test("watchdog transport injection: submit/submitTo/fanoutSubmit budget payload.
     assert.equal(seen[4].target, "all");
     assert.equal(seen[5].payload.timeout_s, undefined); // control path untouched
   } finally { fake.close(); }
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+// Shared Studio (spec 2026-11-09 §2a, §6): identity, session ops, notices,
+// HTTP budget, BROKER_TIMEOUT, replay after a broker restart.
+// ───────────────────────────────────────────────────────────────────────────
+const { defaultLabel, HANDLES, appendNotices, submitHttpTimeout, rewriteSessionId } = mod;
+
+test("loadOrMintSessionId: keyed by CLAUDE_CODE_SESSION_ID when set, per-cwd otherwise", () => {
+  const a = loadOrMintSessionId("C:/fake/shared", "cs-session-one");
+  const b = loadOrMintSessionId("C:/fake/shared", "cs-session-two");
+  const a2 = loadOrMintSessionId("C:/fake/elsewhere", "cs-session-one");
+  assert.notEqual(a, b, "two Claude sessions in one folder get different ids");
+  assert.equal(a, a2, "one Claude session keeps its id across folders");
+  const files = readdirSync(SESSION_DIR);
+  const csFile = `session-cs-${createHash("sha256").update("cs-session-one").digest("hex").slice(0, 16)}.json`;
+  assert.ok(files.includes(csFile), `persisted as ${csFile}`);
+  // Unset (or blank) keeps the old per-cwd file.
+  const c = loadOrMintSessionId("C:/fake/shared", "");
+  assert.equal(loadOrMintSessionId("C:/fake/shared", "  "), c);
+  assert.notEqual(c, a);
+  // A 409 `suggested` id rewrites the same keyed file.
+  rewriteSessionId("C:/fake/shared", "11111111-2222-3333-4444-555555555555", "cs-session-two");
+  assert.equal(loadOrMintSessionId("C:/fake/shared", "cs-session-two"), "11111111-2222-3333-4444-555555555555");
+});
+
+test("defaultLabel: '<folder> · <Handle>' from a fixed ASCII list; ROBLOX_MCP_SESSION_NAME overrides", () => {
+  assert.equal(HANDLES.length, 64);
+  assert.equal(new Set(HANDLES).size, 64);
+  for (const h of HANDLES) assert.match(h, /^[A-Z][a-z]+$/);
+  const one = defaultLabel({ cwd: "C:/dev/gaxia-rbx-tools", csId: "cs-1", sessionId: "s-1", name: "" });
+  assert.match(one, /^gaxia-rbx-tools \u00b7 [A-Z][a-z]+$/);
+  assert.ok(HANDLES.includes(one.split(" \u00b7 ")[1]));
+  assert.equal(defaultLabel({ cwd: "C:/x/gaxia-rbx-tools", csId: "cs-1", sessionId: "other", name: "" }), one, "handle follows the Claude session id");
+  const handles = new Set(Array.from({ length: 40 }, (_, i) => defaultLabel({ cwd: "/p", csId: "", sessionId: `sid-${i}`, name: "" })));
+  assert.ok(handles.size > 10, "without CLAUDE_CODE_SESSION_ID the broker session id picks the handle");
+  assert.equal(defaultLabel({ cwd: "/p", csId: "cs-1", name: "  HUD UI " }), "HUD UI");
+});
+
+test("submitHttpTimeout: 2*timeoutMs + 130000", () => {
+  assert.equal(submitHttpTimeout(30_000), 190_000);
+  assert.equal(submitHttpTimeout(0), 130_000);
+});
+
+test("appendNotices: merges into a JSON object result once, else a trailing text block", () => {
+  const r = { content: [{ type: "text", text: JSON.stringify({ ok: true, notices: ["A: x"] }) }] };
+  const out = appendNotices(r, [{ code: "A", message: "x" }, { code: "B", message: "y" }, "C"]);
+  assert.deepEqual(JSON.parse(out.content[0].text), { ok: true, notices: ["A: x", "B: y", "C"] });
+  assert.equal(appendNotices(r, []), r, "no notices leaves the result untouched");
+  const err = { content: [{ type: "text", text: "boom" }], isError: true };
+  const out2 = appendNotices(err, [{ code: "B", message: "y" }]);
+  assert.equal(out2.isError, true);
+  assert.equal(out2.content[0].text, "boom");
+  assert.deepEqual(JSON.parse(out2.content[1].text), { notices: ["B: y"] });
+  const img = { content: [{ type: "text", text: "[1,2]" }, { type: "image", data: "x", mimeType: "image/png" }] };
+  assert.equal(appendNotices(img, ["N"]).content.length, 3, "an array result keeps its blocks and gains one");
+});
+
+// A fake broker that records every request; `state` steers its answers.
+async function fakeBroker(state) {
+  const seen = [];
+  const server = http.createServer((rq, rs) => {
+    let data = "";
+    rq.on("data", (c) => (data += c));
+    rq.on("end", () => {
+      const body = data ? JSON.parse(data) : null;
+      const url = rq.url;
+      seen.push({ method: rq.method, url, body, headers: rq.headers });
+      rs.setHeader("content-type", "application/json");
+      const send = (j) => rs.end(JSON.stringify(j));
+      if (url === "/health") return send({ ok: true, role: "broker", proto: 1, brokerId: state.brokerId, features: state.features || ["shared-studio"] });
+      if (url === "/fe/register") return send({ ok: true, session_token: "st", brokerId: state.brokerId, label: body.label, tag: "a1b2c3", ...(state.created ? { created: true } : {}) });
+      if (url === "/fe/heartbeat") {
+        if (state.hb401) { state.hb401 = false; rs.statusCode = 401; return send({ error: "unauthorized" }); }
+        const notices = state.notices || [];
+        state.notices = [];
+        return send({ ok: true, brokerId: state.brokerId, notices, ...(state.hb || {}) });
+      }
+      if (url === "/session/submit") {
+        if (state.hangSubmit) { state.onSubmit?.(); return undefined; } // never answers
+        if (state.resetSubmit) { rq.socket.destroy(); return undefined; } // the broker dies mid-command
+        if (state.submit401 > 0) { state.submit401--; rs.statusCode = 401; return send({ error: "unauthorized" }); } // a broker that does not know the session
+        if (state.submitReply) return send(state.submitReply);
+        return send({ ok: true });
+      }
+      // studioGone: the studio has not polled the (new) broker yet.
+      const gone = () => send({ error: "UNKNOWN_TARGET", code: "UNKNOWN_TARGET" });
+      if (url === "/session/attach") {
+        if (state.studioGone) return gone();
+        if (state.attachBusy) return send({ error: "STUDIO_BUSY", code: "STUDIO_BUSY" });
+        return send({ ok: true, studio_id: body.target });
+      }
+      if (url === "/session/join") return state.studioGone ? gone() : send({ ok: true, studio_id: "S1", role: "member", ...(state.joinExtra || {}) });
+      if (url === "/session/rename") return send({ ok: true, label: body.label, tag: "a1b2c3" });
+      if (url === "/session/lease") {
+        if (state.studioGone) return gone();
+        const taken = (state.taken || []).find((p) => body.paths.includes(p));
+        if (taken) return send({ error: "LEASE_CONFLICT", code: "LEASE_CONFLICT", conflicts: [{ path: taken, held_by: { label: "Other", tag: "ffffff" }, lease_path: taken }] });
+        return send({ ok: true, studio_id: "S1" });
+      }
+      if (url === "/session/release") return send({ ok: true, released: body.paths || [] });
+      if (url === "/session/unpair") return send({ ok: true });
+      if (url.startsWith("/session/who")) return send({ studio_id: "S1", you: { label: "x", tag: "a1b2c3", role: "member" } });
+      return send({ ok: true });
+    });
+  });
+  const port = await freePort();
+  await new Promise((r) => server.listen(port, "127.0.0.1", r));
+  return { port, seen, close: () => { server.closeAllConnections(); server.close(); } };
+}
+
+test("shared-Studio ops hit the session plane; register's label and tag are kept", async () => {
+  const state = { brokerId: "fb-1" };
+  const fb = await fakeBroker(state);
+  const client = await ensureBroker({ port: fb.port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: "5ee5ee00-0000-0000-0000-000000000001" });
+  try {
+    await client.register();
+    const reg = fb.seen.find((s) => s.url === "/fe/register");
+    assert.match(reg.body.label, / \u00b7 [A-Z][a-z]+$/, "default label is '<folder> · <Handle>'");
+    assert.equal(client.tag, "a1b2c3");
+    assert.equal(client.label, reg.body.label);
+
+    assert.equal((await client.joinStudio("Place1")).role, "member");
+    assert.equal((await client.renameSession("HUD UI")).label, "HUD UI");
+    assert.equal(client.label, "HUD UI");
+    assert.equal((await client.leasePaths(["Workspace.A"], "arena", undefined)).ok, true);
+    assert.deepEqual((await client.releaseLeases(["Workspace.A"], true, "S1")).released, ["Workspace.A"]);
+    assert.equal((await client.who("Place 1")).you.role, "member");
+    const by = (u) => fb.seen.find((s) => s.url.startsWith(u));
+    assert.deepEqual(by("/session/join").body, { session_id: client.sessionId, target: "Place1" });
+    assert.deepEqual(by("/session/rename").body, { session_id: client.sessionId, label: "HUD UI" });
+    assert.deepEqual(by("/session/lease").body, { session_id: client.sessionId, paths: ["Workspace.A"], note: "arena" });
+    assert.deepEqual(by("/session/release").body, { session_id: client.sessionId, target: "S1", paths: ["Workspace.A"], force: true });
+    const w = by("/session/who");
+    assert.equal(w.method, "GET");
+    assert.equal(w.url, "/session/who?target=Place%201");
+    assert.equal(w.headers["x-session-id"], client.sessionId);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("heartbeat notices are buffered (cap 20) and drained once", async () => {
+  const state = { brokerId: "fb-2" };
+  const fb = await fakeBroker(state);
+  const client = await ensureBroker({ port: fb.port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: "5ee5ee00-0000-0000-0000-000000000002" });
+  try {
+    state.notices = [{ t: 1, code: "MEMBER_JOINED", message: "HUD UI #a1b2c3 joined" }];
+    await client.heartbeat();
+    assert.deepEqual(client.drainNotices().map((n) => n.code), ["MEMBER_JOINED"]);
+    assert.deepEqual(client.drainNotices(), []);
+    state.notices = Array.from({ length: 25 }, (_, i) => ({ t: i, code: `N${i}`, message: "m" }));
+    await client.heartbeat();
+    const got = client.drainNotices();
+    assert.equal(got.length, 20);
+    assert.equal(got[0].code, "N5", "the oldest are dropped");
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("a client-side submit timeout is BROKER_TIMEOUT, delivered unknown, never 'rerun'", async () => {
+  const state = { brokerId: "fb-3", hangSubmit: true };
+  const fb = await fakeBroker(state);
+  const client = await ensureBroker({ port: fb.port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: "5ee5ee00-0000-0000-0000-000000000003" });
+  await client.register();
+  const arrived = new Promise((r) => { state.onSubmit = r; });
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    let settled = false;
+    const p = client.submit("get_tree", {}, 1_000).then((r) => { settled = true; return r; });
+    await arrived;
+    mock.timers.tick(submitHttpTimeout(1_000) - 1);
+    await delayReal(50);
+    assert.equal(settled, false, "still waiting just before 2*timeout + 130 s");
+    mock.timers.tick(1);
+    const r = await p;
+    assert.equal(r.code, "BROKER_TIMEOUT");
+    assert.equal(r.delivered, "unknown");
+    assert.match(r.hint, /studio who/);
+    assert.doesNotMatch(JSON.stringify(r), /rerun/i);
+  } finally {
+    mock.timers.reset();
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("after a broker restart the client replays name, join and leases, and queues notices", async () => {
+  const state = { brokerId: "fb-4a" };
+  const fb = await fakeBroker(state);
+  const client = await ensureBroker({ port: fb.port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: "5ee5ee00-0000-0000-0000-000000000004" });
+  try {
+    await client.register();
+    await client.renameSession("HUD UI");
+    await client.joinStudio("Place1");
+    await client.leasePaths(["Workspace.A", "Workspace.B"], "hud", undefined);
+    client.drainNotices();
+
+    // The broker restarts; Workspace.B is now someone else's.
+    state.brokerId = "fb-4b";
+    state.taken = ["Workspace.B"];
+    const mark = fb.seen.length;
+    await client.heartbeat();
+    await client.submit("get_tree", {}, 1_000); // waits for the replay
+    const after = fb.seen.slice(mark).map((s) => s.url);
+    assert.deepEqual(after.filter((u) => u !== "/fe/heartbeat"),
+      ["/fe/register", "/session/join", "/session/lease", "/session/lease", "/session/submit"]);
+    const reg = fb.seen.slice(mark).find((s) => s.url === "/fe/register");
+    assert.equal(reg.body.label, "HUD UI", "the chosen name rides the new register");
+    const join = fb.seen.slice(mark).find((s) => s.url === "/session/join");
+    assert.equal(join.body.target, "S1", "rejoins the studio the broker resolved");
+    const leases = fb.seen.slice(mark).filter((s) => s.url === "/session/lease").map((s) => s.body);
+    assert.deepEqual(leases.map((b) => [b.paths, b.note, b.target]), [[["Workspace.A"], "hud", "S1"], [["Workspace.B"], "hud", "S1"]]);
+    const notes = client.drainNotices();
+    assert.deepEqual(notes.map((n) => n.code), ["BROKER_RESTARTED", "LEASE_LOST"]);
+    assert.match(notes[0].message, /restored name "HUD UI", join S1, 1 lease/);
+    assert.equal(notes[1].path, "Workspace.B");
+    assert.deepEqual(notes[1].held_by, { label: "Other", tag: "ffffff" });
+
+    // Self-detach leaves: the next restart has nothing to rejoin.
+    await client.detachStudio();
+    state.brokerId = "fb-4c";
+    const mark2 = fb.seen.length;
+    await client.heartbeat();
+    await client.who();
+    assert.deepEqual(fb.seen.slice(mark2).map((s) => s.url).filter((u) => u !== "/fe/heartbeat"), ["/fe/register", "/session/who"]);
+    assert.deepEqual(client.drainNotices().map((n) => n.code), ["BROKER_RESTARTED"]);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+// Review fixes (2026-11-09): thresholds + sweep (B1), broker feature flag (B8),
+// replay pending / owned / mirrored / after a drop (F1 F2 F3 F8), no resend (F4).
+// ───────────────────────────────────────────────────────────────────────────
+const { buildSpawnEnv } = mod;
+const sid = (n) => `5ee5ee00-0000-0000-0000-0000000001${String(n).padStart(2, "0")}`;
+const clientOn = (fb, n) => ensureBroker({ port: fb.port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: sid(n) });
+const replayUrls = (fb, mark) => fb.seen.slice(mark).map((s) => s.url).filter((u) => u !== "/fe/heartbeat");
+
+test("B1: the spawn env carries ROBLOX_MCP_LEASE_IDLE_MS", () => {
+  const saved = process.env.ROBLOX_MCP_LEASE_IDLE_MS;
+  try {
+    process.env.ROBLOX_MCP_LEASE_IDLE_MS = "1234";
+    assert.equal(buildSpawnEnv({ port: 1, host: "127.0.0.1" }).ROBLOX_MCP_LEASE_IDLE_MS, "1234");
+    delete process.env.ROBLOX_MCP_LEASE_IDLE_MS;
+    assert.equal(buildSpawnEnv({ port: 1, host: "127.0.0.1" }).ROBLOX_MCP_LEASE_IDLE_MS, "");
+  } finally {
+    if (saved === undefined) delete process.env.ROBLOX_MCP_LEASE_IDLE_MS; else process.env.ROBLOX_MCP_LEASE_IDLE_MS = saved;
+  }
+});
+
+test("B1: the in-proc broker applies ROBLOX_MCP_LEASE_IDLE_MS and sweeps every 5 s until it closes", async () => {
+  const saved = process.env.ROBLOX_MCP_LEASE_IDLE_MS;
+  const realSetInterval = globalThis.setInterval, realClearInterval = globalThis.clearInterval;
+  const intervals = [];
+  const cleared = new Set();
+  globalThis.setInterval = (fn, ms, ...rest) => { const h = realSetInterval(fn, ms, ...rest); intervals.push({ fn, ms, h }); return h; };
+  globalThis.clearInterval = (h) => { cleared.add(h); return realClearInterval(h); };
+  process.env.ROBLOX_MCP_LEASE_IDLE_MS = "60";
+  const port = await freePort();
+  let client, poll;
+  try {
+    client = await ensureBroker({ port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: sid(1) });
+    assert.equal(client.role, "inproc");
+    await client.register();
+    // One studio poll: the studio appears and the 1:1 auto-pair makes this session its owner.
+    poll = http.request({ host: "127.0.0.1", port, path: "/studio/poll", agent: false, headers: { "x-studio-id": "b1b1b1b10000400080000000000000b1", "x-studio-label": "B1" } });
+    poll.on("error", () => {});
+    poll.end();
+    let lease;
+    for (let i = 0; i < 100 && !(lease && lease.ok); i++) { await delayReal(20); lease = await client.leasePaths(["Workspace.A"], "b1"); }
+    assert.equal(lease.ok, true, JSON.stringify(lease));
+    await delayReal(150);
+    const w = await client.who();
+    assert.equal(w.leases.find((l) => l.path === "Workspace.A").live, false, "idle past 60 ms: the lease no longer blocks");
+
+    const sweep = intervals.find((i) => i.ms === 5_000);
+    assert.ok(sweep, "a 5 s sweep runs in the in-proc broker");
+    sweep.fn(); // one tick does not throw
+    client.stopHeartbeat();
+    const closed = new Promise((r) => client.httpServer.once("close", r));
+    poll.destroy();
+    client.httpServer.closeAllConnections();
+    client.httpServer.close();
+    await closed;
+    assert.ok(cleared.has(sweep.h), "closing the broker stops its sweep");
+  } finally {
+    globalThis.setInterval = realSetInterval;
+    globalThis.clearInterval = realClearInterval;
+    if (saved === undefined) delete process.env.ROBLOX_MCP_LEASE_IDLE_MS; else process.env.ROBLOX_MCP_LEASE_IDLE_MS = saved;
+    try { poll?.destroy(); client?.stopHeartbeat(); client?.httpServer?.close(); } catch {}
+  }
+});
+
+test("B8: a broker without the shared-studio feature: Shared Studio ops say BROKER_OUTDATED, status warns", async () => {
+  const state = { brokerId: "fb-b8", features: [] };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 2);
+  try {
+    await client.register();
+    const mark = fb.seen.length;
+    for (const r of [await client.joinStudio("S1"), await client.renameSession("x"), await client.leasePaths(["Workspace.A"], "n"),
+      await client.releaseLeases(["Workspace.A"]), await client.who()]) {
+      assert.equal(r.code, "BROKER_OUTDATED");
+      assert.match(r.hint, /older gaxia-rbx-tools broker holds the port; close the old sessions or restart Claude Code/);
+    }
+    assert.deepEqual(replayUrls(fb, mark), [], "nothing was sent to the old broker");
+    assert.match((await client.getStatus()).warning, /older gaxia-rbx-tools broker/);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+  const fb2 = await fakeBroker({ brokerId: "fb-b8b" });
+  const c2 = await clientOn(fb2, 3);
+  try {
+    assert.equal((await c2.getStatus()).warning, undefined, "a current broker: no warning");
+  } finally {
+    c2.stopHeartbeat();
+    fb2.close();
+  }
+});
+
+test("F4: a command whose connection resets is not resent: BROKER_RESTARTED, delivered unknown", async () => {
+  const state = { brokerId: "fb-f4", resetSubmit: true };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 4);
+  try {
+    await client.register();
+    const r = await client.submit("set_properties", { items: [] }, 1_000);
+    assert.equal(r.code, "BROKER_RESTARTED");
+    assert.equal(r.delivered, "unknown");
+    assert.match(r.hint, /studio who \/ explore before retrying/);
+    assert.equal(fb.seen.filter((s) => s.url === "/session/submit").length, 1, "sent once, never resent");
+    const f = await client.fanoutSubmit("get_tree", {}, 1_000);
+    assert.equal(f.fanout, true);
+    assert.equal(f.code, "BROKER_RESTARTED");
+    // The client re-elected, so the next command goes through.
+    state.resetSubmit = false;
+    assert.equal((await client.submit("get_tree", {}, 1_000)).ok, true);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("F1: a replay whose studio is not back yet stays pending, retries on heartbeats, then gives up after 60 s", async () => {
+  const state = { brokerId: "fb-f1a" };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 5);
+  try {
+    await client.register();
+    await client.joinStudio("Place1");
+    await client.leasePaths(["Workspace.A"], "hud");
+    client.drainNotices();
+    // Restart before the plugin polled the new broker.
+    state.brokerId = "fb-f1b";
+    state.studioGone = true;
+    await client.heartbeat();
+    await client.submit("get_tree", {}, 1_000); // not blocked by the pending replay
+    const waiting = client.drainNotices();
+    assert.deepEqual(waiting.map((n) => n.code), ["BROKER_RESTARTED"], "the wait is reported at once (G11)");
+    assert.match(waiting[0].message, /restarted; restoring: member of S1, 1 lease\(s\); waiting for Studio to reconnect$/);
+    // The plugin polls again: the next heartbeat finishes the replay.
+    state.studioGone = false;
+    const mark = fb.seen.length;
+    await client.heartbeat();
+    assert.deepEqual(replayUrls(fb, mark), ["/session/join", "/session/lease"]);
+    const notes = client.drainNotices();
+    assert.deepEqual(notes.map((n) => n.code), ["BROKER_RESTARTED"]);
+    assert.match(notes[0].message, /restored join S1, 1 lease/);
+
+    // Another restart, and the studio never comes back: after 60 s the replay fails.
+    state.brokerId = "fb-f1c";
+    state.studioGone = true;
+    mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    try {
+      await client.heartbeat();
+      await client.who(); // waits for the first replay attempt
+      assert.deepEqual(client.drainNotices().map((n) => n.code), ["BROKER_RESTARTED"], "waiting");
+      mock.timers.tick(61_000);
+      await client.heartbeat();
+    } finally { mock.timers.reset(); }
+    const lost = client.drainNotices();
+    assert.deepEqual(lost.map((n) => n.code), ["BROKER_RESTARTED", "LEASE_LOST"]);
+    assert.match(lost[0].message, /could not restore join S1 \(UNKNOWN_TARGET\)/);
+    assert.equal(lost[1].path, "Workspace.A");
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("F1: a self-detach while the replay waits cancels it", async () => {
+  const state = { brokerId: "fb-f1d" };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 8);
+  try {
+    await client.register();
+    await client.joinStudio("Place1");
+    state.brokerId = "fb-f1e";
+    state.studioGone = true;
+    await client.heartbeat();
+    await client.detachStudio();
+    state.studioGone = false;
+    const mark = fb.seen.length;
+    await client.heartbeat();
+    assert.deepEqual(replayUrls(fb, mark), [], "nothing is rejoined after the session left");
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("F2+F3: heartbeats mirror the broker (owned studio, pruned leases); a replay attaches the owned studio first", async () => {
+  const state = { brokerId: "fb-f2a" };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 6);
+  try {
+    await client.register();
+    await client.leasePaths(["Workspace.A", "Workspace.B"], "arena");
+    // Auto-paired by the broker; Workspace.B was revoked there.
+    state.hb = { paired_studio_id: "S1", joined_studio_id: null, my_leases: [{ studio_id: "S1", path: "Workspace.A", note: "arena", live: true }] };
+    await client.heartbeat();
+    client.drainNotices();
+    state.hb = null;
+    state.brokerId = "fb-f2b";
+    const mark = fb.seen.length;
+    await client.heartbeat();
+    await client.submit("get_tree", {}, 1_000);
+    assert.deepEqual(replayUrls(fb, mark), ["/fe/register", "/session/attach", "/session/lease", "/session/submit"]);
+    const by = (u) => fb.seen.slice(mark).filter((s) => s.url === u).map((s) => s.body);
+    assert.equal(by("/session/attach")[0].target, "S1", "ownership is restored with attach, not join");
+    assert.deepEqual(by("/session/lease").map((b) => b.paths), [["Workspace.A"]], "the revoked lease is not replayed");
+    assert.match(client.drainNotices()[0].message, /restored pair S1, 1 lease/);
+
+    // Someone else took the studio meanwhile: stay as a member.
+    state.brokerId = "fb-f2c";
+    state.attachBusy = true;
+    const mark2 = fb.seen.length;
+    await client.heartbeat();
+    await client.who();
+    assert.deepEqual(replayUrls(fb, mark2), ["/fe/register", "/session/attach", "/session/join", "/session/lease", "/session/who"]);
+    assert.match(client.drainNotices()[0].message, /restored join S1, 1 lease\(s\); could not restore pair S1 \(STUDIO_BUSY\)/);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("F8: a re-register on the same broker that created the session anew replays join and leases", async () => {
+  const state = { brokerId: "fb-f8" };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 7);
+  try {
+    await client.register();
+    await client.joinStudio("Place1");
+    await client.leasePaths(["Workspace.A"], "hud");
+    client.drainNotices();
+    // The broker dropped the session (missed heartbeats): its token is gone.
+    state.hb401 = true;
+    state.created = true;
+    const mark = fb.seen.length;
+    await client.heartbeat();
+    await client.who();
+    assert.deepEqual(replayUrls(fb, mark), ["/fe/register", "/session/join", "/session/lease", "/session/who"]);
+    const notes = client.drainNotices();
+    assert.deepEqual(notes.map((n) => n.code), ["BROKER_RESTARTED"]);
+    assert.match(notes[0].message, /had dropped this session; restored join S1, 1 lease/);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+// Review fixes 2 (2026-11-09): replay roles (G2, G9), live leases only (G4),
+// 401 re-register (G8), the replay wait is visible (G11).
+// ───────────────────────────────────────────────────────────────────────────
+
+test("G2+G9: a replay sends replay:true and was_shared, attach first; the notice says undo protection resumes", async () => {
+  const state = { brokerId: "fb-g2a" };
+  const fb = await fakeBroker(state);
+  const owner = await clientOn(fb, 10);
+  const member = await clientOn(fb, 11);
+  const solo = await clientOn(fb, 12);
+  try {
+    await owner.register();
+    await owner.attachStudio("S1");
+    state.notices = [{ t: 1, code: "MEMBER_JOINED", message: "x #ffffff joined S1" }];
+    await owner.heartbeat(); // a notice showed S1 shared
+    await member.register();
+    state.joinExtra = { label: "Place1", shared: true };
+    await member.joinStudio("Place1"); // the join result showed it shared
+    await solo.register();
+    await solo.attachStudio("S2"); // never seen shared
+    for (const c of [owner, member, solo]) c.drainNotices();
+
+    state.brokerId = "fb-g2b";
+    const mark = fb.seen.length;
+    for (const c of [owner, member, solo]) { await c.heartbeat(); await c.who(); }
+    const bodies = (u) => fb.seen.slice(mark).filter((s) => s.url === u).map((s) => s.body);
+    const pick = (b) => ({ target: b.target, replay: b.replay, was_shared: b.was_shared });
+    assert.deepEqual(bodies("/session/attach").map(pick), [
+      { target: "S1", replay: true, was_shared: true },
+      { target: "S2", replay: true, was_shared: false },
+    ]);
+    assert.deepEqual(bodies("/session/join").map(pick), [{ target: "S1", replay: true, was_shared: true }]);
+    const note = owner.drainNotices().find((n) => n.code === "BROKER_RESTARTED");
+    assert.match(note.message, /restored pair S1/);
+    assert.match(note.message, /undo protection \(undo only your own steps\) resumes once the sessions rejoin/);
+  } finally {
+    for (const c of [owner, member, solo]) c.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("G4: heartbeats mirror only live leases, so a lapsed lease is not replayed", async () => {
+  const state = { brokerId: "fb-g4a" };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 13);
+  try {
+    await client.register();
+    await client.joinStudio("Place1");
+    state.hb = { paired_studio_id: null, joined_studio_id: "S1", my_leases: [
+      { studio_id: "S1", path: "Workspace.A", note: "a", live: true },
+      { studio_id: "S1", path: "Workspace.B", note: "b", live: false },
+    ] };
+    await client.heartbeat();
+    client.drainNotices();
+    state.hb = null;
+    state.brokerId = "fb-g4b";
+    const mark = fb.seen.length;
+    await client.heartbeat();
+    await client.who();
+    const leased = fb.seen.slice(mark).filter((s) => s.url === "/session/lease").map((s) => s.body.paths);
+    assert.deepEqual(leased, [["Workspace.A"]], "the lapsed Workspace.B lease does not come back");
+    assert.match(client.drainNotices()[0].message, /restored join S1, 1 lease\(s\)/);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("G8: a 401 from a broker that took the port re-registers once, starts the replay, then resends", async () => {
+  const state = { brokerId: "fb-g8a" };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 14);
+  try {
+    await client.register();
+    await client.joinStudio("Place1");
+    client.drainNotices();
+    // Another process took the port: it has a new brokerId and no record of this session.
+    state.brokerId = "fb-g8b";
+    state.submit401 = true;
+    const mark = fb.seen.length;
+    const r = await client.submit("set_properties", { items: [] }, 1_000);
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.deepEqual(replayUrls(fb, mark), ["/session/submit", "/fe/register", "/session/join", "/session/submit"]);
+    const notes = client.drainNotices();
+    assert.deepEqual(notes.map((n) => n.code), ["BROKER_RESTARTED"]);
+    assert.match(notes[0].message, /restarted; restored join S1/);
+    // A 401 that persists is returned after one re-register (no loop).
+    state.submit401 = 2;
+    const mark2 = fb.seen.length;
+    assert.equal((await client.submit("get_tree", {}, 1_000)).error, "unauthorized");
+    assert.deepEqual(replayUrls(fb, mark2), ["/session/submit", "/fe/register", "/session/submit"]);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("G11: while a replay waits, studio-missing errors say the broker restarted", async () => {
+  const state = { brokerId: "fb-g11a" };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 15);
+  try {
+    await client.register();
+    state.joinExtra = { label: "Place1" };
+    await client.joinStudio("Place1");
+    await client.leasePaths(["Workspace.A"], "hud");
+    client.drainNotices();
+    state.brokerId = "fb-g11b";
+    state.studioGone = true;
+    state.submitReply = { error: "no studio", code: "NO_TARGET", hint: 'studio join studio:"x"' };
+    await client.heartbeat();
+    const r = await client.submit("get_tree", {}, 1_000);
+    assert.equal(r.code, "NO_TARGET");
+    assert.equal(r.hint, 'studio join studio:"x"; the broker just restarted; your role and leases are restored when Studio reconnects (up to 60 s)');
+    const notes = client.drainNotices();
+    assert.deepEqual(notes.map((n) => n.code), ["BROKER_RESTARTED"]);
+    assert.equal(notes[0].message, "the Studio broker restarted; restoring: member of Place1, 1 lease(s); waiting for Studio to reconnect");
+    // Once the replay is done, the same error has no such hint.
+    state.studioGone = false;
+    await client.heartbeat();
+    state.submitReply = { error: "no studio", code: "NO_TARGET" };
+    assert.equal((await client.submit("get_tree", {}, 1_000)).hint, undefined);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("sessionTitle: the last custom-title in the session's transcript; '' when there is none", () => {
+  const { sessionTitle } = mod;
+  const NL = String.fromCharCode(10);
+  const configDir = mkdtempSync(join(tmpdir(), "rbxmcp-title-"));
+  try {
+    const cache = new Map();
+    assert.equal(sessionTitle({ csId: "cs-title-0001", configDir, cache }), "", "no projects folder");
+    const dir = join(configDir, "projects", "C--proj");
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, "cs-title-0001.jsonl");
+    writeFileSync(file, JSON.stringify({ type: "user", message: "hi" }) + NL);
+    assert.equal(sessionTitle({ csId: "cs-title-0001", configDir, cache }), "", "no title yet");
+    appendFileSync(file, JSON.stringify({ type: "custom-title", customTitle: "First" }) + NL + JSON.stringify({ type: "custom-title", customTitle: "  Second  " }) + NL);
+    assert.equal(sessionTitle({ csId: "cs-title-0001", configDir, cache }), "Second");
+    // A user message that only mentions the marker is not a title.
+    appendFileSync(file, JSON.stringify({ type: "user", message: 'say "custom-title"', customTitle: "Fake" }) + NL + "{not json" + NL);
+    assert.equal(sessionTitle({ csId: "cs-title-0001", configDir, cache }), "Second");
+    // A tail with no title line keeps the last one found.
+    appendFileSync(file, "x".repeat(1100 * 1024) + NL);
+    assert.equal(sessionTitle({ csId: "cs-title-0001", configDir, cache }), "Second");
+    assert.equal(sessionTitle({ csId: "../../etc", configDir, cache }), "", "an id that is not a plain token is not used as a path");
+    assert.equal(sessionTitle({ csId: "", configDir, cache }), "");
+  } finally { rmSync(configDir, { recursive: true, force: true }); }
+});
+
+test("defaultLabel: ROBLOX_MCP_SESSION_NAME, then the session title, then folder + handle", () => {
+  assert.equal(defaultLabel({ cwd: "/p", csId: "cs-1", name: "", title: " Shop UI " }), "Shop UI");
+  assert.equal(defaultLabel({ cwd: "/p", csId: "cs-1", name: "Env", title: "Shop UI" }), "Env");
+  assert.match(defaultLabel({ cwd: "/p", csId: "cs-1", name: "", title: "" }), /^p \u00b7 [A-Z][a-z]+$/);
 });

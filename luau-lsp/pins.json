@@ -1,0 +1,33 @@
+{
+  "version": "1.71.0",
+  "files": {
+    "win32": {
+      "file": "luau-lsp-win64.zip",
+      "sha256": "161e790671463b39b2f5060df1846c2e7cb1caa62bb579d0e49c695045cf1693"
+    },
+    "linux-x64": {
+      "file": "luau-lsp-linux-x86_64.zip",
+      "sha256": "8da6ed202c577bca5907ba40d43eb8f50c8807f427a866622c8831fdc11418c2"
+    },
+    "linux-arm64": {
+      "file": "luau-lsp-linux-arm64.zip",
+      "sha256": "840f1a91119fccf677bedebc695bc7ec74cb72be130cab890d7dcc733517036b"
+    },
+    "darwin": {
+      "file": "luau-lsp-macos.zip",
+      "sha256": "612629aebc90b80d5925409d42958bacbca4921879ed01474308af1324dea726"
+    },
+    "defs": {
+      "file": "globalTypes.None.d.luau",
+      "sha256": "cbc2c2694857635f518d4e187e4345d5832c65a9a4bfc9e91c8d67b28e556984"
+    }
+  },
+  "bundle": {
+    "luau-lsp.exe": "745cb1210eeb6f4da1f83311e277a8ad65ea18b2f6fdfe6f02ba0c959cc2049e",
+    "globalTypes.None.d.luau": "cbc2c2694857635f518d4e187e4345d5832c65a9a4bfc9e91c8d67b28e556984",
+    "globalTypes.RobloxScriptSecurity.d.luau": "e722cb7e0c4f50402f29c1d60d45fa9be107a5166627b0d3fa503c307df4069f",
+    "api-docs.json": "5f2750909054f8fc56dc6a7505f5bc6d6f640e401fe989ce6e9d909620ef8571",
+    "luau-docs.json": "fe1e8fc002edf8678d0b749a0ade039c0b1ad680c79b6aad1c1ebdcd00077d31",
+    "LICENSE.md": "5bf374ce7ab54c8d75f14e21f04932cae10708189afaec95321aed1a47701935"
+  }
+}

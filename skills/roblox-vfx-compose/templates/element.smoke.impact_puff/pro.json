@@ -1,0 +1,838 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "element_smoke_impact_puff_pro",
+  "type": "element.smoke.impact_puff",
+  "variant": "pro",
+  "chapter": "2.25",
+  "family": "element",
+  "kind": "burst",
+  "style": "pro",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "Puff",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "landing, dash start, spawn or despawn poof, footstep dust",
+  "about": "smoke / puffs / dust"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Host",
+  "note": "the contact point (feet for a landing, the hit point for an impact); for a ground fire lift the host so the sheet's base sits on the fuel (+1.752 over a 4x4x0.5",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Host",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the contact point (feet for a landing, the hit point for an impact); for a ground fire lift the host so the sheet's base sits on the fuel (+1.752 over a 4x4x0.5 plate [M campfire])",
+  "tag": "[M] p02u0048 / p02u0067 (1x1x1 host)",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Main",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] library Main"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Puff",
+   "role": "puff burst (toon sheet)",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "own art: OWN: 4x4 OneShot puff sheet that grows, billows, then erodes into crescents (Candy Night already has our kit texture, not uploaded)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.1: normal blend: must read as a solid shape",
+    "role": "kit.ribbon_swoosh"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.8,
+     0.8
+    ],
+    "Rate": 5,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3,
+      0
+     ],
+     [
+      1,
+      3,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#B6B6B6"
+     ],
+     [
+      1,
+      "#B6B6B6"
+     ]
+    ],
+    "LightEmission": 0.1,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -50,
+     50
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.1,
+    "EmitCount": 10
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0048 Main/Smoke1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "10 stacked copies at speed 0.001 with random rotation make one boiling ball about 4.3 studs wide; the sheet, not Transparency, does the break-up [S]"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0048",
+     "path": "Main/Smoke1",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "OWN: 4x4 OneShot puff sheet that grows, billows, then erodes into crescents (Candy Night already has fb_puff_4x4.png, not uploaded)",
+     "to": "kit.ribbon_swoosh",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    }
+   ],
+   "rank": "hero"
+  },
+  {
+   "name": "DustFan",
+   "role": "dust puffs (radial fan)",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "OWN: 4x4 OneShot small soft puff",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_puff"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.3,
+     1
+    ],
+    "Rate": 10,
+    "Speed": [
+     30,
+     30
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 9,
+    "Size": [
+     [
+      0,
+      4.061,
+      0
+     ],
+     [
+      1,
+      4.061,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.247,
+      0.864,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 2,
+    "ZOffset": 1.028,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.1,
+    "EmitCount": 10
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0067 Main/Smoke2",
+   "tag": "[M*]",
+   "tags": {
+    "EmissionDirection+SpreadAngle": "[S] reads as a horizontal fan on Wind-02; which axis the 360 spins around is [I] and needs a Studio read"
+   },
+   "choice": null,
+   "notes": [
+    "speed 30 with Drag 9 stops each puff about 3.3 studs out (exponential model) [M]; peak opacity 0.14 keeps it a haze [M]"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0067",
+     "path": "Main/Smoke2",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Rotation",
+     "library": [
+      -3603,
+      60
+     ],
+     "recipe": [
+      -360,
+      360
+     ],
+     "kind": "fix",
+     "why": "the pack's Rotation (-3603, 60) is a typo; normalised to (-360, 360)"
+    },
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ]
+  },
+  {
+   "name": "GroundRing",
+   "role": "ground dust sheet (flat)",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "OWN: soft swirl ring, single image",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.x.swirl_ring"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.3,
+     1
+    ],
+    "Rate": 10,
+    "Speed": [
+     0,
+     9.585
+    ],
+    "SpreadAngle": {
+     "x": 14,
+     "y": 14
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 9,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.438,
+      7.153,
+      0
+     ],
+     [
+      1,
+      7.456,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#535353"
+     ],
+     [
+      1,
+      "#535353"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 0.3,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -60,
+     60
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.1,
+    "EmitCount": 4
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0067 Main/Wind1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "VelocityPerpendicular with an upward launch lies flat on the ground; it grows to 7 studs (1.4 H) in 44% of life and fades out linearly [M]"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0067",
+     "path": "Main/Wind1",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    },
+    {
+     "prop": "texture.role",
+     "library": "kit.frosting_ring",
+     "recipe": "kit.x.swirl_ring",
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('OWN: soft swirl ring, single image'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "texture.role",
+     "from": "kit.frosting_ring",
+     "to": "kit.x.swirl_ring",
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('OWN: soft swirl ring, single image'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "kind": "burst",
+   "script": "on the event: for each emitter, task.delay(EmitDelay, Emit(EmitCount))",
+   "tag": "[M]",
+   "timeline_ms": {
+    "trigger": 0,
+    "emit": 100,
+    "firstVisible": 170,
+    "peak": 210,
+    "erosion": "420-580",
+    "gone": "about 900 (EmitDelay 100 + Lifetime 800); the sky sheet shows it gone by 970",
+    "tag": "[M][S] p02u0048 main and sky sheets"
+   }
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 100,
+     "layer": "Puff",
+     "action": "Emit(10)"
+    },
+    {
+     "t_ms": 100,
+     "layer": "DustFan",
+     "action": "Emit(10)"
+    },
+    {
+     "t_ms": 100,
+     "layer": "GroundRing",
+     "action": "Emit(4)"
+    }
+   ],
+   "cleanup_ms": 1200
+  }
+ },
+ "beats_ms": [
+  0,
+  100
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 3,
+    "burstParticles": 24,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 14.912,
+  "reference": "the largest drawn layer: GroundRing at 14.912 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of GroundRing / 14.912",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "DustFan",
+    "GroundRing"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "DustFan",
+    "Puff"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "DustFan",
+    "Puff"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "DustFan",
+    "Puff"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack02_vfx2/p02u0048_smoke-01-1_sheet.png",
+   "booth/pack02_vfx2/p02u0048_smoke-01-1_sky_sheet.png",
+   "booth/pack02_vfx2/p02u0048_smoke-01-1_asplaced_sheet.png",
+   "booth/pack02_vfx2/p02u0067_wind-02_sheet.png",
+   "booth/pack02_vfx2/p02u0067_wind-02_sky_sheet.png",
+   "booth/pack02_vfx2/p02u0067_wind-02_asplaced_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0,
+   100
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "element.smoke.impact_puff",
+  "variant": "pro",
+  "chapter": "2.25",
+  "family": "element",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "Puff: v1 texture -> kit.ribbon_swoosh",
+   "GroundRing: texture.role 'kit.frosting_ring' -> 'kit.x.swirl_ring' (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Puff": {
+    "sizePeak": 3.0,
+    "studs1x": 3.0,
+    "studs2x": 6.0,
+    "H1x": 0.6,
+    "H2x": 1.2
+   },
+   "DustFan": {
+    "sizePeak": 4.061,
+    "studs1x": 4.061,
+    "studs2x": 8.122,
+    "H1x": 0.812,
+    "H2x": 1.624
+   },
+   "GroundRing": {
+    "sizePeak": 7.456,
+    "studs1x": 7.456,
+    "studs2x": 14.912,
+    "H1x": 1.491,
+    "H2x": 2.982
+   }
+  },
+  "movers": {
+   "DustFan": {
+    "reach_exp": 3.333,
+    "reach_half": 4.809,
+    "t90_exp": 0.256,
+    "t90_half": 0.369,
+    "lifetimeMax": 1.0
+   }
+  },
+  "planes": {
+   "GroundRing": {
+    "deg": 14.996,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {
+   "Puff": [
+    20.0,
+    20.0
+   ],
+   "DustFan": [
+    16.0,
+    53.333
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    1.028,
+    "DustFan",
+    "mote"
+   ],
+   [
+    1.0,
+    "Puff",
+    "puff"
+   ],
+   [
+    0.0,
+    "GroundRing",
+    "mote"
+   ]
+  ],
+  "emitTotals": {
+   "Puff": {
+    "perCopy": 10,
+    "instances": 1,
+    "total": 10
+   },
+   "DustFan": {
+    "perCopy": 10,
+    "instances": 1,
+    "total": 10
+   },
+   "GroundRing": {
+    "perCopy": 4,
+    "instances": 1,
+    "total": 4
+   }
+  }
+ }
+}

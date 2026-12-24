@@ -70,6 +70,7 @@ The owner praised this loop and asked that the skill keep it. Before any compare
 - **The key comes only from the env var** `ROBLOX_OPEN_CLOUD_API_KEY`. Never echo it; pipe upload output through `grep -viE 'token|key'`.
 - **Log every id** in `upload-log.txt` and in `models/asset-ids.md`, with the names actually used in Studio (check the staged names after insert; don't write the planned ones).
 - **Upload group-owned** (`creationContext.creator.groupId`).
+- **Check the creator before `asset upload`.** The tool uploads as the env creator (`ROBLOX_OPEN_CLOUD_CREATOR_ID` / `_TYPE`). Read `game.CreatorType` and `game.CreatorId` in `script run`; when the place is group-owned and the env creator is a user, use the group route in `studio-gotchas.md` (the `asset upload` line) instead.
 
 ## 6. Swap into the place
 Follow `art-swap.md` step by step: snapshot, stage, archive, place, keep FX and tags, `Placeholder = false`, set PrimaryPart, then verify.
@@ -98,8 +99,9 @@ Follow `art-swap.md` step by step: snapshot, stage, archive, place, keep FX and 
 Do each step that has something to record; skip it when there is nothing (a question, a log read, a status check). Never make filler commits, lessons or memories.
 1. **Project repo**: if files changed, commit the sources, previews, docs and the asset-ids. The message says what changed and why. End it with the Co-Authored-By line from the session. No secrets.
 2. **This skill**: if the task hit a new failure or found a new method, append it to `LESSONS.md`, update the matching reference, then commit and push from the worktree branch, never from `main`.
-3. **Memory**: if a project fact or decision changed, update the local project-state file and `memory_save` to shared memory with `supersedes` on the old fact. Never store keys.
-4. **Docs**: if there is a result to file, the zone audit, the design doc, or the issue on GitHub gets the result and its numbers.
+3. **The two backlogs**, in the same PR: hand-written code another game would reuse and Gaxia lacks → `backlog-gaxia-packages.md`; work sent back twice or more, or a tool worked around → `backlog-tools-and-skills.md`.
+4. **Memory**: if a project fact or decision changed, update the local project-state file and `memory_save` to shared memory with `supersedes` on the old fact. Never store keys.
+5. **Docs**: if there is a result to file, the zone audit, the design doc, or the issue on GitHub gets the result and its numbers.
 
 ## 10. Definition of done
 - [ ] Every item of the owner's list, mid-turn messages included, is closed or reported as open with a reason.

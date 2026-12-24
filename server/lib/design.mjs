@@ -28,7 +28,7 @@ const FETCH_TIMEOUT_MS = 20_000;            // per request, headers and body
 const MAX_RETURN = 3_700_000;               // raw bytes per image returned to the model (~5 MB base64)
 const VIEWABLE = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 const EXT = { "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "image/svg+xml": ".svg", "image/avif": ".avif", "image/bmp": ".bmp" };
-const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) roblox-mcp-design/7";
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) gaxia-rbx-tools-design/8";
 
 // ── storage ────────────────────────────────────────────────────────────────
 

@@ -1,6 +1,305 @@
-# Roblox MCP (v7.14.9)
+# Gaxia RBX Tools (v8.14.1)
 
 🇬🇧 [English README](README.md)
+
+### v8.14.1 — แชตในแอป Claude และ Codex นำเข้าโมเดลแบบมีสีได้
+
+- **ปัญหาเดิม:** แชตในแอป Claude (ที่ไม่ใช่ Code tab) และ Codex เปิด server โดยไม่ส่ง Open Cloud key ที่ตั้งไว้ใน Windows มาให้ `asset import` จึงเอาเข้ามาได้แค่รูปทรงสีเทา และบอกว่าเครื่องไม่มี key (#235)
+- **ตอนนี้:** บน Windows ถ้า server ไม่ได้รับตัวแปร `ROBLOX_OPEN_CLOUD_*` มาเลย จะอ่านจากตัวแปรผู้ใช้ของ Windows เอง แชตในแอปและ Codex จึงใช้ `asset upload`, `animation publish` และ `monetize` ได้ด้วย
+- **ปิดได้:** ตั้ง `ROBLOX_OPEN_CLOUD_API_KEY` เป็นค่าว่างใน config ของ server
+- **session บน cloud เหมือนเดิม:** ใช้ key ได้แค่ตอน `asset import`
+- **ข้อความเตือน:** บอกว่าต้องตั้ง key ที่ไหน และถ้านำเข้าโดยไม่มี key จะบอกว่าโมเดลเข้ามาแค่ส่วนไหน
+- **ยังไม่ได้ทดสอบ:** แชตจริงในแอป และการอัปโหลดขึ้น Roblox จริงด้วยวิธีนี้
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วเปิดแอป Claude ใหม่ plugin ใน Studio, add-on ของ Blender และตัวกลางเปลี่ยนแค่เลขรุ่น
+
+### v8.14.0 — ข้อความกิลด์ผ่านตัวกรอง และไข่ทำตามกฎของสุ่มของ Roblox
+
+- **Gaxia Packages `1.0.0+d35c25a`** (#233) ที่ `install_gaxia` ติดตั้ง
+- **กิลด์:** ชื่อ, tag และคำอธิบายผ่านตัวกรองข้อความของ Roblox แล้ว รวมถึงกิลด์ที่เซฟไว้ก่อนหน้านี้ `Guild.Create` ปฏิเสธชื่อหรือ tag ที่ตัวกรองแก้ ระหว่างที่ตัวกรองไม่ตอบจะแสดง `###` โดยไม่แก้ชื่อที่เซฟไว้ ผู้เล่นสร้างกิลด์และแก้คำอธิบายได้อย่างละครั้งต่อ 60 วินาที
+- **ไข่สัตว์เลี้ยง:** `Pet.BuyEgg` ถาม `PolicyService` ก่อนตัดเงิน ผู้เล่นที่ Roblox ไม่ให้ซื้อของสุ่มจะซื้อไม่ได้และไม่เสียเงิน หน้าต่างสัตว์เลี้ยงแสดงโอกาสของทุกตัวก่อนซื้อ
+- **ต้องทำในเกม:** ไข่ทุกใบนับเป็นของสุ่มแบบจ่ายเงินเป็นค่าเริ่มต้น เกมที่ Robux ซื้อเงินของไข่ไม่ได้เลยให้ตั้ง `EConfig.Set("Pets.PaidEggs", false)` ส่วนไข่ที่วางในแมพต้องมีป้ายบอกโอกาส (`Pet.GetOddsText`) ดูคู่มือ pets ขั้นที่ 3
+- **กล่องสุ่มของเกมเอง:** ฟังก์ชันใหม่ใน `Loot` คือ `CanBuyPaidRandom`, `GetOdds`, `DescribeOdds` และ `IsPaidRandomBlocked`
+- **จำนวนที่ผิดปกติ:** `Inventory.Remove` ไม่รับจำนวนติดลบหรือ NaN, เทรดที่ทำให้ของหรือเงินเกินเพดานถูกปฏิเสธก่อนย้ายของ (เดิมส่วนเกินหาย), `Level.AddXP` ไม่รับ NaN หรือค่าอนันต์ และโล่จาก `Raid` ไม่ทับโล่ที่ยาวกว่า
+- **คู่มือต่อสู้:** ดาเมจของดาบและซอมบี้ลงตอนอาวุธถึงเป้า
+- **ยังไม่ได้ทดสอบ:** การติดตั้งชุดนี้ใน Studio และตัวกรองข้อความกับ `PolicyService` ในเกมที่ publish แล้ว
+
+**อัปเดต:** อัปเดต plugin ใน Claude เกมที่มี Gaxia อยู่แล้วต้องสั่ง `install_gaxia` ด้วย `force: true` (การแก้ไขในโฟลเดอร์ Gaxia จะหาย) plugin ใน Studio, add-on ของ Blender และตัวกลางเปลี่ยนแค่เลขรุ่น
+
+### v8.13.0 — Claude บนเว็บรันคำสั่งบนคอมได้ เมื่อเจ้าของเครื่องเปิดให้
+
+- **tool ใหม่ `shell` ผ่านตัวกลาง (companion):** Claude บน claude.ai รัน PowerShell บนคอมที่จับคู่ไว้ได้ คำสั่งที่ใช้เวลานานรันต่อได้ถึง 60 นาที แล้วกลับมาดูผลหรือสั่งหยุดทีหลังได้ แม้จาก session อื่นของบัญชีเดียวกัน
+- **ปิดไว้ตั้งแต่แรก:** เปิดได้ด้วย `allow-shell` ที่คนหน้าเครื่องต้องรันเองและพิมพ์ yes เท่านั้น cloud เปิดเองไม่ได้ ถ้าจับคู่ใหม่ต้องเปิดใหม่
+- **ก่อนเปิดต้องรู้:** Claude จะทำได้ทุกอย่างที่คุณทำได้บนเครื่องนั้น โดยไม่ถามก่อนแต่ละคำสั่ง รวมถึงอ่านและลบไฟล์ และอ่านรหัสหรือ key ที่บัญชี Windows ของคุณอ่านได้ ใครเข้าบัญชีหรือเซิร์ฟเวอร์ cloud ได้ก็ทำได้เหมือนกัน และหน้าเว็บที่ Claude อ่านอาจหลอกให้รันคำสั่งอันตราย ถ้าไม่จำเป็นให้ปิดไว้
+- **ปิดได้ทันที:** `deny-shell`, Disconnect ใน Studio หรือถอนเครื่องบนเว็บ จะหยุดคำสั่งที่รันอยู่พร้อมโปรแกรมที่มันเปิด และลบผลลัพธ์ที่เก็บไว้ ถ้าตัวกลางติดต่อ cloud ไม่ได้ 2 นาที คำสั่งก็หยุดเช่นกัน โปรแกรมที่ได้สิทธิ์ผู้ดูแล งานตั้งเวลาของ Windows และงานที่ส่งต่อให้โปรแกรมที่เปิดอยู่แล้วจะไม่ถูกหยุด
+- **บันทึกทุกคำสั่ง:** อยู่บนเครื่องที่ `%LOCALAPPDATA%\Roblox-MCP\shell.log` ส่วน cloud บันทึกแค่ว่ามีการใช้ `shell` ไม่บันทึกตัวคำสั่ง
+- **ไอแลนด์ใน Studio:** ถ้ากด Disconnect แล้วเครื่องบันทึกไม่ได้ แถว Cloud จะบอกว่ายังจับคู่อยู่และให้กดอีกครั้ง
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วติดตั้งตัวกลางซ้ำ รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) และ reload plugin ใน Studio add-on ของ Blender เปลี่ยนแค่เลขรุ่น ถ้าอยากใช้ `shell` ให้เปิดใน PowerShell นอกแอป Claude:
+
+```powershell
+node "$env:USERPROFILE\.gaxia-rbx-tools\8.13.0\companion\install.mjs" allow-shell
+```
+
+### v8.12.2 — เขียนสคริปต์ยาวแล้วไม่วางผิดที่เมื่อเกมถูกแก้ระหว่างรอ
+
+- **สคริปต์ยาว 200000 ตัวอักษรขึ้นไป** (#227): Studio ใช้เวลาเขียนข้อความยาวขนาดนี้ และอาจหยุดรอให้กดอนุญาต ระหว่างนั้นเกมอาจถูกแก้ `script write` ที่สร้างสคริปต์และ `script sync` ที่แทนที่สคริปต์จึงตรวจ path ซ้ำหลังเขียนข้อความเสร็จ ถ้ามีสคริปต์ชื่อเดียวกันโผล่มา หรือ path ถูกย้าย เปลี่ยนชื่อ หรือลบ จะแจ้งแทนการวางสคริปต์ผิดที่หรือซ้ำชื่อ สคริปต์ที่สั้นกว่านี้ทำงานเหมือนเดิม
+- **skill เรื่องการโจมตี** (#228, #229): ดาเมจเกิดตอนกระสุนถึงเป้าหมายหรืออาวุธแตะตัว ไม่ใช่ตอนกดหรือตอนปล่อย มีตัวอย่างโค้ดฝั่ง server ใน `audio-vfx`
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วรัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) และ reload plugin ใน Studio add-on ของ Blender และตัวกลางเปลี่ยนแค่เลขรุ่น
+
+### v8.12.1 — `asset import` เข้าเกมของกลุ่มได้แล้ว
+
+- **เกมของกลุ่ม:** เดิม `asset import` อัปโหลดเป็น asset ของบัญชีที่ตั้งไว้ใน `ROBLOX_OPEN_CLOUD_CREATOR_ID` เกมของกลุ่มจึงโหลดไม่ได้ (`Requester does not have permission`) ตอนนี้ถ้าเกมที่เปิดอยู่เป็นของกลุ่ม asset จะเป็นของกลุ่มนั้น ทั้งจาก session บนเครื่องและจาก claude.ai ผ่านตัวกลาง key ต้องมีสิทธิ์สร้าง asset ในกลุ่ม เกมส่วนตัวใช้บัญชีที่ตั้งไว้เหมือนเดิม
+- **ไม่มี asset ค้าง:** ถ้า Studio ไม่ตอบ หรือ plugin เก่าจนบอกเจ้าของเกมไม่ได้ จะไม่อัปโหลดเลย
+- **skill `audio-vfx`:** เอฟเฟกต์ตอนโดนยิงเล่นที่ตัวเป้าหมายและตามเป้าหมายที่เคลื่อนที่ (#223)
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วติดตั้งตัวกลางซ้ำ plugin ใน Studio และ add-on ของ Blender เปลี่ยนแค่เลขรุ่น
+
+### v8.12.0 — free trial ของ game pass ไม่นับเป็นการซื้อ และ ragdoll ใช้กับตัวละครรุ่นใหม่ได้
+
+- **Gaxia Packages `1.0.0+63f1a7c`** (#222) ที่ `install_gaxia` ติดตั้ง
+- **Free trial ของ game pass:** เดิมการเริ่ม trial ยิง `OnGamePassPurchased` เกมที่ให้ของถาวรตรงนั้นจึงแจกฟรี ตอนนี้ยิงเฉพาะการซื้อจริง มี signal ใหม่ `OnGamePassTrialStarted` และฟังก์ชันใหม่ `HasPurchasedGamePass` เกมที่ขาย pass แบบมี free trial ต้องเชื่อม signal ใหม่ ไม่อย่างนั้นสิทธิ์ของ trial จะเริ่มตอนเข้าเกมรอบถัดไป ร้านค้าที่ตั้ง `gamePassReq` ยังเปิดให้คนที่ใช้ trial เหมือนเดิม
+- **Ragdoll:** ใช้กับตัวละคร Avatar Joint Upgrade (`AnimationConstraint`) ได้แล้ว เดิม `Enable` ตอบ `true` แต่ตัวละครไม่ล้ม Roblox จะบังคับ joint แบบใหม่กับเกม R15 ทุกเกมในวันที่ 2027-02-18
+
+**อัปเดต:** อัปเดต plugin ใน Claude เกมที่มี Gaxia อยู่แล้วต้องสั่ง `install_gaxia` ด้วย `force: true` (การแก้ไขในโฟลเดอร์ Gaxia จะหาย) plugin ใน Studio, add-on ของ Blender และตัวกลางเปลี่ยนแค่เลขรุ่น
+
+### v8.11.0 — Claude บนเว็บส่งโมเดลจาก Blender เข้า Studio ได้
+
+- **Blender → Studio จาก claude.ai:** `blender_export export` กับ `asset import` ใช้ผ่านตัวกลาง (companion) ได้แล้ว โดยตั้งแค่ชื่อโมเดล เช่น `chest` ทั้งสองคำสั่ง ตัวกลางเลือกที่เก็บไฟล์เอง cloud จึงอ่านหรือเขียนไฟล์อื่นในเครื่องผ่านทางนี้ไม่ได้ และไม่เห็น path ของเครื่อง ใช้ได้เฉพาะ `.glb` และทุก session ใช้ชื่อร่วมกัน export ชื่อซ้ำจะแทนที่โมเดลเดิม
+- **อัปโหลดเข้าบัญชี Roblox ของคุณ:** import ใช้ `ROBLOX_OPEN_CLOUD_API_KEY` และ `ROBLOX_OPEN_CLOUD_CREATOR_ID` ใน environment ของผู้ใช้ Windows ที่ตัวกลางได้ตอนเริ่มทำงาน key อยู่บนเครื่องเท่านั้น และจาก cloud ใช้ได้กับ import นี้อย่างเดียว ถ้าไม่มี key จะเข้ามาแค่บางส่วนของโมเดล ไม่มีสี และผลลัพธ์จะบอก
+- **key ที่วางมาผิด:** key ที่มีช่องว่างหรือขึ้นบรรทัดอยู่ข้างในถูกปฏิเสธก่อนส่ง และไม่ถูกแสดงใน error
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วติดตั้งตัวกลางซ้ำ ถ้าตัวกลางยังเก่า สองคำสั่งนี้จะตอบ `COMPANION_OUTDATED` ส่วน plugin ใน Studio และ add-on ของ Blender ทำงานเหมือนเดิม เปลี่ยนแค่เลขรุ่น
+
+### v8.10.0 — ใช้ Blender จาก Claude บนเว็บได้ และไม่ต้องเปิดหน้าต่าง Blender เอง
+
+- **Blender ผ่านตัวกลาง (companion):** Claude บน claude.ai ใช้เครื่องมือ Blender บนคอมผ่านตัวกลางได้แล้ว ยกเว้น `blender_python` กับคำสั่งที่อ่านหรือเขียนไฟล์บนเครื่อง (save, texture, reference, export) ส่วนหลาย session บนเครื่องใช้ Blender ตัวเดียวกันได้พร้อมกัน คำสั่งทำทีละอันตามลำดับ
+- **Blender แบบไม่มีหน้าต่าง:** ถ้าติดตั้ง Blender ไว้แต่ไม่ได้เปิด คำสั่งแรกจะเปิดให้เองเบื้องหลัง ฉากถูกบันทึกหลังทุกคำสั่งที่แก้ และเปิดกลับมาในครั้งถัดไปแม้ Blender จะค้างหรือปิดไป คำสั่งที่ล้มกลางทางถูกย้อนกลับให้ เมื่อเปิดหน้าต่าง Blender เอง คำสั่งถัดไปจะไปทำในหน้าต่างนั้น ปิดความสามารถนี้ด้วย `BLENDER_HEADLESS=off`
+- **`blender_view render`:** ดูได้ถึง 4 มุมในคำสั่งเดียว (`views`) และดูท่าที่เฟรมใดก็ได้ (`frame`) ส่วน `dummy` วางหุ่น R15 สูง 5 stud ข้างโมเดลไว้เทียบขนาด การเรนเดอร์ไม่รัน File Output ใน compositor ของไฟล์ที่เปิดอยู่ และภาพไม่มีที่อยู่ไฟล์ติดไป
+- **`blender_export check`:** ตรวจเพิ่มเรื่องกระดูกเกิน 4 ชิ้นต่อจุด จุดที่ไม่มีน้ำหนัก สเกลของ armature, UV นอกช่วง 0-1 และ texture ที่ไฟล์หาย
+- **undo:** `blender_scene undo` หรือ Ctrl+Z หนึ่งครั้งย้อนหนึ่งคำสั่งพอดี add-on รุ่นก่อนหน้า (ถึง 8.9) ทำให้ Blender 5.2 ปิดตัวเองได้ตอนกด Ctrl+Z
+
+**อัปเดตตามลำดับนี้:** อัปเดต plugin ใน Claude ทุกตัวบนเครื่องแล้วเปิด session ใหม่ก่อน จากนั้นค่อยติดตั้งตัวกลางซ้ำ เพราะระหว่างที่ตัวกลางรุ่นนี้รันอยู่ plugin บนเครื่องที่เก่ากว่า 8.10 จะใช้เครื่องมือ Blender ไม่ได้ ติดตั้ง add-on ของ Blender ใหม่ด้วย แล้วรัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) และ reload plugin ใน Studio
+
+### v8.9.0 — Gaxia Packages เอา `Maid`, `Janitor` และ `ComponentLegacy` ออก
+
+- **Gaxia Packages `1.0.0+b89ddb2`** (#218): เอา `Gaxia.Maid`, `Gaxia.Janitor` และ `Gaxia.ComponentLegacy` ที่เลิกใช้แล้วออก สกิล scripting แนะนำ `Trove` อย่างเดียว
+
+**เกมที่ใช้ 3 ตัวนี้จะพังเมื่อเปลี่ยนมาใช้ Gaxia ชุดนี้** ก่อนอัปเดตให้ค้นคำว่า `Maid`, `Janitor` และ `ComponentLegacy` ในโค้ดเกม แล้วเปลี่ยนการเก็บกวาดไปใช้ `Gaxia.Trove`
+
+place ที่ติดตั้ง Gaxia ชุดเก่าจะแจ้ง `GAXIA_PRESENT`: ใช้ `script install_gaxia` กับ `force: true` เมื่อเจ้าของเกมยอม (ไฟล์ที่เคยแก้ในโฟลเดอร์ Gaxia จะหาย) เซิร์ฟเวอร์และ client ต้องใช้ Gaxia ชุดเดียวกัน จึงต้อง publish ทุก place ที่ teleport หากันพร้อมกัน หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio
+
+### v8.8.0 — Gaxia Packages ชุดใหม่ (กล้องมุมบน, การแตะ, วางอาคาร, Jecs) และปุ่มกดในเทสต์ที่มองเห็นได้
+
+- **Gaxia Packages `1.0.0+e218eb1`** (#215):
+  - package ใหม่ `Pointer`: แตะ ลาก ซูม (ล้อเมาส์และ pinch) และ hover โดยไม่นับการกดที่ UI รับไปแล้ว
+  - `Gaxia.Camera` มีกล้องมุมคงที่ (`StartRig`/`StopRig`) เลื่อนและซูมจาก Pointer กำหนดขอบเขตและความกว้างที่มองเห็นได้
+  - `Placement` มีพื้นที่แบบตั้งชื่อ (หมุนและแบ่งโซนได้) `Move` ที่คง id เดิม และ `Ghost` ฝั่ง client พร้อม playbook ใหม่ `top-down-camera-and-building`
+  - package ใหม่ `Jecs`: ระบบ ECS (jecs v1.0.15)
+  - `Gaxia.Input` ทำงานบน Input Action System โดย API เดิมไม่เปลี่ยน
+- **`playtest input` แสดงบนจอเกม:** เห็นปุ่มที่กด วงเคอร์เซอร์ และจุดที่คลิก และเล็ง GUI ด้วยชื่อหรือ path (`gui`) พิมพ์ข้อความ (`type_text`) กับหมุนล้อเมาส์ (`scroll`) ได้ (#214)
+- **สคริปต์ยาวตั้งแต่ 200,000 ตัวอักษร:** `script write` และ `script sync` สร้างได้แล้ว เดิม Studio ปฏิเสธ (#216)
+- **สกิล animation:** ทำคลิป R6 เป็นโค้ดใน Blender แบบไม่เปิดหน้าต่าง แล้วได้ `.rbxmx` สำหรับโปรเจกต์ Rojo (#217)
+
+เกมที่ใช้ Gaxia ชุดเก่าควรรู้ก่อนเปลี่ยน:
+
+- `Input`: action ที่ผูกหลายปุ่มส่ง `"Begin"`/`"End"` คู่เดียว แทนหนึ่งคู่ต่อปุ่ม
+- `Placement`: `CanPlace`/`Place` ปฏิเสธของที่ไม่เคยผ่าน `DefineObject` (`"unknown object"`), เหตุผล `"no plot assigned"` เปลี่ยนเป็น `"no area"` และ `OnRemove` มี argument ที่สาม
+
+place ที่ติดตั้ง Gaxia ชุดเก่าจะแจ้ง `GAXIA_PRESENT`: ใช้ `script install_gaxia` กับ `force: true` เมื่อเจ้าของเกมยอม (ไฟล์ที่เคยแก้ในโฟลเดอร์ Gaxia จะหาย) เซิร์ฟเวอร์และ client ต้องใช้ Gaxia ชุดเดียวกัน จึงต้อง publish ทุก place ที่ teleport หากันพร้อมกัน หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio
+
+### v8.7.0 — ตัวกลางบนคอม: สั่ง Studio จาก Claude บนเว็บได้โดยไม่ต้องเปิด Claude ที่เครื่อง
+
+- **ตัวกลาง (companion):** โปรแกรมเล็ก ๆ ที่รันบนคอมตอนเข้า Windows จับคู่กับ `https://rbx.gaxia-studio.com` ครั้งเดียว แล้ว Claude บน claude.ai (connector "Gaxia RBX Tools (cloud)") สั่ง Studio บนเครื่องผ่านมันได้ โดยไม่ต้องเปิด session Claude ที่เครื่อง ติดตั้งด้วย `node <โฟลเดอร์ plugin>\companion\install.mjs install` ใน PowerShell ที่เปิดจาก Start menu (ไม่ใช่ Terminal ในแอป Claude) และถอนด้วย `uninstall` ขั้นนี้ยังไม่ให้ cloud แตะไฟล์บนคอม ใช้ Blender หรือแก้ `monetize` (#199, #212)
+- **ไอแลนด์ลอยในหน้าตา Gaxia Crew:** แผงของปลั๊กอินเปลี่ยนเป็นไอแลนด์ลอยบน viewport แสดงทั้งเซิร์ฟเวอร์ในเครื่องและ Cloud พร้อมกัน และพับ session ที่ไม่ได้เชื่อมไว้ แถว **Cloud** จับคู่ผ่านตัวกลาง: กด Connect แล้ว Get a pairing code ส่วนการจับคู่ปลั๊กอินกับ cloud ตรง ๆ ที่ทำไว้ก่อนหน้ายังใช้ได้ แต่สร้างใหม่ไม่ได้แล้ว (#199)
+- **session จาก cloud ทำงานร่วมกับ session บนเครื่อง:** session บนเครื่องมาก่อนเสมอ ส่วน session จาก cloud เข้า Studio เองเฉพาะ place เดิม ตามไปหน้าต่างเดิมเมื่อ Studio reload ปลั๊กอิน และกด Disconnect ในแผงแล้วจะไม่กลับเข้ามาเอง (#199, #212)
+- **ภาพจาก Studio ไม่ค้างแล้ว:** Studio ส่งข้อมูลได้ครั้งละไม่เกิน 1 MB ปลั๊กอินจึงย่อ screenshot ให้พอดีเอง และผลลัพธ์อื่นที่ใหญ่เกินจะได้ `RESULT_TOO_LARGE` ทันที แทนการรอจนหมดเวลา (#199)
+
+หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio ถ้าติดตั้งตัวกลางไว้ ให้รันคำสั่งติดตั้งซ้ำเพื่อให้ได้รุ่นใหม่ ระหว่างที่ session บนเครื่องยังใช้เซิร์ฟเวอร์รุ่นเก่า ไอแลนด์จะบอกว่าเข้าถึงตัวกลางไม่ได้ จนกว่า session เหล่านั้นจะเปิดใหม่
+
+### v8.6.0 — Gaxia Packages ชุดใหม่: package Round
+
+- **Gaxia Packages `1.0.0+7cde707`:** เพิ่ม package `Round` (`GaxiaServer.Round` และ `Gaxia.Round`) สำหรับเกมที่เล่นเป็นรอบหรือเป็น wave: แต่ละรอบมีช่วงต่อกันพร้อมเวลา, วนนับ wave ได้, เซิร์ฟเวอร์เดียวรันได้หลายรอบพร้อมกันโดยแต่ละรอบมีนาฬิกาของตัวเอง และ client อ่านสถานะกับเวลาที่เหลือได้ พร้อม playbook ใหม่ `waves-per-plot` (เวฟแยกตาม plot ของผู้เล่น) และ `rounds-and-teams` ที่เขียนใหม่ให้ใช้ Round; ลบ anti-cheat detector `RemoteRate` ที่ไม่ได้ใช้ออก เพราะ `Net` จำกัดความถี่ของ remote ทุกตัวอยู่แล้ว (#210)
+
+place ที่ติดตั้ง Gaxia ชุดเก่าจะแจ้ง `GAXIA_PRESENT`: ใช้ `script install_gaxia` กับ `force: true` เมื่อเจ้าของเกมยอม (ไฟล์ที่เคยแก้ในโฟลเดอร์ Gaxia จะหาย) เซิร์ฟเวอร์และ client ต้องใช้ Gaxia ชุดเดียวกัน จึงต้อง publish ทุก place ที่ teleport หากันพร้อมกัน หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio
+
+### v8.5.0 — Gaxia Packages ชุดใหม่ และชุดสร้างสัตว์ Soft Facet
+
+- **Gaxia Packages `1.0.0+5545fd1`:** แก้ระบบจับคู่และคำเชิญปาร์ตี้: `PollMatch` ไม่จับปาร์ตี้เดียวเข้าสองแมตช์เมื่อหลายเซิร์ฟเวอร์ poll พร้อมกัน, คืนปาร์ตี้เข้าคิวเมื่อ `ReserveServer` ล้ม และจับเฉพาะปาร์ตี้ที่รอ place เดียวกัน; `Party.Unqueue` ไม่ชนกับการจับคู่ที่กำลังทำอยู่; เพิ่ม Net buffer codec (`Core.NetCodec`) ซึ่งเซิร์ฟเวอร์และ client ต้องใช้ชุดเดียวกัน (#208)
+- **roblox-creatures:** ชุดสคริปต์ Blender สร้างสัตว์ Soft Facet จาก view sheet หกมุม พร้อมตัวอย่าง axolotl และ betta (#207)
+
+place ที่ติดตั้ง Gaxia ชุดเก่าจะแจ้ง `GAXIA_PRESENT`: ใช้ `script install_gaxia` กับ `force: true` เมื่อเจ้าของเกมยอม (ไฟล์ที่เคยแก้ในโฟลเดอร์ Gaxia จะหาย) หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio
+
+### v8.4.1 — แก้ Studio ต่อ server ในเครื่องไม่ติด
+
+- **Studio plugin:** ต่อ server ในเครื่องผ่าน `localhost` แทน `127.0.0.1` เพราะ Roblox Studio รุ่นปัจจุบันปฏิเสธคำขอไปที่ IP ภายใน (`Request to private/reserved IP addresses is not allowed`) ทำให้ panel ขึ้น OFFLINE และ `studio list` ว่าง (#201)
+
+หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio คำสั่งเชื่อมต่อยังคงเดิม
+
+### v8.4.0 — ตรวจโมเดลเทียบเรฟใน Blender และ Roblox Studio
+
+- เพิ่ม `roblox-visual-reviewer` ให้ตรวจภาพรวม สัดส่วน รูปทรง สีและแสง พื้นผิว และรายละเอียดจากภาพเรนเดอร์ Blender และภาพจริงใน Studio พร้อมจัดลำดับจุดที่ควรแก้และตรวจว่ารุ่นใหม่ยังรักษาจุดที่ผู้ใช้ชอบไว้ (#204)
+- เพิ่ม 4 สกิล ได้แก่ `reference-design` สำหรับเตรียมภาพต้นแบบหลายมุม `reference-matching` สำหรับเทียบภาพ `model-baking` สำหรับเบกแสงและสีลงเมช และ `roblox-creatures` สำหรับงานสัตว์และตัวอย่างการปั้น
+- Orchestrator แยกผู้ตรวจกับผู้สร้าง ตรวจซ้ำหลังนำเข้า Studio และจำกัดการแก้อัตโนมัติที่ได้รับอนุญาตไว้รวม 3 รอบต่อชุดงาน คำขอให้ตรวจอย่างเดียวจะจบที่รายงาน
+- เพิ่มเครื่องมือเทียบภาพแบบออฟไลน์ ตรวจข้อมูลเมช และเตรียมพรีวิวสีใน Studio โหมด Edit
+
+คำสั่งเชื่อมต่อ Studio และ Blender ยังคงเดิม
+
+### v8.3.1 — คลิกใน Playtest ด้วย VirtualInput ไม่ยึดเมาส์ของผู้ใช้
+
+- **skill `studio-tools`:** agent คลิก พิมพ์ และลากในเทสต์ผ่าน VirtualInput ใน `client_code` ของ `playtest run` คู่กับ `virtual_pointer: true` ที่วาดเคอร์เซอร์ให้เห็น ใช้ `playtest input` ซึ่งขยับเมาส์จริงของ Windows ได้เฉพาะเมื่อผู้ใช้ไม่อยู่ที่เครื่องหรือตกลงแล้ว แก้ข้อความเดิมที่ผิดว่า `client_code` ใช้ VirtualInput ไม่ได้ และเพิ่มสคริปต์ถ่ายภาพหน้าต่าง Studio ระหว่างรันเทสต์โดยไม่แตะเมาส์ (#202)
+
+### v8.3.0 — script sync ที่ไม่ทับงานใน Studio และ breakpoint ระหว่าง playtest
+
+- **Script sync ไม่ทับงานใน Studio:** `script sync` เทียบ 3 ทางระหว่างไฟล์ Studio และฐานใน git เขียนเฉพาะส่วนที่ไฟล์เปลี่ยน เก็บงานที่คนอื่นแก้ใน Studio ไว้ ถ้าแก้ชนกันจะแจ้ง `SYNC_CONFLICTS` และไม่เขียนอะไรเลย ส่วน `script sync_pull` ดึงงานจาก Studio กลับมาเป็นไฟล์บน branch `studio` (#184)
+- **`playtest debug`:** ตั้ง breakpoint ระหว่าง playtest ได้ทั้งฝั่ง server และ client เก็บ stack, ตัวแปร, `watch` และค่าทีละบรรทัด แล้วรันต่อเองโดยไม่ต้องกด Resume (#187)
+- **สกิลใหม่ `luau-code-search` และ `roblox-project-setup`:** ค้นโค้ด Luau ด้วยความหมาย และตั้งโปรเจกต์เกมให้ใช้ Rojo, git และ codegraph การค้นต้องตั้ง API key ในแต่ละเครื่องก่อน (#195, #196)
+- **แก้ไข:** ตัวตรวจ Luau ใน Claude Code ไม่แจ้ง error ปลอมกับโค้ด `--!strict` ที่ถูกต้องแล้ว (#194) และสกิล Blender ระบุให้ใช้ Cycles เมื่อ render แบบไม่เปิดหน้าต่าง (#193)
+- **ต้องอัปเดตคู่กัน:** server กับ Studio plugin คุยกันด้วยรูปแบบใหม่ หลังอัปเดตให้ติดตั้ง Studio plugin ใหม่แล้ว reload ทุกหน้าต่าง ถ้า plugin เก่าค้างอยู่ `script sync` จะหยุดและแจ้ง `PLUGIN_OUTDATED` โปรเจกต์ที่เคย sync อาจเจอ `no_base` หรือ `kept_studio` ในครั้งแรก
+
+### v8.2.0 — กระดานกลางสำหรับหลาย session และ luau-lsp ในตัว
+
+- **Agent board:** หลาย session ที่ทำงานใน repo เดียวกันจองไฟล์และฝากข้อความผ่านกระดานกลาง แทนการส่งข้อความปลุกกัน hook เตือนและหยุดหนึ่งครั้งเมื่อจะแก้ไฟล์หรือ push ชนกับที่ session อื่นจองไว้ ใช้ได้ทันทีหลังอัปเดตและเปิด session ใหม่ (#183)
+- **luau-lsp 1.71.0 มากับ plugin:** Claude Code ตรวจไฟล์ `.luau`/`.lua` ให้หลังแก้ และ `script typecheck` บน Windows ใช้ได้โดยไม่ต้องติดตั้งเพิ่ม ถ้าเคยลง plugin `luau-lsp` แยกไว้ให้ถอนออก เพราะดูแลไฟล์ชนิดเดียวกัน บน macOS ตัวตรวจใน Claude Code ยังใช้ไม่ได้ (#191)
+
+### v8.1.0 — เคอร์เซอร์และตัวแสดงปุ่มกดใน Studio Playtest
+
+- แสดงตำแหน่งคลิกและปุ่มที่ Agent กดผ่าน Studio-native Virtual Input โดยไม่ขยับเคอร์เซอร์ Windows (#188)
+- กฎใหม่ของ skill และ agent ที่ทำ UI และเกม: ออกแบบและทดสอบบนมือถือก่อนทั้งเกม, AnchorPoint กึ่งกลางทุก element, mockup เปิดเป็นหน้าเว็บจริง, stud เป็นสี่เหลี่ยมมุมมน และวาง UI ใน safe area (#182)
+
+### v8.0.0 — เปลี่ยนชื่อเป็น gaxia-rbx-tools และ skill ใหม่ `pixel-fx`
+
+<!-- rename-sweep: keep-start -->
+- **ชื่อใหม่ทั้งหมด:** repo `Gaxia-XP/gaxia-rbx-tools` (เดิม `Gaxia-XP/Roblox-MCP`), plugin และ marketplace `gaxia-rbx-tools` (เดิม `roblox-mcp`) ชื่อ tool เป็น `mcp__plugin_gaxia-rbx-tools_roblox__*` / `mcp__plugin_gaxia-rbx-tools_blender__*` skill และ agent เป็น `gaxia-rbx-tools:<ชื่อ>` เช่น `/gaxia-rbx-tools:setup`
+- **Studio plugin** ไฟล์ชื่อ `GaxiaRbxTools.lua` (เดิม `RobloxMCP.lua`) ปุ่ม toolbar แผง และ log ใน Output ขึ้นว่า **Gaxia RBX Tools** · **add-on ของ Blender** ไฟล์ชื่อ `GaxiaRbxTools_Blender.py` ชื่อในรายการ add-on คือ **Gaxia RBX Tools Blender Bridge**
+- **ไม่เปลี่ยน:** โฟลเดอร์ `%LOCALAPPDATA%\Roblox-MCP` (token, refs, luau-lsp), env `ROBLOX_MCP_*` / `BLENDER_MCP_*`, port 8765/8766, ชื่อ server `roblox` / `blender`
+- **อัปเดตจาก v7.22.0:** ต้องถอน `roblox-mcp@roblox-mcp` แล้วติดตั้ง `gaxia-rbx-tools@gaxia-rbx-tools` ใหม่ ติดตั้ง Studio plugin และ add-on ของ Blender ใหม่ และแก้ allow entry ใน project อื่นที่เขียนชื่อ tool เดิม ทำตามขั้นใน [SETUP.md](SETUP.md#ย้ายเครื่องที่เคยติดตั้ง-roblox-mcp-ก่อน-v800)
+<!-- rename-sweep: keep-end -->
+- **skill ใหม่ `gaxia-rbx-tools:pixel-fx` (#180):** เอาเอฟเฟกต์จาก [pixelfx](https://github.com/patch-gg/pixelfx) (MIT, 244 เอฟเฟกต์) มาเปลี่ยนสี render แล้วส่งออกให้ Roblox ใช้ได้ 2 แบบ:
+  - **sprite sheet** บน `ImageLabel` แบบ Pixelated วางบน `BillboardGui` หรือใน GUI ได้
+  - **flipbook** ของ `ParticleEmitter` สำหรับละอองและ burst
+  - CLI `pixelfx-rbx` (`setup`, `find`, `preview`, `export`, `new`, `check`, `record`) ทำ sheet ไม่เกิน 1024 px ภาพคมไม่มีฝุ่นดำ บันทึก id ที่อัปโหลดกับขนาดที่ Roblox ส่งกลับมาลง manifest และส่ง texture ให้ `roblox-vfx-compose` ได้
+  - โมดูล Luau `PixelSprite` และ `PixelFlipbook` สำหรับเล่นในเกม ทดสอบใน Studio แล้วครบ 4 ข้อ
+  - ต้องมี Node 18+ และ git ครั้งแรกจะ clone pixelfx ตาม commit ที่ pin ไว้ลง `%LOCALAPPDATA%\Roblox-MCP\pixelfx\`
+
+### v7.22.0 — `script sync`: ใส่โค้ดจากไฟล์ Rojo ลง Studio โดยไม่ต้องรัน `rojo serve`
+
+- **`script sync` / `sync_status` / `sync_release` (#177):** agent เอาไฟล์จาก checkout ของโปรเจกต์ Rojo (`default.project.json` + `src/`) ใส่ลง Studio เองก่อนทดสอบ ไม่ต้องรัน `rojo serve`, ไม่ต้องใช้ปลั๊กอิน Rojo และไม่ต้องสลับ port (ต้องมีแค่ `rojo` CLI)
+  - เทียบสคริปต์ตามเนื้อหา เปลี่ยนเฉพาะตัวที่ต่าง ไฟล์ model (`.rbxm`, `.model.json` ฯลฯ) และ `.meta.json` ถูกสร้างใหม่เมื่อไฟล์เปลี่ยน แต่ละครั้งเป็น undo ขั้นเดียว `dry_run` ดูก่อนได้
+  - place ถือโค้ดของ checkout เดียวในแต่ละครั้ง: checkout อื่นจะได้ `SYNC_HELD` จนกว่าจะ `sync_release` หรือว่าง 30 นาที `sync_status` บอกว่าใน place เป็นโค้ด branch/commit ไหน และ `publish_ready` ก่อนเผยแพร่
+  - project ที่ map แค่บางส่วนของ service จะไม่ลบของที่ Studio มีอยู่นอกนั้น
+- **studio list แสดง placeId จริง (#173):** เดิมทุกหน้าต่างขึ้นเป็น 0
+- **วัด union ตามตำแหน่ง geometry จริง (#174):** bounds, `build lint`, pathfinder และการแปลง mesh ไม่ผิดกับ union ที่ geometry อยู่ห่างจาก Position อีก ProximityPrompt ยังวัดจาก Position ตามที่ engine แสดง
+- **อัปเดตจาก v7.21.0:** อัปเดต plugin roblox-mcp ใน Claude Code แล้ว**ต้องติดตั้ง Studio plugin ใหม่** (`/roblox-mcp:setup` หรือ `.\sync-plugin.ps1`) และ reload ทุกหน้าต่าง Studio ตอนที่ไม่มีคำสั่งรันอยู่ จากนั้นเริ่ม session ของ Claude Code ใหม่ add-on ของ Blender เปลี่ยนแค่เลขเวอร์ชัน
+
+### v7.21.0 — `script typecheck`, `script install_gaxia` และ `playtest walk` แบบเดินตามเส้นทางจริง
+
+- **`script typecheck` (#171):** ตรวจ type ของทุกสคริปต์ใน place (หรือ `scope`/`paths`) ด้วย luau-lsp และ type ของ Roblox API โดย `require` ระหว่าง module ตามกันได้ คืน error พร้อม path และเลขบรรทัด
+  - ไม่ดาวน์โหลดอะไรเอง ถ้ายังไม่ได้ติดตั้งจะตอบ `LUAU_LSP_MISSING` ให้ถามผู้ใช้ก่อน แล้วค่อยเรียกด้วย `install: true` (luau-lsp 1.70.0 ตรวจ SHA-256 ที่ pin ไว้)
+  - instance ที่เข้าถึงผ่าน `game`, `workspace`, `script` เป็น `any` (ข้อจำกัดของ luau-lsp) ต้องประกาศ type ในโค้ด เช่น `:: Humanoid` ถึงจะถูกตรวจ
+- **`script install_gaxia` (#170):** ติดตั้ง Gaxia Packages ที่มากับ roblox-mcp ลงใน place (undo ได้ในขั้นเดียว) พร้อม skill ใหม่ `gaxia-packages` และ agent ใช้ Gaxia ในทุกเกม ชื่อโฟลเดอร์เปลี่ยนเป็น `__GaxPkgs` / `__GaxPkgs_Server` ถ้ามี Gaxia ตัวอื่นอยู่แล้วจะไม่แตะ จนกว่าจะสั่ง `force`
+- **`playtest walk` เดินตามเส้นทางที่วางแผน (#169):** ขับตัวละครผู้เล่นจริงตามเส้นทางจาก `explore route` แล้วรายงานว่าไปถึง ตก ติด ตาย หรือหมดเวลา ตรงไหน รองรับปีน truss, ว่ายน้ำ, กด ProximityPrompt เปิดทาง และขี่แพลตฟอร์มเคลื่อนที่ แบบเดิมยังใช้ได้ด้วย `engine = "npc"`
+- **อัปเดตจาก v7.20.0:** อัปเดต plugin roblox-mcp ใน Claude Code แล้ว**ต้องติดตั้ง Studio plugin ใหม่** (`/roblox-mcp:setup` หรือ `.\sync-plugin.ps1`) และ reload ทุกหน้าต่าง Studio ตอนที่ไม่มีคำสั่งรันอยู่ จากนั้นเริ่ม session ของ Claude Code ใหม่ add-on ของ Blender เปลี่ยนแค่เลขเวอร์ชัน
+
+### v7.20.0 — รวม skill Roblox จากภายนอกเข้า roblox-mcp
+
+- **skill Assistant ของ Roblox Studio (#167):** ข้อเท็จจริงจาก skill ในตัว Studio Assistant 22 ตัว เขียนใหม่เป็นคำของเราเป็น reference ที่โหลดเมื่อจำเป็น (scripting: server authority, receipts, streaming, config/analytics, permissions/Open Cloud, unit tests, debugging, profiling, input actions; building: scene health; ui-design: device testing; studio-tools: virtual input, network simulator; asset-vetting: finding and importing; roblox-dev: UGC validation) ชื่อเครื่องมือแปลเป็นของ roblox-mcp แล้ว ข้าม generator 2 ตัวและ create-skill
+- **skill MIT (#167):** roblox-dev ของ ivar-anon (strict typing, architecture, datastores, security, testing, performance, ui) และ game-trend-skills ของ malicaki (social scouting, game metrics, zero-budget launch, build brief) รวมเข้า scripting และ roblox-trends พร้อมเครดิต license อยู่ใน `THIRD_PARTY_NOTICES.md`
+- **skill ใหม่ `roblox-vfx-compose` และ `roblox-vfx-art` (#167):** เอฟเฟกต์ระดับมืออาชีพ: การ์ดเริ่มต้นตามชนิดเอฟเฟกต์, เกณฑ์ตำแหน่งและจังหวะ, lint, พรีวิว 3D และตัวสร้าง texture ของเราเอง (ต้องมี Python + numpy, scipy, Pillow) พร้อมเครื่องมือถ่ายเอฟเฟกต์แบบสโลว์ใน Studio
+- **Blender → animation (#167):** `blender-modeling/references/blender-to-roblox-animation.md` คีย์ rig แบบ part ใน Blender แล้วส่งเข้า `animation create` โดยไม่ต้อง import เอง
+- **คู่มือ VFX แนวอนิเมะ (#167):** `audio-vfx/references/style-anime.md` เขียนใหม่ทั้งไฟล์เป็นคำของเรา texture id ของคนอื่นเหลือแค่ในตาราง preview-only
+- **อัปเดตจาก v7.19.0:** อัปเดต plugin roblox-mcp ใน Claude Code เพื่อรับ skill ใหม่ โค้ด Studio plugin และ add-on ของ Blender เปลี่ยนแค่เลขเวอร์ชัน (ติดตั้ง Studio plugin ใหม่ด้วย `/roblox-mcp:setup` หรือ `.\sync-plugin.ps1` เมื่อสะดวก)
+
+### v7.19.0 — skill ใหม่ `ui-handbook`: ชุด UI ที่ใช้ได้กับทุกเกม
+
+- **skill ใหม่ `ui-handbook` (#162):** ชุด UI กลางที่ไม่ผูกกับเกมไหน มีคู่มือภาคสนาม (ขนาดจอ, safe area, แถบบนของ Roblox, จุดอับบนมือถือ, บั๊กที่เจอบ่อยพร้อมวิธีแก้) และ component Luau ที่หยิบไปใช้ทีละตัวได้ (Theme, Panel, SafeArea, WindowStack, SideRail, CardGrid, Motion, Toast) พร้อม use case สำหรับเกมหลายแนว
+- **`ui-handbook` (#163):**
+  - Theme มีหน้าตาให้เลือก 3 แบบ (Cartoon, Clean, Neon) ขอบ ไล่สี และเงาทำจาก `UIStroke` / `UIGradient` / `UIShadow` ไม่ใช้ Frame ซ้อนหลอก ๆ (คู่มือใหม่ `guide/styling.md`)
+  - ขอบ เงา และมุมโค้งย่อตามความสูงจอ (`Theme.pxScale`) บนมือถือจึงไม่หนาเทอะทะ
+  - SideRail: วางช่องเงินซ้อนเหนือเมนูด้านซ้าย (`header`) บนมือถือจัดให้อยู่ระหว่างแถบบนกับ thumbstick เว้นระยะแนวตั้ง และแถวขวาไม่ทับปุ่มกระโดด
+  - Toast บนจอเตี้ยไม่บังปุ่มซื้อในหน้าต่าง, CardGrid ปรับขนาดการ์ดได้หลังสร้าง (`setOptions`)
+  - ผ่านการทดสอบด้วย agent ใหม่ที่ไม่มีบริบทมาก่อน 2 รอบ และเช็กใน Play บนจอ Phone_600x262, Galaxy A06 และ HD 1080
+- **อัปเดตจาก v7.18.1:** อัปเดต plugin roblox-mcp ใน Claude Code เพื่อรับ skill ใหม่ แล้วติดตั้ง Studio plugin ใหม่ (`/roblox-mcp:setup` หรือ `.\sync-plugin.ps1`) เพื่อให้เลขเวอร์ชันตรงกับ server (โค้ด plugin และ add-on ของ Blender เปลี่ยนแค่เลขเวอร์ชัน)
+
+### v7.18.1 — panel ของ plugin ไม่โผล่ตอน playtest + กฎขอบขาว Soft Facet
+
+- **Studio plugin (#153):** panel "Roblox MCP" และปุ่มบน toolbar แสดงเฉพาะใน Edit แล้ว ก่อนหน้านี้ทุก playtest มี panel ซ้ำโผล่ขึ้นมา (มักขึ้น "Not connected") และแถวใน panel นั้นจับคู่ session เข้ากับ studio ของ playtest ได้ ตัว plugin ใน playtest ยัง poll ต่อตามเดิม agent จึงยังเข้าถึง playtest ได้
+- **`roblox-dev` (#159):** `soft-facet.md` มีหัวข้อ §0 ใหม่เป็นกฎของเจ้าของ: mesh Soft Facet ทุกชิ้นต้อง bake ขอบขาวเสมอ (ค่า bake, ค่าสำหรับทรงกลม, ลำดับ texture 512 → 1024 → แบ่งชิ้น เพราะ Roblox จำกัด texture ที่ 1024, แจ้งจำนวน texture ก่อนอัปโหลด)
+- **บทเรียน `roblox-dev` (#158):** บทเรียนจากรอบแก้บั๊กมินิเกม (warp ที่ yield, timer ที่ไม่มีจุดจบ, ค่าที่มีหลายจุดเขียน ฯลฯ), เกร็ด Studio/MCP 4 ข้อใน `studio-gotchas.md` และ `references/offline-sim.md` ใหม่
+- **อัปเดตจาก v7.18.0:** ติดตั้ง Studio plugin ใหม่ (`/roblox-mcp:setup` หรือ `.\sync-plugin.ps1`) แล้ว Reload plugin ในทุกหน้าต่าง Studio ส่วน add-on ของ Blender เปลี่ยนแค่เลขเวอร์ชัน
+
+### v7.18.0 — `explore route` บอกพิกัดของจุดกระโดดและจุดที่ขวาง + แก้การหาทางนอกคอร์ส
+
+- **`explore route` (#139):**
+  - ท่ากระโดด ท่าทิ้งตัวลง และจุดที่ขวางทาง (blocker) มี `from_at` / `to_at` (`{x, y, z}` ทศนิยม 1 ตำแหน่ง) จึงแยกชิ้นงานที่ชื่อซ้ำกันได้
+  - จุดเริ่มที่เป็นชิ้นของคอร์สนับว่าเข้าคอร์สแล้ว ก่อนหน้านี้แผ่นที่วางบนพื้นนอกคอร์สได้เส้นทางวิ่งบนพื้นนั้นโดยไม่มีคำเตือนว่าออกนอกคอร์ส
+  - เมื่อคอร์สมีจุดที่ไปต่อไม่ได้แล้ว การหาทางอ้อมนอกคอร์สได้เวลา 5 วินาที แทนเวลาที่เหลือทั้งหมด (คอร์สที่ไปไม่ถึงบน Baseplate ใหญ่เคยใช้เวลาเต็ม 30 วินาทีทุกครั้ง) ทางอ้อมที่ต้องค้นนานกว่า 5 วินาทีจึงไม่ถูกหาเจอ คำตอบจะเป็นไปไม่ถึงบนคอร์สและยังค้นทางนอกคอร์สไม่จบ (`stopped: "time"`)
+  - จุดที่ขวางทางบอกช่องถัดไปที่ต้องแก้ ไม่ใช่พื้นที่อยู่ไกลกว่านั้น (เคยบอก Easy -> High กว้าง 21.5 stud ทั้งที่ช่องที่ต้องแก้คือ Easy -> Far กว้าง 9.5 stud เกินระยะที่กระโดดได้ 7.7)
+  - โค้ดที่อ่านค่าจาก place ย้ายไปอยู่ใน `plugin/pathfinder/Place.luau` เรียก `Place.plan(req)` จากนอก plugin ได้
+- **บทเรียนใน `roblox-dev` และ `mocking-up-game-ui` (#151):** สร้าง StyleSheet ใหญ่ด้วย ModuleScript builder, selector `#Name` มีผลทั้งเกม, กล่อง TextScaled ต้องสูง 1.22 เท่าของขนาดฟอนต์ใน mockup, วาดภาพปุ่มบนผืนที่เผื่อขอบแล้วครอปด้วย `ImageRect*`, round roll ที่ทุกจอเห็นตรงกัน, ลำดับคำสั่งและตัวเลข safe area ของ device simulator, `hash` ของเครื่องมือ `script` เป็น FNV-1a 32-bit และวิธีรัน builder ที่แก้แล้วโดยไม่ติดตัวกัน `remote_code`
+- **อัปเดตจาก v7.17.0:** ต้องติดตั้ง Studio plugin ใหม่ (`/roblox-mcp:setup` หรือ `.\sync-plugin.ps1`) แล้ว Reload plugin ในทุกหน้าต่าง Studio ตอนที่ไม่มีคำสั่งกำลังรัน ส่วน add-on ของ Blender เปลี่ยนแค่เลขเวอร์ชัน
+
+### v7.17.0 — `build texture`: ปูลายกริดบนชิ้นงาน + skill ทำ mockup UI ก่อนสร้างจริง
+
+- **`build texture` (#146):** action ใหม่ของ `build` ปูลายซ้ำบนทุกหน้าของชิ้นงานที่อยู่ใต้ `paths` นับเป็น undo ขั้นเดียว
+  - ไม่ใส่ `image`: ใช้ลายกริดในตัว (เส้นขาวบาง ๆ ที่รอยต่อช่อง และเครื่องหมาย + ที่มุมช่อง บนพื้นโปร่งใส สีของชิ้นงานจึงยังเห็น) plugin วาดลายเองใน Studio เป็น**ตัวอย่าง** ไม่อัปโหลดและไม่ถูกเซฟลง place
+  - `publish`: อัปโหลดลายนั้นเป็นรูปในนามเจ้าของ place แล้วใช้รูปที่อัปโหลด ไม่ต้องมีคีย์ Open Cloud และเจ้าของรูปตรงกับเจ้าของ place เสมอ (ถามผู้ใช้ก่อน)
+  - `image`: ใช้รูปซ้ำลายอื่นที่ place โหลดได้
+  - `layout`: `centered` (ช่องจัตุรัสขนาด `tile` stud เศษเท่ากันทั้งสองปลายของหน้า) หรือ `fit` (ช่องเต็มจากขอบถึงขอบ เส้นอยู่ที่ขอบบล็อก)
+  - Texture ที่ชื่อ `name` ถูกแทนที่เมื่อสั่งซ้ำ และ `remove` ลบออก ชิ้นใส ทรงกลม ทรงกระบอก และหน้าที่เล็กกว่า 1.2 stud ถูกข้ามและนับในผลลัพธ์ จำกัด 6,000 Texture ต่อครั้ง
+  - ชิ้นงานที่เกมสร้างตอนเล่นยังต้องให้สคริปต์ของเกมใส่ Texture เอง เครื่องมือเข้าถึงเฉพาะชิ้นที่มีอยู่ใน Edit
+- **skill ใหม่ `mocking-up-game-ui` (#142):** ก่อนสร้างหน้าตา UI ใหม่หรือแต่ง UI ทั้งชุด ให้ทำ mockup HTML 2–3 แบบของ HUD จริง เรนเดอร์เป็น PNG ทับภาพเกมจริงด้วย headless Chrome ตรวจภาพเองก่อนส่ง แล้วให้ผู้ใช้เลือก มีสคริปต์เรนเดอร์ ตารางว่า Roblox สร้างเอฟเฟกต์ไหนได้เองและอันไหนต้องอัปโหลดรูป และตัวอย่างตั้งต้น ชี้มาจาก `roblox-dev` (งาน UI) และ `ui-design` ข้อ 1
+- **บทเรียนใน `roblox-dev` (#143):** ดูตัวอย่าง texture ด้วย EditableImage ก่อนอัปโหลด, `Texture.OffsetStudsU/V` เลื่อนลายสวนทางกับค่า offset พร้อมสูตรจัดลายกึ่งกลาง, `region` ของ `view screenshot` เป็นพิกัดจอ, และขั้นตรวจเจ้าของ place กับบัญชีที่ `asset upload` ใช้ก่อนอัปโหลดทุกครั้ง
+- **อัปเดตจาก v7.16.3:** ต้องติดตั้ง Studio plugin ใหม่ (`/roblox-mcp:setup` หรือ `.\sync-plugin.ps1`) แล้ว Reload plugin ในทุกหน้าต่าง Studio ตอนที่ไม่มีคำสั่งกำลังรัน ส่วน add-on ของ Blender เปลี่ยนแค่เลขเวอร์ชัน
+
+### v7.16.3 — agent ที่เหลือเปิดไฟล์อ้างอิงของ skill ได้
+
+- **`roblox-designer`, `roblox-animator`, `roblox-ui`, `roblox-scripter` ได้เครื่องมือ `Read` (#147):** skill ที่ agent เหล่านี้โหลดมาชี้ไปที่ไฟล์ของตัวเอง เช่น คู่มือสไตล์ และ `references/performance.md` แต่ agent ไม่มี `Read` จึงเปิดไฟล์ไม่ได้ รุ่นนี้เพิ่ม `Read` ในรายการเครื่องมือ แบบเดียวกับ `roblox-fx` ใน v7.16.2
+- **เนื้อหา agent (#147):** เพิ่มหนึ่งประโยคต่อตัว บอกให้เปิดไฟล์ที่ skill ชี้ไป ใต้ base directory ของ skill นั้น
+- **`roblox-tester` ไม่เปลี่ยน:** skill เดียวของมันไม่มีไฟล์ประกอบ
+- **อัปเดตจาก v7.16.2:** เปลี่ยนเฉพาะไฟล์ agent กับเลขเวอร์ชัน ไม่ต้องติดตั้ง Studio plugin หรือ add-on ของ Blender ใหม่
+
+### v7.16.2 — agent `roblox-fx` เปิดไฟล์อ้างอิงของ skill ได้
+
+- **`roblox-fx` ได้เครื่องมือ `Read` (#144):** skill `audio-vfx` ชี้ไปที่ `references/style-pixel.md` และ `references/style-anime.md` แต่ agent ตัวนี้ไม่มี `Read` จึงเปิดไฟล์ไม่ได้ รุ่นนี้เพิ่ม `Read` ในรายการเครื่องมือ แบบเดียวกับ `roblox-builder`
+- **ขั้น Cue sheet (#144):** บอกให้เปิดไฟล์สไตล์ที่ตรงกับงานก่อน เมื่อเป็นเกมแนว pixel หรือ retro หรือเอฟเฟกต์ต่อสู้แนวอนิเมะ
+- **อัปเดตจาก v7.16.1:** เปลี่ยนเฉพาะไฟล์ agent กับเลขเวอร์ชัน ไม่ต้องติดตั้ง Studio plugin หรือ add-on ของ Blender ใหม่
+
+### v7.16.1 — skill `audio-vfx`: คู่มือเอฟเฟกต์ต่อสู้แนวอนิเมะ
+
+- **ไฟล์ใหม่ `skills/audio-vfx/references/style-anime.md` (#140):** คู่มือ "Roblox VFX Design, Complete Edition" ของ lef สำหรับเอฟเฟกต์ปะทะ ฟัน ระเบิด ควันพื้น และออร่า
+  - **เนื้อหา:** หน้าที่ของแต่ละชั้น ชั้นสีดำคู่กับชั้นสี ตาราง LightEmission × Brightness จังหวะสามช่วง สูตรสำเร็จ และการตรวจด้วยเฟรมหยุด
+  - **ส่วนเสริมสำหรับเครื่องมือของ roblox-mcp:** ผลจากเอฟเฟกต์ทดสอบหนึ่งตัวใน Studio เช่น จับภาพด้วย `view screenshot` หยุดเฟรมด้วย slow motion และค่าแฟลชที่ไม่กลบตัวละคร
+  - **ที่มาและสิทธิ์:** คัดลอกจาก repo ของผู้เขียนซึ่งไม่ได้ระบุ license ไฟล์นี้จึงไม่อยู่ใต้ MIT ของ repo และ texture id ในคู่มือเป็นของคนอื่น ใช้ศึกษาและดูตัวอย่างเท่านั้น
+- **`audio-vfx` §1 (#140):** เพิ่มบรรทัดชี้ไปที่คู่มือนี้ ต่อจากสไตล์ pixel
+- **อัปเดตจาก v7.16.0:** เปลี่ยนเฉพาะไฟล์ skill กับเลขเวอร์ชัน ไม่ต้องติดตั้ง Studio plugin หรือ add-on ของ Blender ใหม่
+
+### v7.16.0 — `explore route`: วางแผนเส้นทางเดินและกระโดดจากค่าจริงของตัวละคร
+
+- **`explore route` (#135):** ใน Edit mode ให้จุดหมาย (`goal`) แล้วได้เส้นทางเดิน กระโดด และทิ้งตัวลง จากจุดเริ่มถึงจุดหมาย คำนวณจาก WalkSpeed ความสูงกระโดด และแรงโน้มถ่วงจริงของตัวละคร ยังไม่ขยับตัวละคร เป็นการวางแผนอย่างเดียว
+  - **บอกว่าท่าไหนยากแค่ไหน:** ทุกการกระโดดบอกระยะ ขีดจำกัดจริง และเปอร์เซ็นต์ที่ใช้ไป พร้อมท่าที่ยากที่สุดของเส้นทาง
+  - **ไปไม่ถึงก็บอกเหตุผล:** ระบุช่องแรกที่ข้ามไม่ได้ ว่าไกลเกิน สูงเกิน มีของบัง หรือผ่าน kill part
+  - **อยู่บนด่านก่อน:** ใช้พื้นของด่านก่อนเสมอ ออกนอกด่านเมื่อไม่มีทางอื่น และบอกว่าออกตรงไหน
+  - **สิ่งที่ยังไม่ตัดสิน:** jump pad ของที่หายได้ และของที่ขยับ ถูกรายงานว่ายังไม่ได้นำมาคิด การปีน ว่ายน้ำ และการเดินตามเส้นทางจริงใน playtest ยังไม่มีในรุ่นนี้
+- **อัปเดตจาก v7.15.0:** ต้องติดตั้ง Studio plugin ใหม่ (`/roblox-mcp:setup` หรือ `.\sync-plugin.ps1`) แล้ว Reload plugin ในทุกหน้าต่าง Studio ตอนที่ไม่มีคำสั่งกำลังรัน ส่วน add-on ของ Blender เปลี่ยนแค่เลขเวอร์ชัน
+
+### v7.15.0 — หลาย AI session ทำงานใน Studio เดียวกัน + panel แบบ Run Console
+
+- **Shared Studio (#132):** Claude Code หลาย session ทำงานในหน้าต่าง Studio เดียวกันได้ โดยไม่เขียนทับ ไม่ undo งาน และไม่หยุด playtest ของกันและกัน
+  - **เจ้าของกับสมาชิก:** session แรกที่เชื่อมเป็นเจ้าของหน้าต่าง ตัวอื่นเข้าร่วมด้วย `studio join` หรือให้ผู้ใช้กด Connect ใน panel
+  - **จองพื้นที่:** `studio lease` จอง subtree ที่จะแก้ การเขียนของ session อื่นในส่วนนั้นถูกปฏิเสธ (`LEASED`) ส่วนการอ่านไม่ถูกกัน การจองหมดอายุเองหลังไม่ใช้ 10 นาที (`ROBLOX_MCP_LEASE_IDLE_MS`) และ `studio release` คืนพื้นที่
+  - **Playtest และ undo:** เฉพาะ session ที่เริ่ม playtest เท่านั้นที่หยุดหรือสั่งงานในนั้นได้ (`PLAYTEST_OWNED`) และ undo ย้อนเฉพาะงานของ session ตัวเอง
+  - **รู้ว่าใครทำอะไร:** ผลลัพธ์ทุกคำสั่งใน Studio ที่ใช้ร่วมกันมี `broker_notice` บอกว่า session อื่นแก้อะไรไป และ `studio who` แสดงเจ้าของ สมาชิก การจอง และคำสั่งล่าสุด
+  - **คิวและ timeout:** คิวสลับกันระหว่าง session และ timeout นับจากตอนคำสั่งถึง Studio ไม่ใช่ตอนเข้าคิว
+  - **Broker รีสตาร์ต:** แต่ละ session ได้หน้าต่าง สถานะสมาชิก และการจองคืนเองภายใน 60 วินาที
+- **แยก session ออกจากกันได้ (#132):** แต่ละ session แสดงเป็นชื่อ session ของ Claude Code (ชื่อที่เห็นในแอปหรือที่ตั้งด้วย `/rename`) ตามด้วย `#tag` 6 ตัว แทนชื่อโฟลเดอร์ จึงแยกหลาย session ในโฟลเดอร์เดียวกันได้ ถ้ายังไม่มีชื่อจะแสดงเป็น `<โฟลเดอร์> · <Handle>` และ `studio name` ตั้งชื่อเองได้
+- **Panel แบบ Run Console (#131):** panel ใน Studio ออกแบบใหม่ มีป้ายสถานะ ปุ่ม Pause/Resume แถบคำสั่งที่กำลังรันพร้อมเวลา และรายการ Activity ที่กางอ่าน error ทั้งข้อความได้ แต่ละคำสั่งบอกว่า session ไหนส่งมา
+- **เชื่อมหลาย session จาก panel (#132, #136):** Connect เพิ่ม session เข้ามาคู่กับตัวที่เชื่อมอยู่ ไม่สลับแทนที่ ส่วน Disconnect ถอดทีละ session และ session ที่ถูกถอดจะเข้าหน้าต่างนั้นไม่ได้อีกจนกว่าจะกด Connect ให้ใหม่ (`PANEL_DISCONNECTED`) เมื่อเจ้าของออก สมาชิกที่เข้ามาก่อนขึ้นเป็นเจ้าของแทน
+- **`studio` มี action ใหม่ (#132):** `join`, `name`, `lease`, `release`, `who`
+- **แก้:** `claim.ttl_ms` ของ `studio attach` ไม่เคยถูกนำไปใช้ ตอนนี้ใช้ค่าที่ส่งมาแล้ว (#132)
+- **skill `roblox-dev`:** บทเรียน 6 ชุดจาก Last Letter, base-battle, Sweeper และการถ่าย playtest (#128), กฎห้ามทำเงาสะท้อนปลอมบนปุ่ม (#129), บทเรียน HUD halftone และการย้ายร้าน UGC เข้า Studio (#130)
+- **อัปเดตจาก v7.14.9:** ต้องติดตั้ง Studio plugin ใหม่ (`/roblox-mcp:setup` หรือ `.\sync-plugin.ps1`) แล้ว Reload plugin ในทุกหน้าต่าง Studio ตอนที่ไม่มีคำสั่งกำลังรัน จากนั้นปิด Claude Code ทุก session เพื่อให้ broker ตัวเก่าปล่อยพอร์ต ถ้า broker ยังเป็นรุ่นเก่า action ใหม่จะตอบ `BROKER_OUTDATED` ส่วน add-on ของ Blender เปลี่ยนแค่เลขเวอร์ชัน
 
 ### v7.14.9 — `roblox-dev`: เลิกกฎพิธีกรรม + ไม่มีบรรทัด "Save place" แล้ว
 
@@ -307,7 +606,7 @@
 - **เสียง/VFX**: ตรวจ sound id ก่อนใช้, mix ด้วย SoundGroup, VFX preset 16 แบบ + template ให้ script ใช้
 - **โลก**: สร้าง instance แบบซ้อนกันในคำสั่งเดียว, แปลงค่าอัตโนมัติ (hex สี, UDim2, CFrame, sequence, enum), align/drop/pivot, CSG, weld, scatter, สร้าง terrain ด้วย noise, preset แสง/บรรยากาศ
 - ทีม subagent เพิ่ม `roblox-animator` และ `roblox-fx` และมี skill ประจำแต่ละสายงาน (`ui-design`, `modeling`, `animation`, `audio-vfx`, `building`, `scripting`)
-- **กฎการเขียนโค้ด** สำหรับโค้ดที่ agent เขียนลงเกม: มี type และ doc comment ครบ (Studio เติมคำให้อัตโนมัติ), เน้น performance ก่อนความสวย (`const`, จอง table พอดีขนาด, ใช้ pool แทนการ clone ทุกครั้ง, `buffer`, Parallel Luau, วัดผลก่อนและหลัง), ใช้ Gaxia packages ถ้าเกมมี และ agent จะเสนอ refactor โค้ดเดิมของคุณแทนการแก้เอง
+- **กฎการเขียนโค้ด** สำหรับโค้ดที่ agent เขียนลงเกม: มี type และ doc comment ครบ (Studio เติมคำให้อัตโนมัติ), เน้น performance ก่อนความสวย (`const`, จอง table พอดีขนาด, ใช้ pool แทนการ clone ทุกครั้ง, `buffer`, Parallel Luau, วัดผลก่อนและหลัง), ใช้ Gaxia packages ในทุกเกม (roblox-mcp ฝัง Gaxia packages มาให้ และ `script install_gaxia` ติดตั้งลงเกมให้) และ agent จะเสนอ refactor โค้ดเดิมของคุณแทนการแก้เอง
 - ต้องติดตั้ง Studio plugin ใหม่ (`/roblox-mcp:setup` หรือ `.\sync-plugin.ps1`) — `studio status` จะเตือนถ้า plugin เก่ากว่า server
 
 ### v6.2.0 — Claude Code plugin
@@ -338,6 +637,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `roblox-animator` | rig + animation + script sync เสียง/VFX | timing/easing ตามหลักแอนิเมชัน, marker ทุกจังหวะ |
 | `roblox-fx` | เสียง, เพลง, VFX | cue sheet, ตรวจ sound id, งบ particle |
 | `roblox-tester` | Playtest ด้วย input จริง | ไม่มี tool เขียน — บังคับให้ทดสอบจริง |
+| [`roblox-visual-reviewer`](agents/roblox-visual-reviewer.md) | ตรวจความเหมือนกับเรฟแยกจากผู้สร้าง | เทียบภาพเรนเดอร์ Blender และภาพจริงใน Studio ตรวจจุดที่ถอยจากรุ่นก่อน แล้วจัดลำดับสิ่งที่ควรแก้ |
 | `blender-builder` | โมเดลใน Blender (low-poly, voxel, organic, skinned) | ทำตาม reference, เช็กความพร้อม, import เข้า Studio |
 
 ## เครื่องมือ (18 + Blender 7)
@@ -346,13 +646,13 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 
 | Tool | Actions |
 |---|---|
-| `studio` | `status` · `list` · `attach` · `detach` |
+| `studio` | `status` · `list` · `attach` · `detach` · `join` · `name` · `lease` · `release` · `who` |
 | `explore` | `overview` · `tree` · `inspect` · `find` · `selection` · `read_script` · `grep` · `raycast` · `region` · `pathfind` · `snapshot` (`deep`: สำเนาที่ restore กลับได้) · `diff` |
 | `instance` | `create` · `set` · `delete` · `clone` · `undo` · `redo` · `restore` (ย้อนกลับไปที่ deep snapshot เป็น undo step เดียว) |
-| `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` · `lint` |
+| `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` · `texture` · `lint` |
 | `terrain` | `fill` · `replace` · `clear` · `generate` |
 | `environment` | `apply` · `inspect` |
-| `script` | `write` · `edit` · `revert` · `check` · `lint` · `run` |
+| `script` | `write` · `edit` · `revert` · `check` · `lint` · `typecheck` · `install_gaxia` · `sync` · `sync_status` · `sync_release` · `run` |
 | `ui` | `build` · `style` · `theme` · `lint` · `inspect` |
 | `animation` | `rig` · `joints` · `create` · `preview` · `stop` · `info` · `publish` |
 | `vfx` | `create` · `emit` · `presets` |
@@ -371,7 +671,7 @@ Blender: `blender_scene` · `blender_model` · `blender_material` · `blender_an
 
 ### Plugin features
 - **Auto-connect** เมื่อเปิด Studio (ไม่ต้องคลิก Connect)
-- **แผง Roblox MCP** (ปุ่ม **Roblox MCP** ที่ Toolbar) → สถานะการเชื่อมต่อ, Pause/Resume, เลือก AI session ที่ควบคุมหน้าต่างนี้ และคำสั่งล่าสุด
+- **แผง Gaxia RBX Tools** (ปุ่ม **Gaxia RBX Tools** ที่ Toolbar) → สถานะการเชื่อมต่อ, Pause/Resume, เลือก AI session ที่ควบคุมหน้าต่างนี้ และคำสั่งล่าสุด
 - **Undo รองรับ** — ทุก write คือ 1 undo step (`ChangeHistoryService`)
 - **แปลงค่าอัตโนมัติ** ตามชนิด property จริง (Color3 จาก hex, UDim2, CFrame, NumberSequence, enum, font, อ้างอิง instance ด้วย path)
 - **ตรวจก่อนเขียน** — script ที่ syntax ผิดจะไม่ถูกเขียน, เตือนเมื่อวาง script ในที่ที่มันไม่รัน
@@ -382,10 +682,24 @@ Blender: `blender_scene` · `blender_model` · `blender_material` · `blender_an
 - HTTP request, teleport ไป place id ที่เขียนตายตัว และ `ProcessReceipt` ที่มีเจ้าของสองที่ แค่เตือน ไม่บล็อก
 - เป็นด่านกันอุบัติเหตุและคำสั่งที่แฝงมา ไม่ใช่ sandbox · เรื่องอื่น (token, `design fetch`, `blender_python`, `asset insert`) ดู [README.md](README.md#security)
 
+## Companion (สำหรับ cloud session, ไม่บังคับ)
+
+Companion เป็นโปรแกรมเล็กๆ บนคอม Windows ที่ทำให้ cloud session (claude.ai, Claude Code on the web) สั่ง Studio ได้แม้บนคอมเครื่องนั้นไม่มี Claude session เปิดอยู่ มันเริ่มเองตอน sign-in เข้า Windows, เปิด broker ในเครื่องค้างไว้, ต่อกับ [cloud server](server/cloud/README.md) และเปิด local server ให้ cloud session แต่ละตัว โดยไม่เปิด port ใดออกสู่ network
+
+cloud session ใช้ Blender บนคอมเครื่องนั้นได้ด้วย และส่งโมเดลเข้า Studio ได้: `blender_export export` กับ `asset import` รับชื่อโมเดลแทน path และตอน import จะอัปโหลดเข้าบัญชี Roblox ของคุณด้วย Open Cloud key ที่ตั้งไว้บนคอม ที่ยังใช้ไม่ได้คือ `blender_scene save`, `blender_material texture`, `blender_view reference` และ `blender_python` (ดู [สิ่งที่ใช้ได้ผ่าน companion](server/cloud/README.md#what-works-through-the-companion))
+
+รันคำสั่งติดตั้งใน PowerShell ที่เปิดจากเมนู Start นอกแอป Claude desktop เท่านั้น ห้ามรันในแท็บ Terminal ของแอป และห้ามให้ Claude รันให้ เพราะโปรแกรมที่แอปเปิดจะเห็น `%LOCALAPPDATA%` และ `HKCU` บางส่วนเป็นสำเนาส่วนตัว companion ที่ติดตั้งจากตรงนั้นจึงอาจไม่ทำงาน:
+
+```powershell
+node "<โฟลเดอร์ plugin>\companion\install.mjs" install
+```
+
+มันจะ copy โปรแกรมไปไว้ที่ `%USERPROFILE%\.gaxia-rbx-tools\<version>` และเพิ่ม entry เริ่มตอน sign-in ชื่อ `GaxiaRbxCompanion` ใน `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` จากนั้นจับคู่ครั้งเดียว: กด **Connect** ที่แถว **Cloud** บนไอแลนด์ แล้วกด **Get a pairing code** · `status` กับ `stop` ทำตามชื่อ ส่วน `uninstall` จะหยุดโปรแกรม ยกเลิกการจับคู่ แล้วลบ entry กับโฟลเดอร์ · อัปเดต plugin แล้วให้รัน `install` ซ้ำ (`studio status` จะเตือนถ้า companion เก่ากว่า) · log อยู่ที่ `%LOCALAPPDATA%\Roblox-MCP\companion.log`
+
 ## โครงสร้างโปรเจกต์
 
 ```
-roblox-mcp/
+gaxia-rbx-tools/
 ├── README.md / README.th.md
 ├── SETUP.md                   ← ติดตั้งทีละขั้น
 ├── CLAUDE.md                  ← คู่มือสำหรับพัฒนา repo นี้
@@ -401,9 +715,10 @@ roblox-mcp/
 │   ├── lib/design.mjs         ← design board (fetch/generate/sketch)
 │   └── os-tools.mjs           ← screenshot/input ระดับ OS
 ├── plugin/
-│   └── RobloxMCP.lua      ← Roblox Studio plugin
+│   └── GaxiaRbxTools.lua      ← Roblox Studio plugin
 ├── blender/                   ← Blender MCP server + add-on
-├── agents/                    ← 8 subagents
+├── hooks/                     ← agent board: กระดานกลางให้หลาย session ใน repo เดียวกันจองงานและฝากข้อความ แทนการปลุกกันด้วย SendMessage
+├── agents/                    ← 10 subagents
 └── skills/                    ← orchestrator, studio-tools, ui-design, modeling, mesh-modeling, animation, audio-vfx, building, scripting, asset-vetting, blender-modeling, roblox-dev, setup
 ```
 
@@ -412,17 +727,17 @@ roblox-mcp/
 ติดตั้งเป็น Claude Code plugin (แนะนำ):
 
 ```
-/plugin marketplace add Gaxia-XP/Roblox-MCP
-/plugin install roblox-mcp@roblox-mcp
+/plugin marketplace add Gaxia-XP/gaxia-rbx-tools
+/plugin install gaxia-rbx-tools@gaxia-rbx-tools
 ```
 
-รีสตาร์ต Claude Code แล้วพิมพ์ `/roblox-mcp:setup` — หรือติดตั้งเองตาม [SETUP.md](SETUP.md)
+รีสตาร์ต Claude Code แล้วพิมพ์ `/gaxia-rbx-tools:setup` — หรือติดตั้งเองตาม [SETUP.md](SETUP.md)
 
 หลังติดตั้งเสร็จ เปิด Studio (plugin auto-connect) แล้วเปิด Claude Code ใน project ไหนก็ได้
 
 ตรวจการเชื่อมต่อ:
 ```
-/mcp                          # ใน Claude Code — ควรเห็น plugin:roblox-mcp:roblox connected
+/mcp                          # ใน Claude Code — ควรเห็น plugin:gaxia-rbx-tools:roblox connected
 ```
 หรือสั่ง AI ให้เรียก `studio` action `status` ก็ได้
 

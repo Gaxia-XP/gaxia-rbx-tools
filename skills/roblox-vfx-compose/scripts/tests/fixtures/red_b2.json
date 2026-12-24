@@ -1,0 +1,419 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "red_b2_hatch_poof",
+  "type": "hatch.poof",
+  "kind": "burst",
+  "style": "candy",
+  "job": "reward",
+  "class": "reward",
+  "focal": "HatchPuffs",
+  "viewers": "all",
+  "event": {
+   "name": "HatchPop",
+   "origin": "hatch"
+  },
+  "reduced_motion": "off"
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "pet_visual_centre",
+  "tag": "[I] red: a fixed point, not the PetPop"
+ },
+ "camera": {
+  "name": "booth_close"
+ },
+ "host": {
+  "name": "PoofRig",
+  "class": "Part",
+  "size": [
+   0.2,
+   0.2,
+   0.2
+  ],
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "facing": "camera",
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "CastShadow": false,
+  "weld": "none: an anchored template part (FxPlayer pivots the model)",
+  "where": "ReplicatedStorage.VFX.<effect>.PoofRig",
+  "tag": "[I] red: a camera-facing plane at the pet"
+ },
+ "attachments": [
+  {
+   "name": "Puff_1",
+   "parent": "PoofRig",
+   "pos": [
+    1.3908,
+    -0.6619,
+    0.0
+   ],
+   "tag": "[I] red: SpawnAngles slot"
+  },
+  {
+   "name": "Puff_2",
+   "parent": "PoofRig",
+   "pos": [
+    0.9642,
+    1.0491,
+    0.0
+   ],
+   "tag": "[I] red: SpawnAngles slot"
+  },
+  {
+   "name": "Puff_3",
+   "parent": "PoofRig",
+   "pos": [
+    -0.8388,
+    1.1436,
+    0.0
+   ],
+   "tag": "[I] red: SpawnAngles slot"
+  },
+  {
+   "name": "Puff_4",
+   "parent": "PoofRig",
+   "pos": [
+    -1.4095,
+    -0.613,
+    0.0
+   ],
+   "tag": "[I] red: SpawnAngles slot"
+  },
+  {
+   "name": "Tw_1",
+   "parent": "PoofRig",
+   "pos": [
+    0.4,
+    2.26,
+    0
+   ],
+   "tag": "[I] red: SpawnAt slot"
+  },
+  {
+   "name": "Tw_2",
+   "parent": "PoofRig",
+   "pos": [
+    -2.69,
+    1.09,
+    0
+   ],
+   "tag": "[I] red: SpawnAt slot"
+  },
+  {
+   "name": "Tw_3",
+   "parent": "PoofRig",
+   "pos": [
+    3.07,
+    0.43,
+    0
+   ],
+   "tag": "[I] red: SpawnAt slot"
+  }
+ ],
+ "layers": [
+  {
+   "name": "HatchPuffs",
+   "role": "whipped-cream candy clouds",
+   "class": "ParticleEmitter",
+   "parent": [
+    "Puff_1",
+    "Puff_2",
+    "Puff_3",
+    "Puff_4"
+   ],
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Disc",
+    "ShapeStyle": "Surface",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "Speed": [
+     6.0,
+     6.6
+    ],
+    "SpreadAngle": [
+     0,
+     0
+    ],
+    "Drag": 10,
+    "Acceleration": [
+     0,
+     1.5,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -18,
+     18
+    ],
+    "RotSpeed": [
+     -20,
+     20
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -1.5,
+    "FlipbookLayout": "Grid4x4",
+    "Lifetime": [
+     0.54,
+     0.66
+    ],
+    "ShapeSize": [
+     3.0,
+     3.0,
+     0.2
+    ],
+    "Size": [
+     [
+      0,
+      2.1
+     ],
+     [
+      0.07,
+      2.75
+     ],
+     [
+      0.15,
+      3.05
+     ],
+     [
+      0.5,
+      2.95
+     ],
+     [
+      0.8,
+      2.75
+     ],
+     [
+      1,
+      2.35
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "FlipbookMode": "OneShot"
+   },
+   "attributes": {
+    "EmitCount": 4
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "red.hatch_puff",
+    "kind": "red: hatch_puff_4x4.png",
+    "grid": "4x4",
+    "frames": 16
+   },
+   "tag": "[I] red b2",
+   "rank": "hero"
+  },
+  {
+   "name": "Twinkles",
+   "role": "twinkles",
+   "class": "ParticleEmitter",
+   "parent": [
+    "Tw_1",
+    "Tw_2",
+    "Tw_3"
+   ],
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Sphere",
+    "ShapeStyle": "Surface",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "Speed": [
+     1.0,
+     1.2
+    ],
+    "SpreadAngle": [
+     0,
+     0
+    ],
+    "Drag": 3,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -10,
+     10
+    ],
+    "RotSpeed": [
+     35,
+     60
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0.5,
+    "FlipbookLayout": "Grid2x2",
+    "Lifetime": [
+     0.38,
+     0.42
+    ],
+    "ShapeSize": [
+     0.1,
+     0.1,
+     0.1
+    ],
+    "Size": [
+     [
+      0,
+      0.35
+     ],
+     [
+      0.2,
+      1.45
+     ],
+     [
+      0.45,
+      1.5
+     ],
+     [
+      0.75,
+      1.1
+     ],
+     [
+      1,
+      0.4
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "FlipbookMode": "OneShot"
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "red.twinkle",
+    "kind": "red: twinkle_2x2.png",
+    "grid": "2x2",
+    "frames": 4
+   },
+   "tag": "[I] red b2",
+   "rank": "support"
+  }
+ ],
+ "firing": {
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: the template ships every emitter, beam, trail and light Enabled false (the editor preview is off); FxPlayer clones it and never enables a burst layer"
+    },
+    {
+     "t_ms": 0,
+     "layer": "HatchPuffs",
+     "action": "Emit(1) on each of the 4 rim attachments, same frame"
+    },
+    {
+     "t_ms": 100,
+     "layer": "Twinkles",
+     "action": "Emit(1) on the next slot attachment"
+    },
+    {
+     "t_ms": 167,
+     "layer": "Twinkles",
+     "action": "Emit(1) on the next slot attachment"
+    },
+    {
+     "t_ms": 233,
+     "layer": "Twinkles",
+     "action": "Emit(1) on the next slot attachment"
+    }
+   ]
+  }
+ },
+ "scale": {
+  "referenceStuds": 5,
+  "reference": "the 5-stud altar dice",
+  "s": 1
+ },
+ "unknowns": [],
+ "verify": {
+  "librarySheets": [
+   "none: the baseline run had no library study"
+  ],
+  "metrics": {
+   "near_white_max": 0.0057,
+   "note": "red sim: 0.33-0.57 % near-white at Common"
+  }
+ }
+}

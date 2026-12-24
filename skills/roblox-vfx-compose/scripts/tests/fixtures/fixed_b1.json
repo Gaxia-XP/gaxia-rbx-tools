@@ -1,0 +1,722 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "fixed_b1_legendary_burst",
+  "type": "burst.explosion",
+  "kind": "burst",
+  "style": "candy",
+  "job": "reward (cinematic)",
+  "class": "cinematic",
+  "focal": "Burst",
+  "viewers": "spectators",
+  "event": {
+   "name": "Rolled",
+   "origin": "R"
+  },
+  "reduced_motion": "off",
+  "tiers": [
+   "Legendary"
+  ]
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.dice_centre",
+  "tag": "[M] U9.4: world (-16, 10.81, -8)"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "FxHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "facing": "camera",
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "CastShadow": false,
+  "weld": "none: an anchored template part (FxPlayer pivots the model)",
+  "where": "ReplicatedStorage.VFX.<effect>.FxHost",
+  "tag": "[I] judge b1: an FxHost at the dice centre, turned to the camera at fire time"
+ },
+ "parts": [
+  {
+   "name": "GlintArea",
+   "class": "Part",
+   "size": [
+    7.0,
+    5.0,
+    0.2
+   ],
+   "cframe": {
+    "pos": [
+     0.0,
+     0.3,
+     0.0
+    ],
+    "rot": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "facing": "anchor",
+   "Transparency": 1,
+   "Anchored": true,
+   "CanCollide": false,
+   "CanQuery": false,
+   "CanTouch": false,
+   "CastShadow": false,
+   "weld": "none: an anchored template part (FxPlayer pivots the model)",
+   "where": "ReplicatedStorage.VFX.<effect>.GlintArea",
+   "tag": "[Choice] the glint spawn area (an area volume)"
+  }
+ ],
+ "attachments": [
+  {
+   "name": "HeroAtt",
+   "parent": "FxHost",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[Choice] default axes",
+   "tag": "[M] the dice centre"
+  },
+  {
+   "name": "BitsR",
+   "parent": "FxHost",
+   "pos": [
+    0.4,
+    0.1,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "SecondaryAxis": [
+     -0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    -0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 0 deg in the parent's XY plane",
+   "tag": "[I] judge b1: fan emitter 1"
+  },
+  {
+   "name": "BitsL",
+   "parent": "FxHost",
+   "pos": [
+    -0.4,
+    -0.05,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     -0.9877,
+     -0.1564,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.1564,
+     -0.9877,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    -0.0,
+    -1.0
+   ],
+   "up": [
+    0.1564,
+    -0.9877,
+    0.0
+   ],
+   "axis_tag": "[Choice] Axis at 189 deg in the parent's XY plane",
+   "tag": "[I] judge b1: fan emitter 2 (not a mirror)"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Burst",
+   "role": "hero: Legendary candy starburst",
+   "class": "ParticleEmitter",
+   "parent": "HeroAtt",
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 0,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 4.4,
+    "FlipbookLayout": "Grid4x4",
+    "Size": [
+     [
+      0,
+      5.68
+     ],
+     [
+      0.06,
+      7.5
+     ],
+     [
+      0.16,
+      7.09
+     ],
+     [
+      1,
+      7.5
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.2
+     ],
+     [
+      0.85,
+      0.2
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Lifetime": [
+     0.48,
+     0.48
+    ],
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "kit.x.starburst",
+    "kind": "Legendary starburst sheet: frame 1 and 16 empty (the kit's candy star is a single sticker, so a 4x4 starburst is a kit.x role: G13)",
+    "grid": "4x4",
+    "frames": 16,
+    "edgeFrames": {
+     "first": 0.01,
+     "last": 0.0
+    }
+   },
+   "tag": "[I] judge b1: Size 5.68 -> 7.5 @0.06 -> 7.09 @0.16 -> 7.5 (cap 7.5)",
+   "roleClass": "body",
+   "rank": "hero",
+   "extra": {
+    "FlipbookBlendFrames_unverified": false
+   }
+  },
+  {
+   "name": "CandyBits",
+   "role": "candy bits (debris)",
+   "class": "ParticleEmitter",
+   "parent": [
+    "BitsR",
+    "BitsL"
+   ],
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Right",
+    "Speed": [
+     18,
+     24
+    ],
+    "SpreadAngle": {
+     "x": 50,
+     "y": 50
+    },
+    "Drag": 6,
+    "Acceleration": [
+     0,
+     4,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -220,
+     220
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 3.8,
+    "FlipbookLayout": "Grid2x2",
+    "Size": [
+     [
+      0,
+      0.05
+     ],
+     [
+      0.12,
+      0.8
+     ],
+     [
+      0.3,
+      0.74
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.9,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Lifetime": [
+     0.8,
+     1.0
+    ],
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": true
+   },
+   "attributes": {
+    "EmitCount": 5
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "kit.candy_bits",
+    "kind": "candy bits variants",
+    "grid": "2x2"
+   },
+   "tag": "[I] judge b1: 2 fan emitters, EmitCount 5 each, Speed 18-24, Drag 6, Acc +4",
+   "rank": "support"
+  },
+  {
+   "name": "GlintTail",
+   "role": "glint tail",
+   "class": "ParticleEmitter",
+   "parent": "GlintArea",
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 0,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     90
+    ],
+    "RotSpeed": [
+     -30,
+     30
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFE3A6",
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 2,
+    "ZOffset": 5.0,
+    "FlipbookLayout": "None",
+    "Size": [
+     [
+      0,
+      0
+     ],
+     [
+      0.15,
+      1.8
+     ],
+     [
+      0.5,
+      1.2
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.8,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "Lifetime": [
+     0.5,
+     0.75
+    ]
+   },
+   "attributes": {
+    "EmitCount": 6,
+    "EmitDelay": 0.4
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "kit.candy_star",
+    "kind": "candy star sticker",
+    "grid": "1x1"
+   },
+   "tag": "[I] judge b1: glints peak <= 1.8, one beat at +400 ms",
+   "rank": "support"
+  }
+ ],
+ "firing": {
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: the template ships every emitter, beam, trail and light Enabled false (the editor preview is off); FxPlayer clones it and never enables a burst layer"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Burst",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CandyBits",
+     "action": "Emit(5) on each copy"
+    },
+    {
+     "t_ms": 400,
+     "layer": "GlintTail",
+     "action": "Emit(6)"
+    }
+   ],
+   "cleanup_ms": 1350
+  }
+ },
+ "scale": {
+  "referenceStuds": 5,
+  "reference": "the 5-stud altar dice",
+  "s": 1
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model: exponential (v0/Drag) or half-life (1.44 v0/Drag)?",
+   "layers": [
+    "CandyBits"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E11",
+   "question": "ZOffset units: studs toward the camera?",
+   "layers": [
+    "Burst",
+    "CandyBits",
+    "GlintTail"
+   ],
+   "fallback": "Z >= the solid's reach toward the camera + margin (dice: 3.69)"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame: the attachment's axes or the parent's?",
+   "layers": [
+    "CandyBits"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps = frames x TimeScale / Lifetime, FlipbookFramerate ignored?",
+   "layers": [
+    "Burst"
+   ],
+   "fallback": "keep the library FlipbookFramerate"
+  }
+ ],
+ "verify": {
+  "librarySheets": [
+   "refstudy/props (PROPS chapter 2 sheets)"
+  ],
+  "captureAngles": [
+   "CameraRoll"
+  ]
+ },
+ "solids": [
+  {
+   "name": "Dice",
+   "kind": "altar_dice",
+   "center": [
+    0,
+    0,
+    0
+   ],
+   "tag": "[M] ROLL-SPEC 5.1/5.3: the 5-stud dice"
+  }
+ ],
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Burst": {
+    "sizePeak": 7.5,
+    "studs1x": 7.5,
+    "studs2x": 15.0,
+    "H1x": 1.5,
+    "H2x": 3.0
+   },
+   "CandyBits": {
+    "sizePeak": 0.8,
+    "studs1x": 0.8,
+    "studs2x": 1.6,
+    "H1x": 0.16,
+    "H2x": 0.32
+   },
+   "GlintTail": {
+    "sizePeak": 1.8,
+    "studs1x": 1.8,
+    "studs2x": 3.6,
+    "H1x": 0.36,
+    "H2x": 0.72
+   }
+  },
+  "movers": {
+   "CandyBits": {
+    "reach_exp": 4.0,
+    "reach_half": 5.771,
+    "t90_exp": 0.384,
+    "t90_half": 0.554,
+    "lifetimeMax": 1.0
+   }
+  },
+  "planes": {},
+  "fps": {
+   "Burst": [
+    33.333,
+    33.333
+   ]
+  },
+  "hostRatio": {
+   "GlintTail": 1.944
+  },
+  "zLadder": [
+   [
+    5.0,
+    "GlintTail",
+    "glint"
+   ],
+   [
+    4.4,
+    "Burst",
+    "body"
+   ],
+   [
+    3.8,
+    "CandyBits",
+    "bits"
+   ]
+  ],
+  "emitTotals": {
+   "Burst": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "CandyBits": {
+    "perCopy": 5,
+    "instances": 2,
+    "total": 10
+   },
+   "GlintTail": {
+    "perCopy": 6,
+    "instances": 1,
+    "total": 6
+   }
+  }
+ },
+ "budget": {
+  "computed": {
+   "Legendary": {
+    "layers": 3,
+    "burstParticles": 17.0,
+    "liveLoop": 0.0,
+    "cap": 150,
+    "layerMax": 8,
+    "which": "Legendary moment (U12.2)",
+    "pass": true
+   }
+  }
+ }
+}

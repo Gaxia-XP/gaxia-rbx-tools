@@ -45,15 +45,25 @@ const STUDIO = {
   name: "studio",
   description:
     "Connection and multi-Studio pairing; never changes the place.\n" +
-    "• status: plugin connection, queue and version, this session's pairing, Edit/Play mode if the plugin is idle. Call first, before long tasks, and after a timeout.\n" +
+    "• status: plugin connection, queue and version, this session's pairing and role, the owner, Edit/Play mode unless a `playtest run` test runs. Call first, before long tasks, and after a timeout.\n" +
     "• list: all Studio windows and sessions, with pairings and claims.\n" +
     "• attach: pair this session to `studio` (optional `claim`).\n" +
-    "• detach: drop this session's pairing (no `studio`), or force-free another session's `studio` (only when the user asks).",
+    "• detach: drop this session's pairing and leave a joined Studio (no `studio`), or force-free another session's `studio` (only when the user asks).\n" +
+    "Shared Studio (several sessions in one window):\n" +
+    "• join: work in `studio` alongside its owner.\n" +
+    "• name: set this session's display `name`; use your task.\n" +
+    "• lease: reserve instance `paths` (subtrees, optional `note`) so other sessions can't write there. Reads are never blocked.\n" +
+    "• release: free your leases (`paths`, default all); `force:true` frees another session's (only when the user asks).\n" +
+    "• who: sessions, leases, playtest, queue and recent changes in this Studio.",
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["status", "list", "attach", "detach"]),
-      studio: str("attach/detach: studioId or label."),
+      action: action(["status", "list", "attach", "detach", "join", "name", "lease", "release", "who"]),
+      studio: str("attach/detach/join: studioId or label."),
+      name: str("name: label shown to other sessions (max 40 chars)."),
+      paths: strs("lease/release: instance paths, e.g. Workspace.Arena."),
+      note: str("lease: what you're doing there."),
+      force: bool("release: free another session's lease."),
       claim: {
         type: "object",
         description: "attach: concurrency claim (requires `mode`).",
@@ -83,12 +93,13 @@ const EXPLORE = {
     "• raycast: `from` to `to` (or `direction` + `distance`).\n" +
     "• region: parts in a sphere (`center`, `radius`) or box (`min`, `max`).\n" +
     "• pathfind: PathfindingService route from `start` to `goal`. Rarely crosses jump gaps.\n" +
+    "• route: plan only, Edit or Play. Plans the walk from `start` (path or [x,y,z]; default the first SpawnLocation) to `goal` with the character's own moves (walk, step, drop, jump with air steering) and numbers (StarterPlayer, Gravity; `agent` {walk_speed, jump_power, jump_height, gravity, rig} for what-ifs) on the real collision shapes. Stays on `course` (default: the Workspace folder holding the goal) unless there is no other way. Returns reachable, each jump's margin, or the first blocker with numbers. Climbs upright trusses and swims Terrain water; doesn't judge moving things yet.\n" +
     "• snapshot / diff: save `root`'s instance list as `snapshot`; diff (same `root`) lists instances added/removed since. `deep`: a full copy of `root` (max 20k instances; kept until plugin reload, playtests too): diff also lists moves and property, attribute, tag and Source changes, and `instance restore` goes back to it. `list`: the kept snapshots.\n" +
     UNTRUSTED,
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["overview", "tree", "inspect", "find", "selection", "read_script", "grep", "raycast", "region", "pathfind", "snapshot", "diff"]),
+      action: action(["overview", "tree", "inspect", "find", "selection", "read_script", "grep", "raycast", "region", "pathfind", "route", "snapshot", "diff"]),
       path: str("tree/read_script: instance path."),
       paths: strs("inspect: instance paths."),
       depth: num("tree: levels (1-6, default 2)."),
@@ -115,9 +126,10 @@ const EXPLORE = {
       radius: num("region: sphere radius."),
       min: nums("region: box min corner [x,y,z]."),
       max: nums("region: box max corner [x,y,z]."),
-      start: nums("pathfind: start [x,y,z]."),
-      goal: nums("pathfind: goal [x,y,z]."),
-      agent: obj("pathfind: {radius, height, can_jump, jump_height, max_slope}."),
+      start: anyValue("pathfind: [x,y,z]. route: a path or [x,y,z] (default: the first SpawnLocation)."),
+      goal: anyValue("pathfind: [x,y,z]. route: a path or [x,y,z]."),
+      course: anyValue("route: path or list of paths whose floors are the course; \"Workspace\" = any route."),
+      agent: obj("pathfind: {radius, height, can_jump, jump_height, max_slope}. route: what-if {walk_speed, jump_power, jump_height, gravity}; rig \"R6\" for an R6 game."),
       snapshot: str("snapshot/diff: name (default \"default\")."),
       deep: bool("snapshot: copy values too, for diff and instance restore."),
       list: bool("snapshot: list the kept snapshots instead."),
@@ -183,23 +195,24 @@ const BUILD = {
     "• collision: put `paths` in collision `group`, and/or set `rules` for which groups collide.\n" +
     "• voxels: pixel/voxel art from `grid` or `layers` + `palette`. Equal neighbors merge into one part.\n" +
     "• scatter: place `count` random clones of `templates` on surfaces in the `min`..`max` box, raycasting down from max y to min y.\n" +
+    "• texture: lay a tiling Texture on the faces of every part at or under `paths`. Without `image` it is the built-in grid tile (white lines and corner pluses; the part's Color shows through), drawn as a preview that is not saved; `publish` uploads that tile as an Image owned by the place's creator and keeps it (ask the user first). `layout` centered = square tiles of `tile` studs, the same piece at both ends of a face; fit = whole tiles from edge to edge. Textures named `name` are replaced; `remove` only takes them off.\n" +
     "• lint: read-only check of `paths` for hover gaps, floating structures, loose and duplicate parts, z-fighting, hidden, poking and clipping parts, stacked shadow lights, the part budget (all of Workspace), and walking paths from each SpawnLocation (or `start`) to `goals`. Each issue says its fix.",
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["align", "drop", "pivot", "group", "csg", "weld", "collision", "voxels", "scatter", "lint"]),
+      action: action(["align", "drop", "pivot", "group", "csg", "weld", "collision", "voxels", "scatter", "texture", "lint"]),
       source: str("align: BasePart or Model to move."),
       target: str("align: Part/Model/Folder to align against."),
       side: { type: "string", enum: ["+x", "-x", "+y", "-y", "+z", "-z"], description: "align: side of the target." },
       gap: num("align: studs between the two (default 0)."),
       keep: strs("align: axes where the source stays put, e.g. [\"y\"]. csg: [\"originals\"] keeps the input parts."),
-      paths: strs("Instance paths. lint: what to check (default Workspace)."),
+      paths: strs("Instance paths. lint: what to check (default Workspace). texture: parts, or Models/Folders whose parts all get it."),
       position: nums("pivot: new pivot position [x,y,z]."),
       rotation: nums("pivot: new rotation [rx,ry,rz] degrees."),
       look_at: nums("pivot: point to face [x,y,z]."),
       offset: nums("pivot: move by [dx,dy,dz]."),
       rotate: nums("pivot: turn by [rx,ry,rz] degrees."),
-      name: str("group/csg/voxels: name of the new instance."),
+      name: str("group/csg/voxels: name of the new instance. texture: name of the Textures (default GridTexture)."),
       parent: str("group/voxels/scatter: parent path."),
       class: { type: "string", enum: ["Model", "Folder"], description: "group: container class." },
       primary: str("group: path of the PrimaryPart."),
@@ -225,6 +238,14 @@ const BUILD = {
       align_normal: bool("scatter: tilt to the surface normal."),
       max_slope: num("scatter: skip surfaces steeper than this (degrees)."),
       surfaces: strs("scatter: only land on these materials (e.g. Grass, LeafyGrass)."),
+      image: str("texture: a tiling image the place can load, \"rbxassetid://123\" or \"123\" (default: the built-in grid tile)."),
+      tile: num("texture: studs per tile (default 4; 8 reads calmer on walls and floors 40+ studs long)."),
+      layout: { type: "string", enum: ["centered", "fit"], description: "texture: how tiles sit on a face (default centered)." },
+      faces: strs("texture: faces to cover, from Top, Bottom, Front, Back, Left, Right (default: all but Bottom)."),
+      color: str("texture: tint of the image, \"#RRGGBB\" (default white)."),
+      transparency: num("texture: 0-1 (default 0)."),
+      publish: bool("texture: upload the built-in tile and use the uploaded image, so it is saved with the place. Ask the user first."),
+      remove: bool("texture: only remove the Textures named `name`."),
       goals: strs("lint: parts to stand on, models or folders to reach, or \"x,y,z\" points."),
       start: str("lint: walk from this path or \"x,y,z\" instead of each SpawnLocation."),
     },
@@ -304,26 +325,41 @@ const SCRIPT = {
     "• revert: put `path` back to `to_hash`, a text the plugin read or wrote this Studio session.\n" +
     "• check: syntax-check `source` or the script at `path`.\n" +
     "• lint: check the place's remote handlers (R1-R9: unchecked types, keys or numbers, client-chosen targets, no cooldown, client-only role checks, paid grants without a receipt, InvokeClient), receipts (D1-D4, D13: a second or client ProcessReceipt, no saved PurchaseId, default grants, unhandled products; receipt_map) and data saving (D6-D11: ordered stores, no loaded flag, BindToClose, no pcall, ReplicatedStorage, no session lock; datastores). `scope`/`paths` narrow it; `-- lint-allow R3` on a line accepts one. Heuristic: \"N issues found\" never means safe.\n" +
+    "• typecheck: luau-lsp's type checker over the place's scripts (or `scope`/`paths`), with requires resolved across modules: type and syntax errors with path and line. Instances reached via game/workspace/script are typed any, so type them (`:: Humanoid`) to have them checked. LUAU_LSP_MISSING: ask the user, then pass `install`.\n" +
+    "• install_gaxia: put the Gaxia packages bundled with gaxia-rbx-tools into the place (ReplicatedStorage.__GaxPkgs, ServerStorage.__GaxPkgs_Server, both bootstraps; one undo step). Up to date: nothing changes. Another Gaxia already there, or one under the old Gaxia_Packages names: refused unless `force` (replaces it, removing the old names). Game code goes outside those folders.\n" +
+    "• sync: a Rojo-layout checkout (`project`) into the place, three-way vs its base at HEAD (.gaxia-sync*.json): the side that changed wins; both: SYNC_CONFLICTS, nothing changes (`overwrite_studio`: user's OK). Another's hold: SYNC_HELD (`force`: user's OK).\n" +
+    "• sync_pull: Studio into `project` (a clean worktree on branch studio, else `branch`) and its base.\n" +
+    "• sync_status: the checkout, commit and session the place holds; `project`: `publish_ready`.\n" +
+    "• sync_release: give the place back (`project`).\n" +
     "• run: execute `code` in Edit mode. print() → output; `return x` or a lone expression → return_value as JSON (tables, Vector3s, Colors, Instances as paths). Code that never yields wedges Studio; requiring DataStore modules hangs (test those with playtest run).\n" +
+    "• test (local server only): run `code`/`file` in a fresh command-line Studio (Edit mode, ~15 s; open windows untouched) on Baseplate or a saved `place` file. Returns passed, output (print/warn, not in required modules), error + traceback (test:N = your line N; syntax errors too), return_value.\n" +
     "Writes to an existing script are refused with source_conflict if it changed since you read it: read_script and writes return `hash`; pass it as `expected_hash` (default: the last hash this session saw).\n" +
     TRIPWIRE,
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["write", "edit", "revert", "check", "lint", "run"]),
+      action: action(["write", "edit", "revert", "check", "lint", "typecheck", "install_gaxia", "sync", "sync_pull", "sync_status", "sync_release", "run", "test"]),
       items: objs("write: script specs."),
       path: str("edit/revert/check: script path."),
       edits: objs("edit: changes."),
       expected_hash: str("edit/revert: the `hash` the script should still have."),
       to_hash: str("revert: the hash to restore."),
       source: str("check: Luau source."),
-      code: str("run: Luau."),
-      force: bool("write/edit: write despite syntax errors or the session's hash (an expected_hash you pass still holds)."),
+      code: str("run/test: Luau."),
+      file: str("test: .lua/.luau path."),
+      place: str("test: .rbxl/.rbxlx path."),
+      timeout: num("test: s, 10-600 (120)."),
+      force: bool("write/edit: write despite syntax errors or the session's hash (an expected_hash you pass still holds). install_gaxia: replace a Gaxia already in the place. sync/sync_release: override another's hold; sync_pull: pull despite uncommitted files (user's OK)."),
+      project: str("sync*: checkout folder (or .project.json), absolute."),
+      dry_run: bool("sync/sync_pull: preview only."),
+      overwrite_studio: strs("sync: conflict paths to overwrite (user's OK)."),
+      branch: str("sync_pull: the current branch."),
       rules: { type: "array", items: { type: "string", enum: ["remotes", "receipts", "data"] }, description: "lint: rule families (default: all shipped)." },
-      scope: str("lint: subtree (default: the game services)."),
-      paths: strs("lint: subtrees."),
+      scope: str("lint/typecheck: subtree (default: the game services)."),
+      paths: strs("lint/typecheck: subtrees."),
       min_severity: { type: "string", enum: ["low", "medium", "high"], description: "lint: lowest severity listed." },
-      max_issues: num("lint: cap (default 200)."),
+      max_issues: num("lint/typecheck: cap (default 200)."),
+      install: bool("typecheck: download luau-lsp and Roblox's API types first; only with the user's OK."),
       approve: APPROVE,
     },
     required: ["action"],
@@ -475,7 +511,7 @@ const ASSET = {
     "• scan: vet what is under `path` in place (verdict + findings, one page per call: pass back `cursor`).\n" +
     "• kit_audit: read-only audit of a kit already in the place (layout, remote code, allow-lists, foreign ids, notices, setup instructions) with a rebuild plan.\n" +
     "• upload: a local `file` via Open Cloud (needs ROBLOX_OPEN_CLOUD_API_KEY + ROBLOX_OPEN_CLOUD_CREATOR_ID): .png/.jpg/.bmp/.tga → Decal (+ image id), .mp3/.ogg/.wav/.flac → Audio, .fbx/.glb/.gltf/.obj/.rbxm → Model, .rbxm with `asset_type: Animation`. Returns the asset id.\n" +
-    "• import: a Blender .glb `file` as a mesh under `parent`, via Open Cloud, or without keys as an EditableMesh (first mesh only, geometry only).\n" +
+    "• import: a Blender .glb `file` as a mesh under `parent`, via Open Cloud (the asset belongs to the open place's group, else to the configured creator), or without keys as an EditableMesh (geometry only, of the first mesh's first material).\n" +
     UNTRUSTED,
   inputSchema: {
     type: "object",
@@ -573,25 +609,33 @@ const PLAYTEST = {
     "• start: begin a play test (`mode`); the character appears 1-3 s later. • stop: end it; send once (a stop with nothing running ends the NEXT test early).\n" +
     "• run: starts Play, runs `code`, stops, returns {success, value, error, logs, errors}. Players join after start: `Players:GetPlayers()[1] or Players.PlayerAdded:Wait()`. Set `timeout`; Studio answers nothing else while it runs. `client_code` also runs on the player's client → `client` {ok, value, error, logs}.\n" +
     "• console: recent output, or `clear` it (do that right before a test).\n" +
-    "• input: real OS keyboard/mouse (Windows), max 120 s. x/y are screen pixels, not screenshot pixels (use view's scale).\n" +
+    "• input: keys, mouse, text and wheel in the test's client (VirtualInput), shown on screen, max 120 s. Aim: `gui` or x/y (view screenshot px). No Esc/Tab/F9/chat.\n" +
     "• player: live state of `player`: health, walk speed, position, velocity, leaderstats.\n" +
     "• move: Humanoid:Move the player (or `npc`) in world `direction`.\n" +
-    "• walk: check a course is walkable without keys. Call it in Edit mode (errors during a test): in its own Run session an R15 NPC walks a PathfindingService path `start` → `goal` within `timeout`, then stops. Returns `reached`, waypoint counts, `final_position`.\n" +
+    "• walk: Edit mode only. In its own Play test, plan start (default spawn) → goal on course and drive the player's character within timeout. Returns reached, summary, per-move results. Supports trusses and Terrain water. If blocked, it uses nearby prompts and rides its moving platforms (flat tops, up to 6 attempts) (see tried). No conveyors, spinners or jump pads. engine=npc uses the legacy NPC pathfinder.\n" +
     "• npc: spawn a character (`user_id` avatar) at `position`.\n" +
     "• give_tool: copy the Tool at `tool` into the player's `destination`.\n" +
     "• fire_remote: fire `remote` with `args`, server → client (or a BindableEvent); it can't imitate a client's FireServer.\n" +
     "• profile: FPS and memory over `duration`.\n" +
-    "player, move, give_tool, fire_remote, and profile need a running test; if one says Edit mode mid-test, set studio_target to the play session's studio (studio list) or check inside run.\n" +
+    "• debug: a run (same args) that stops at `breakpoints` (or `break_on` errors), records stack, locals, `watch` values and `steps` lines on, then resumes by itself (never left frozen). Up to `max_hits` stops; no `code`: waits for them. → `debug` {breakpoints, hits, note}. Startup lines are missed.\n" +
+    "player, move, give_tool, fire_remote, profile, input need a running test; they reach it by themselves.\n" +
     `${UNTRUSTED} ${TRIPWIRE}`,
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["start", "stop", "run", "console", "input", "player", "move", "walk", "npc", "give_tool", "fire_remote", "profile"]),
+      action: action(["start", "stop", "run", "console", "input", "player", "move", "walk", "npc", "give_tool", "fire_remote", "profile", "debug"]),
       mode: { type: "string", enum: ["start_play", "run_server"], description: "start/run: play (client+server, default) or server only." },
       code: str("run: Luau server function body; `return x` → value."),
       client_code: str("run: LocalScript function body, run once at spawn alongside `code` and the game's scripts: wait for what it reads."),
+      virtual_pointer: bool("run client_code: GaxiaVirtualInput.click(button) and keyDown/keyUp(key) show on screen; prefer input."),
       client_timeout_s: num("run: max seconds from the start for client_code's report (default 15)."),
-      timeout: num("run/walk: max seconds (default 30)."),
+      timeout: num("run/walk: max seconds (default 30; walk 60, at most 300)."),
+      breakpoints: objs("debug: [{path, line, condition?, log?}] (max 20); `log` = comma-separated Luau expressions printed instead of stopping."),
+      watch: strs("debug: expressions read at each stop (max 10)."),
+      steps: num("debug: lines stepped over after each stop (0-20)."),
+      max_hits: num("debug: stops recorded (1-10, default 1)."),
+      depth: num("debug: table levels opened in locals (0-2, default 1)."),
+      break_on: { type: "string", enum: ["error", "unhandled_error"], description: "debug: also stop at errors (unhandled: not in pcall)." },
       lines: num("console: entries (default 30)."),
       channels: { type: "array", items: { type: "string", enum: ["Output", "Info", "Warning", "Error"] }, description: "console: channels to include." },
       since_seconds: num("console: only the last N seconds."),
@@ -603,16 +647,19 @@ const PLAYTEST = {
         items: {
           type: "object",
           properties: {
-            type: { type: "string", enum: ["key_press", "key_hold", "key_down", "key_up", "mouse_click", "mouse_move", "mouse_drag", "wait"] },
-            key: str("Key name, e.g. W, One (digits Zero-Nine), Space, LeftControl, Escape, Up (arrow), F1; no punctuation."),
+            type: { type: "string", enum: ["key_press", "key_hold", "key_down", "key_up", "mouse_click", "mouse_move", "mouse_drag", "type_text", "scroll", "wait"] },
+            key: str("KeyCode name: W, One, Space, LeftShift, Up, E."),
             duration: num("key_hold/wait seconds."),
-            x: num("mouse_click/mouse_move: screen x."),
-            y: num("mouse_click/mouse_move: screen y."),
-            from_x: num("mouse_drag start x."),
-            from_y: num("mouse_drag start y."),
-            to_x: num("mouse_drag end x."),
-            to_y: num("mouse_drag end y."),
-            button: { type: "string", enum: ["left", "right", "middle"], description: "Mouse button (default left)." },
+            gui: str("click/move/type_text/scroll: a GUI name or path under PlayerGui, instead of x/y."),
+            text: str("type_text: text."),
+            amount: num("scroll: notches, + up."),
+            x: num("click/move x."),
+            y: num("click/move y."),
+            from_x: num("drag start x."),
+            from_y: num("drag start y."),
+            to_x: num("drag end x."),
+            to_y: num("drag end y."),
+            button: { type: "string", enum: ["left", "right", "middle"], description: "Default left." },
           },
           required: ["type"],
         },
@@ -622,8 +669,10 @@ const PLAYTEST = {
       direction: nums("move: world direction [x,y,z]."),
       duration: num("move/profile: seconds (default 1 / 3)."),
       jump: bool("move: jump at the start."),
-      start: nums("walk: NPC start [x,y,z]."),
-      goal: nums("walk: goal [x,y,z]."),
+      start: anyValue("walk: a path or [x,y,z] to place the character at first."),
+      goal: anyValue("walk: a path or [x,y,z]."),
+      course: anyValue("walk: path or list of paths whose floors are the course; \"Workspace\" = any route."),
+      engine: { type: "string", enum: ["npc"], description: "walk: the old NPC walk; `start` and `goal` are [x,y,z]." },
       user_id: num("npc: avatar user id (default: a plain dummy)."),
       name: str("npc: model name."),
       position: nums("npc: spawn position [x,y,z]."),
@@ -642,25 +691,28 @@ const VIEW = {
   name: "view",
   description:
     "See Studio and point at things.\n" +
-    "• screenshot: the targeted Studio's window only, even unfocused or covered; the result's `note` maps image to screen pixels.\n" +
-    "• diff: two shots `delay_seconds` apart and the % of pixels changed; shows if something moves by itself, not your last action's effect.\n" +
-    "• camera: frame `target` from `preset`, or put it at `position` looking at `look_at`; `save` / `restore` a named camera. Moves the Edit camera (a play test's camera follows the character).\n" +
+    "• screenshot: the target Studio's 3D view (in a test, the game's). `frames` 2-16: a burst `interval` s apart (default 0.25) → a contact sheet with times + a GIF. `source` window, local only: whole window.\n" +
+    "• diff: two shots `delay_seconds` apart, % of pixels changed; shows what moves by itself, not your last action's effect.\n" +
+    "• camera: frame `target` from `preset`, or put it at `position` looking at `look_at`; `save` / `restore` a named camera. Moves the Edit camera (in a play test it follows the character).\n" +
     "• select: select `paths` in Studio.\n" +
     "• highlight: outline `paths`.\n" +
     "• marker: labeled debug ball `label` at `position` or above `target`.\n" +
-    "• clear: remove all highlights and markers (debug-only, never saved).",
+    "• clear: remove highlights and markers (never saved).",
   inputSchema: {
     type: "object",
     properties: {
       action: action(["screenshot", "diff", "camera", "select", "highlight", "marker", "clear"]),
       region: {
         type: "object",
-        description: "screenshot: crop of the Studio window, in screen pixels.",
+        description: "screenshot: crop, in pixels.",
         properties: { x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" } },
       },
-      max_width: num("screenshot: max image width (default 1280; don't raise it)."),
-      format: { type: "string", enum: ["jpeg", "png"], description: "screenshot: default jpeg." },
-      delay_seconds: num("diff: seconds between the shots (default 1, max 60, e.g. 0.5)."),
+      max_width: num("screenshot: max width (default 1280; don't raise)."),
+      frames: num("screenshot: burst frame count."),
+      interval: num("screenshot: burst seconds apart."),
+      format: { type: "string", enum: ["jpeg", "png"], description: "screenshot window: default jpeg." },
+      source: { type: "string", enum: ["viewport", "window"], description: "default viewport." },
+      delay_seconds: num("diff: seconds between shots (default 1, max 60)."),
       threshold: num("diff: RGB delta that counts as changed (default 10)."),
       preset: { type: "string", enum: ["front", "back", "left", "right", "top", "bottom", "isometric"], description: "camera: angle (front views the model's -Z face)." },
       target: str("camera/marker: instance path."),

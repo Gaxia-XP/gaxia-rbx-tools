@@ -13,7 +13,7 @@ Agreed with the owner on 2026-10-16 for every new game and every big new area. E
 | 5 | Production | 5.0–5.10 below | One gate per sub-phase |
 | 6 | Handoff | The build, a test script, known issues | The owner tests |
 
-Steps 1–3 use `/roblox-mcp:roblox-trends` and `/roblox-mcp:roblox-game-builder` (GDD, balancing model, fun gate, pitch).
+Steps 1–3 use `/gaxia-rbx-tools:roblox-trends` and `/gaxia-rbx-tools:roblox-game-builder` (GDD, balancing model, fun gate, pitch).
 
 ## 4. Prototype
 - Throwaway: it answers go/no-go and nothing else. No polish, no production models, no UI beyond a debug HUD.
@@ -157,7 +157,7 @@ return copies
   - the data schema: ProfileStore, with a version number and migrations;
   - the remote contract: name, payload, rate limit and server-side validation for each;
   - the tag and attribute contract;
-  - the libraries: ProfileStore, Signal, Promise, Trove, ZonePlus, Timer. Use Gaxia packages first when the place has `ReplicatedStorage.Gaxia_Packages`.
+  - the libraries: Gaxia packages (`script install_gaxia`; its `Data` wraps ProfileStore, and it bundles Signal, Promise, Trove and ZonePlus). Name the Gaxia package each system uses; another library only for a job Gaxia doesn't cover.
 - Animations that change gameplay (stun, slide, knockback, landing) are designed here, because their timing is gameplay.
 - **5.5 review:** a separate agent with a fresh context reviews the plan against the pillars, server authority, data safety, performance and the scripting skill's rules. Fix what it finds, then implement with `roblox-scripter`: one `playtest run` smoke test, `script lint`, then the owner plays the systems milestone.
 

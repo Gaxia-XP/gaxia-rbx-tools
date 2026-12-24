@@ -1,0 +1,795 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "mesh_crown_burst_pro",
+  "type": "mesh.crown_burst",
+  "variant": "pro",
+  "chapter": "2.32",
+  "family": "mesh",
+  "kind": "burst",
+  "style": "pro",
+  "job": "reward",
+  "class": "reward",
+  "focal": "EchoCrown",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "",
+  "about": "spike crown or flat spike wave rising from a contact point, or petal crowns orbiting an orb"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Pivot",
+  "note": "the crown foot on the contact point (ground) or at a pillar foot",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Pivot",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the crown foot on the contact point (ground) or at a pillar foot",
+  "tag": "[M] skill8 crown foot 0.4 above the core foot",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Anchor",
+   "parent": "Pivot",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[M] crowns stand upright (bbox Y = height)",
+   "tag": "[I]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "SpikeCrown",
+   "role": "spike crown",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     10,
+     4.6,
+     10
+    ],
+    "Material": "Neon",
+    "Color": "#FFFFFF",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.0,
+    "Duration": 0.47,
+    "Size": 0,
+    "Transparency": 1,
+    "CFrame": 0,
+    "Rotation": 0,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": "p01u0005 (root part)",
+   "tag": "[M] crown family median 2 H, height 0.46 of the width (bonk p01u0005 is a 5.31 cube); [S] flatten + fade exit (anim7_crown); [I] 200 ms hold",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)"
+   ],
+   "extra": {
+    "studyRule": {
+     "SizeH": 2.0,
+     "heightOfWidth": 0.46,
+     "mesh": "irregular crown: spike heights min/max <= 0.75, >= 2 lean angles (own asset)"
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "irregular crown: spike heights min/max <= 0.75, >= 2 lean angles (own asset)",
+    "size0": [
+     0,
+     0,
+     0
+    ],
+    "size1": [
+     10,
+     4.6,
+     10
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Neon",
+    "color": "#FFFFFF",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       11.2,
+       5.152,
+       11.2
+      ],
+      "time": 0.08,
+      "easing": "Back Out",
+      "delay": 0.0
+     },
+     {
+      "prop": "Size",
+      "to": [
+       10,
+       4.6,
+       10
+      ],
+      "time": 0.04,
+      "easing": "Linear",
+      "delay": 0.08
+     },
+     {
+      "prop": "Size",
+      "to": [
+       10.8,
+       0.46,
+       10.8
+      ],
+      "time": 0.15,
+      "easing": "Linear",
+      "delay": 0.32
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.15,
+      "easing": "Linear",
+      "delay": 0.32
+     }
+    ],
+    "reset": "destroy at 0.47 s",
+    "tag": "[M] crown family median 2 H, height 0.46 of the width (bonk p01u0005 is a 5.31 cube); [S] flatten + fade exit (anim7_crown); [I] 200 ms hold",
+    "src": [
+     {
+      "unit": "p01u0005",
+      "path": ""
+     }
+    ],
+    "attributes": {
+     "EmitDelay": 0.0,
+     "Duration": 0.47,
+     "Size": 0,
+     "Transparency": 1,
+     "CFrame": 0,
+     "Rotation": 0,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.spike_crown"
+   },
+   "src": [
+    {
+     "unit": "p01u0005",
+     "path": "(root part)",
+     "props": [
+      "Size",
+      "Color",
+      "Material",
+      "Transparency"
+     ]
+    }
+   ],
+   "basis": "median",
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '1.12 x size1' -> [11.2, 5.152, 11.2]; Size: 'size1' -> [10, 4.6, 10]; Size: 'size1 with Y x0.1 and XZ x1.08' -> [10.8, 0.46, 10.8]"
+    }
+   ]
+  },
+  {
+   "name": "FlatSpikeWave",
+   "role": "flat spike wave (optional)",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     15.746,
+     5.23,
+     15.478
+    ],
+    "Material": "Neon",
+    "Color": "#FF0000",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.02,
+    "Duration": 0.47,
+    "Size": 0,
+    "Transparency": 1,
+    "CFrame": 0,
+    "Rotation": 0,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": "p16u0004 5 point",
+   "tag": "[M] pack 16 Waves row (3.1-5.6 H, height 0.19-0.33 of the width)",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)",
+    "pack-28 attribute Size = 'from 0' written as 0 (the attribute is a number; the text is the study's note)"
+   ],
+   "extra": {
+    "studyRule": {
+     "SizeH": [
+      3.1,
+      5.6
+     ],
+     "heightOfWidth": [
+      0.19,
+      0.33
+     ]
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "flat spike wave (5-17 points, own asset), optional",
+    "size0": [
+     0,
+     0,
+     0
+    ],
+    "size1": [
+     15.746,
+     5.23,
+     15.478
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Neon",
+    "color": "#FF0000",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       17.6355,
+       5.8576,
+       17.3354
+      ],
+      "time": 0.08,
+      "easing": "Back Out",
+      "delay": 0.02
+     },
+     {
+      "prop": "Size",
+      "to": [
+       15.746,
+       5.23,
+       15.478
+      ],
+      "time": 0.04,
+      "easing": "Linear",
+      "delay": 0.1
+     },
+     {
+      "prop": "Size",
+      "to": [
+       17.0057,
+       0.523,
+       16.7162
+      ],
+      "time": 0.15,
+      "easing": "Linear",
+      "delay": 0.34
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.15,
+      "easing": "Linear",
+      "delay": 0.34
+     }
+    ],
+    "reset": "destroy at 0.49 s",
+    "tag": "[M] pack 16 Waves row (3.1-5.6 H, height 0.19-0.33 of the width)",
+    "src": [
+     {
+      "unit": "p16u0004",
+      "path": "5 point"
+     }
+    ],
+    "attributes": {
+     "EmitDelay": 0.02,
+     "Duration": 0.47,
+     "Size": 0,
+     "Transparency": 1,
+     "CFrame": 0,
+     "Rotation": 0,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.spike_wave"
+   },
+   "src": [
+    {
+     "unit": "p16u0004",
+     "path": "5 point",
+     "props": [
+      "Size",
+      "Color",
+      "Material",
+      "Transparency"
+     ]
+    }
+   ],
+   "basis": "copy",
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '1.12 x size1' -> [17.6355, 5.8576, 17.3354]; Size: 'size1' -> [15.746, 5.23, 15.478]; Size: 'size1 with Y x0.1 and XZ x1.08' -> [17.0057, 0.523, 16.7162]"
+    }
+   ]
+  },
+  {
+   "name": "EchoCrown",
+   "role": "echo crown (loops)",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     18.8,
+     2.82,
+     18.8
+    ],
+    "Material": "Neon",
+    "Color": "#04AFEC",
+    "Transparency": 0.75,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.0,
+    "Duration": 1.0,
+    "Size": 1.0,
+    "Transparency": 0.75,
+    "CFrame": 0,
+    "Rotation": 86,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": "p16u0005 Diamond; p16u0005 Diamond2",
+   "tag": "[M] p16u0005 Diamond 34.2 x 9.79 (T 0.5, 258 deg/s) and Diamond2 64.2 x 9.79 (T 0.75, 86 deg/s); the 110 deg turn [needs Studio read]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {
+    "studyRule": {
+     "ofInner": 1.88,
+     "heightOfWidth": 0.15,
+     "spin": "1/3 of the inner crown's rate",
+     "turnedAgainstInner": "about 110 deg about Y"
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "the crown mesh flattened (height 0.15 of the width), 1.88 x the inner crown",
+    "size0": [
+     18.8,
+     2.82,
+     18.8
+    ],
+    "size1": [
+     18.8,
+     2.82,
+     18.8
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      110,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      196,
+      0
+     ]
+    },
+    "transparency0": 0.75,
+    "transparency1": 0.75,
+    "material": "Neon",
+    "color": "#04AFEC",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Orientation",
+      "to": [
+       0.0,
+       196.0,
+       0.0
+      ],
+      "time": 1.0,
+      "easing": "Linear",
+      "delay": 0.0
+     }
+    ],
+    "reset": "loop version only",
+    "tag": "[M] p16u0005 Diamond 34.2 x 9.79 (T 0.5, 258 deg/s) and Diamond2 64.2 x 9.79 (T 0.75, 86 deg/s); the 110 deg turn [needs Studio read]",
+    "src": [
+     {
+      "unit": "p16u0005",
+      "path": "Diamond"
+     },
+     {
+      "unit": "p16u0005",
+      "path": "Diamond2"
+     }
+    ],
+    "attributes": {
+     "EmitDelay": 0.0,
+     "Duration": 1.0,
+     "Size": 1.0,
+     "Transparency": 0.75,
+     "CFrame": 0,
+     "Rotation": 86,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.spike_crown"
+   },
+   "src": [
+    {
+     "unit": "p16u0005",
+     "path": "Diamond",
+     "props": [
+      "Size",
+      "Color",
+      "Material",
+      "Transparency"
+     ]
+    },
+    {
+     "unit": "p16u0005",
+     "path": "Diamond2",
+     "props": [
+      "Size",
+      "Color",
+      "Material",
+      "Transparency"
+     ]
+    }
+   ],
+   "basis": "copy",
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Orientation: '+86 deg/s about Y' -> [0.0, 196.0, 0.0] over 1.0 s"
+    }
+   ],
+   "rank": "hero"
+  }
+ ],
+ "firing": {
+  "source": {
+   "pop": "scale 0 -> 1.12 -> 1, Back Out 120 ms",
+   "hold_ms": [
+    150,
+    250
+   ],
+   "exit": "flatten Y -> 0.1 and widen XZ x1.08 while fading, 110-200 ms",
+   "tag": "S: anim7_crown (flatten + fade read clean 313-512 ms on dark, 330-533 ms on sky); the pop itself happened before the first frame (unverified)"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: clone each mesh part at size0 / cframe0 / transparency0 under its anchor"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SpikeCrown",
+     "action": "tween Size -> 1.12 x size1 over 80 ms Back Out"
+    },
+    {
+     "t_ms": 0,
+     "layer": "EchoCrown",
+     "action": "tween Orientation -> +86 deg/s about Y (1/3 of the inner crown) over 1000 ms Linear"
+    },
+    {
+     "t_ms": 20,
+     "layer": "FlatSpikeWave",
+     "action": "tween Size -> 1.12 x size1 over 80 ms Back Out"
+    },
+    {
+     "t_ms": 80,
+     "layer": "SpikeCrown",
+     "action": "tween Size -> size1 over 40 ms Linear"
+    },
+    {
+     "t_ms": 100,
+     "layer": "FlatSpikeWave",
+     "action": "tween Size -> size1 over 40 ms Linear"
+    },
+    {
+     "t_ms": 320,
+     "layer": "SpikeCrown",
+     "action": "tween Size -> size1 with Y x0.1 and XZ x1.08 over 150 ms Linear"
+    },
+    {
+     "t_ms": 320,
+     "layer": "SpikeCrown",
+     "action": "tween Transparency -> 1 over 150 ms Linear"
+    },
+    {
+     "t_ms": 340,
+     "layer": "FlatSpikeWave",
+     "action": "tween Size -> size1 with Y x0.1 and XZ x1.08 over 150 ms Linear"
+    },
+    {
+     "t_ms": 340,
+     "layer": "FlatSpikeWave",
+     "action": "tween Transparency -> 1 over 150 ms Linear"
+    }
+   ],
+   "cleanup_ms": 1100
+  }
+ },
+ "beats_ms": [
+  0,
+  20,
+  80,
+  100,
+  320,
+  340
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 0,
+    "burstParticles": 0,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 18.8,
+  "reference": "the largest drawn layer: EchoCrown at 18.8 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of EchoCrown / 18.8",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack16_model/p16u0004_waves_sheet.png",
+   "booth/pack16_model/p16u0004_waves_sky_sheet.png",
+   "booth/pack16_model/p16u0005_animation_sheet.png",
+   "booth/pack16_model/p16u0005_animation_sky_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0,
+   20,
+   80,
+   100,
+   320,
+   340
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "mesh.crown_burst",
+  "variant": "pro",
+  "chapter": "2.32",
+  "family": "mesh",
+  "converted_by": "make_cards.py",
+  "fixes": []
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "SpikeCrown": {
+    "size": [
+     10.0,
+     4.6,
+     10.0
+    ],
+    "H": 2.0
+   },
+   "FlatSpikeWave": {
+    "size": [
+     15.746,
+     5.23,
+     15.478
+    ],
+    "H": 3.149
+   },
+   "EchoCrown": {
+    "size": [
+     18.8,
+     2.82,
+     18.8
+    ],
+    "H": 3.76
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [],
+  "emitTotals": {}
+ }
+}

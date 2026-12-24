@@ -1,0 +1,292 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "fixed_b3_altar_idle",
+  "type": "ambient.altar_idle",
+  "kind": "ambient",
+  "style": "candy",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "IdleGlints",
+  "viewers": "all",
+  "event": {
+   "name": "AltarIdle",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "use": "altar idle sparkle"
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.dice_centre",
+  "tag": "[M] U9.4: world (-16, 10.81, -8)"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "FxHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "facing": "camera",
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "CastShadow": false,
+  "weld": "none: an anchored template part (FxPlayer pivots the model)",
+  "where": "ReplicatedStorage.VFX.<effect>.FxHost",
+  "tag": "[Choice] turned to the camera at fire time"
+ },
+ "parts": [
+  {
+   "name": "GlintRingArea",
+   "class": "Part",
+   "size": [
+    7.8,
+    7.8,
+    0.2
+   ],
+   "cframe": {
+    "pos": [
+     0.0,
+     0.7,
+     4.0
+    ],
+    "rot": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "facing": "anchor",
+   "Transparency": 1,
+   "Anchored": true,
+   "CanCollide": false,
+   "CanQuery": false,
+   "CanTouch": false,
+   "CastShadow": false,
+   "weld": "none: an anchored template part (FxPlayer pivots the model)",
+   "where": "ReplicatedStorage.VFX.<effect>.GlintRingArea",
+   "tag": "[I] judge b3: the glint ring in front of the dice (an area volume)"
+  }
+ ],
+ "attachments": [],
+ "layers": [
+  {
+   "name": "IdleGlints",
+   "role": "idle glints",
+   "class": "ParticleEmitter",
+   "parent": "GlintRingArea",
+   "props": {
+    "Enabled": false,
+    "Rate": 1.0,
+    "Shape": "Disc",
+    "ShapeStyle": "Surface",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 0,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -15,
+     15
+    ],
+    "RotSpeed": [
+     -20,
+     20
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFE9B8",
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0,
+    "FlipbookLayout": "None",
+    "Lifetime": [
+     1.8,
+     2.2
+    ],
+    "Size": [
+     [
+      0,
+      0
+     ],
+     [
+      0.15,
+      0.62
+     ],
+     [
+      0.5,
+      0.5
+     ],
+     [
+      0.85,
+      0.62
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1
+     ],
+     [
+      0.1,
+      0.35
+     ],
+     [
+      0.8,
+      0.35
+     ],
+     [
+      1,
+      1
+     ]
+    ]
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "texture": {
+    "role": "kit.candy_star",
+    "kind": "candy star sticker",
+    "grid": "1x1"
+   },
+   "tag": "[I] judge b3: peak 0.62 with a twinkle beat (T7 Candy two-beat)",
+   "rank": "hero"
+  }
+ ],
+ "firing": {
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: the template ships every emitter, beam, trail and light Enabled false (the editor preview is off); FxPlayer clones it and never enables a burst layer"
+    },
+    {
+     "t_ms": 0,
+     "layer": "IdleGlints",
+     "action": "Enabled = true while the altar is idle; false from the press until the result tag lands + 1 s"
+    }
+   ],
+   "cleanup_ms": 2400,
+   "loop": {
+    "stop": "Enabled = false at the press"
+   }
+  }
+ },
+ "scale": {
+  "referenceStuds": 5,
+  "reference": "the 5-stud altar dice",
+  "s": 1
+ },
+ "unknowns": [],
+ "verify": {
+  "librarySheets": [
+   "refstudy/props (PROPS chapter 2 sheets)"
+  ],
+  "captureAngles": [
+   "CameraRoll"
+  ]
+ },
+ "solids": [
+  {
+   "name": "Dice",
+   "kind": "altar_dice",
+   "center": [
+    0,
+    0,
+    0
+   ],
+   "tag": "[M] ROLL-SPEC 5.1/5.3: the 5-stud dice"
+  }
+ ],
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "IdleGlints": {
+    "sizePeak": 0.62,
+    "studs1x": 0.62,
+    "studs2x": 1.24,
+    "H1x": 0.124,
+    "H2x": 0.248
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {},
+  "hostRatio": {
+   "IdleGlints": 6.29
+  },
+  "zLadder": [
+   [
+    0.0,
+    "IdleGlints",
+    "glint"
+   ]
+  ],
+  "emitTotals": {}
+ },
+ "budget": {
+  "computed": {
+   "Common": {
+    "layers": 1,
+    "burstParticles": 0.0,
+    "liveLoop": 2.2,
+    "cap": 60,
+    "layerMax": null,
+    "which": "altar idle (U12.2 standing cap)",
+    "pass": true
+   }
+  }
+ }
+}
