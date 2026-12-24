@@ -349,7 +349,7 @@ claude plugin validate C:\dev\gaxia-rbx-tools
 .mcp.json        plugin MCP servers (started through launch.mjs)
 launch.mjs       installs a server's npm dependencies on first start, then runs it
 agents/          Claude Code subagents
-skills/          Claude Code skills (orchestrator, studio-tools, discipline skills, mesh-modeling, asset-vetting, roblox-dev, mocking-up-game-ui, ui-handbook, ui-polish, game-thumbnails, roblox-vfx-compose, roblox-vfx-art, pixel-fx, luau-code-search, roblox-project-setup, setup, blender-modeling); third-party credits in THIRD_PARTY_NOTICES.md
+skills/          Claude Code skills (orchestrator, studio-tools, discipline skills, mesh-modeling, asset-vetting, roblox-dev, mocking-up-game-ui, previewing-game-scenes, ui-handbook, ui-polish, game-thumbnails, roblox-vfx-compose, roblox-vfx-art, pixel-fx, luau-code-search, roblox-project-setup, setup, blender-modeling); third-party credits in THIRD_PARTY_NOTICES.md
 server/          MCP server, broker, tool schemas (tools.mjs), action translator (lib/actions.mjs), design board, tests
 plugin/          the Studio side: source in src/, built into GaxiaRbxTools.lua by build.mjs; selene config, Luau unit tests and type-check baseline
 blender/         Blender MCP server + add-on
