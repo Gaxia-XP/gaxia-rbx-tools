@@ -61,7 +61,7 @@ Conventions: **1 Blender unit = 1 stud**, Z up, a model's front faces −Y (Blen
 
 ## Workflow
 
-1. `blender_scene status` must show `addonConnected: true`, or `headless` `stopped`, `starting` or `running`: then just send the first command, which starts a Blender without a window if none runs. Stop only when no add-on is connected and `headless` is `off` or `failed`.
+1. `blender_scene status` must show `addonConnected: true`, or `headless` `stopped`, `starting` or `running`: then just send the first command, which starts a Blender without a window if none runs. When no add-on is connected and `headless` is `off` or `failed`: with a shell, start Blender yourself (the newest `C:\Program Files\Blender Foundation\Blender <ver>\blender.exe`), wait for `addonConnected`, and don't ask the user to open it; without a shell, stop and report it. When the Blender MCP itself fails to connect, a session with a shell builds with a headless script instead (`blender -b --factory-startup --python <script> -- <args>`).
 2. Get the approved reference (the `modeling` skill's design gate) and load it: `blender_view reference image=<path> view=front height=<studs>`.
 3. Read the domain references your task touches (below).
 4. Block out at stud scale with `primitive` + `transform`; check the silhouette against the reference with `blender_view render view=front ortho=true`.

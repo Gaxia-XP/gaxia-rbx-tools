@@ -160,6 +160,7 @@ return copies
   - the libraries: Gaxia packages (`script install_gaxia`; its `Data` wraps ProfileStore, and it bundles Signal, Promise, Trove and ZonePlus). Name the Gaxia package each system uses; another library only for a job Gaxia doesn't cover.
 - Animations that change gameplay (stun, slide, knockback, landing) are designed here, because their timing is gameplay.
 - **5.5 review:** a separate agent with a fresh context reviews the plan against the pillars, server authority, data safety, performance and the scripting skill's rules. Fix what it finds, then implement with `roblox-scripter`: one `playtest run` smoke test, `script lint`, then the owner plays the systems milestone.
+  - Public displays: list every input path of each shown list (a seed read from a log or DataStore at server start, live pushes, cross-server messages) and check that all of them apply the same truth filter. The obby redeem board filtered its live pushes but not its start-up seed, so admin tags such as "[UNAUTHORIZED]" showed after every restart (2026-11-09).
 
 ### 5.6–5.8 UI
 - **5.6 Structure** (`ui build mode="structure"`):

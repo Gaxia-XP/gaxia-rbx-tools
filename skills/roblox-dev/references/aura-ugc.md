@@ -49,6 +49,9 @@ uploads or publishes: uploading is a separate owner decision (`ugc-items.md`).
   crystals with their faceted gem cores; from the side it is a cutaway. The approved build keeps feathers 0, 2, 6
   of each wing solid (`solid`) so the wing outline still reads from the front.
 - **Upload risk: medium**, same as B (`DoubleSided = false` needed, inverted faces).
+- **Store art and avatar renders:** turn backface culling ON (as in game) and shoot from behind, where the
+  wings read solid. From the front they nearly vanish in game, and a render without culling shows violet
+  inner faces players never see (obby store art, 2026-11-15).
 
 ## 2. Before you start
 
