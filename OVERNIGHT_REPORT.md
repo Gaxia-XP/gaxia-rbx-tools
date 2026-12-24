@@ -1,7 +1,7 @@
 # Overnight Report — แก้บั๊ก 8 ตัวจากการลอง main ใน Studio
 Status: SUCCESS · ✅1 merged · ⏸0 parked · ❌0 tests fail
 2026-12-25 02:15 · branch: fix/live-test-bugs (82867f8, merge แล้ว) · session: 20261225-014413-2793416693
-Shutdown: pending
+Shutdown: handed to 20261224-234321-3225713179 (flow-cli) และ 20261225-011351-443011008 (obby) ซึ่งยังทำงานอยู่
 
 ## Scope
 "แก้ทั้ง 8 ตัว / แก้ทุกบั๊กในรายงานพร้อมเทสต์ แล้วค่อยคุยเรื่อง release" แล้วสั่ง `/ship-it-and-shutdown`
