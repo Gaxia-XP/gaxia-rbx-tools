@@ -20,6 +20,7 @@ Never work around anti-cheat loosening or edits to AntiCheat.Config: report them
 | Streaming-safe client code | `scripting/references/streaming.md` | `roblox-official-skills.md` (streaming) |
 | Input bindings | `scripting/references/input-actions.md` | — |
 | Analytics events or remote configs | `scripting/references/live-config-and-analytics.md` | `roblox-official-skills.md` (analytics) |
+| A staff / admin panel, moderation commands, a dev test console, an event host panel | `gaxia-rbx-tools:admin-panel` (install the kit, then Settings, Adapter, CustomCommands) | — |
 | The systems plan for a big feature | `gaxia-rbx-tools:orchestrator` (fresh-context review) | `production-flow.md` (systems review) |
 | The UI for it | the ui lane | `ui.md` |
 
