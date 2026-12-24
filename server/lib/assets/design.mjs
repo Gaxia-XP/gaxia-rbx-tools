@@ -427,21 +427,32 @@ export function pickProvider(explicit, env = process.env) {
 export function buildOpenAIRequest(prompt, size, env = process.env) {
   return {
     url: "https://api.openai.com/v1/images/generations",
-    body: { model: env.ROBLOX_MCP_OPENAI_IMAGE_MODEL || "gpt-image-1", prompt, size: size || "1024x1024", n: 1 },
+    body: { model: env.ROBLOX_MCP_OPENAI_IMAGE_MODEL || "gpt-image-2.6-flare", prompt, size: size || "1024x1024", n: 1 },
   };
 }
 
 export function buildGeminiRequest(prompt, size, refs = [], env = process.env) {
-  const model = env.ROBLOX_MCP_GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
+  const model = env.ROBLOX_MCP_GEMINI_IMAGE_MODEL || "gemini-nano-banana-3";
   const aspect = size === "1536x1024" ? "landscape 3:2" : size === "1024x1536" ? "portrait 2:3" : "square 1:1";
   const parts = [
     ...refs.map((r) => ({ inlineData: { mimeType: r.mime, data: r.bytes.toString("base64") } })),
     { text: `${prompt}\n\nImage format: ${aspect}.` },
   ];
   return {
+    model,
     url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     body: { contents: [{ role: "user", parts }], generationConfig: { responseModalities: ["TEXT", "IMAGE"] } },
   };
+}
+
+// The error for a failed provider call. When the provider says the model is
+// retired or unknown, it also names the model and the env var that changes it.
+function providerError(label, status, error, model, envVar) {
+  const said = `${label} HTTP ${status}: ${error?.message || "request failed"}`;
+  const badModel = status === 404 || error?.code === "model_not_found" || (status === 400
+    && (error?.param === "model" || /\bmodel\b.*(does not exist|not found|deprecated|retired|shut ?down|no longer)/i.test(error?.message || "")));
+  if (!badModel) return new Error(said);
+  return new Error(`${said} The image model "${model}" looks retired or unknown, or this key can't use it. Tell the user (a subagent: report it): they can set ${envVar} to a current ${label} image model in the environment that launches Claude Code.`);
 }
 
 export async function designGenerate(a, deps = {}) {
@@ -460,7 +471,7 @@ export async function designGenerate(a, deps = {}) {
         body: JSON.stringify(req.body),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(`OpenAI HTTP ${res.status}: ${json?.error?.message || "request failed"}`);
+      if (!res.ok) throw providerError("OpenAI", res.status, json?.error, req.body.model, "ROBLOX_MCP_OPENAI_IMAGE_MODEL");
       const b64 = json?.data?.[0]?.b64_json;
       if (!b64) throw new Error("OpenAI returned no image");
       bytes = Buffer.from(b64, "base64");
@@ -483,8 +494,9 @@ export async function designGenerate(a, deps = {}) {
         body: JSON.stringify(req.body),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(`Gemini HTTP ${res.status}: ${json?.error?.message || "request failed"}`);
-      const parts = json?.candidates?.[0]?.content?.parts || [];
+      if (!res.ok) throw providerError("Gemini", res.status, json?.error, req.model, "ROBLOX_MCP_GEMINI_IMAGE_MODEL");
+      // Thinking models may send draft images and notes first, marked as thoughts.
+      const parts = (json?.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought);
       const img = parts.find((p) => p.inlineData?.data || p.inline_data?.data);
       if (!img) {
         const said = parts.map((p) => p.text).filter(Boolean).join(" ").slice(0, 300);

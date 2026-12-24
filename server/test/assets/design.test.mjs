@@ -222,6 +222,58 @@ test("design generate picks a provider from the keys and saves the concept", asy
   }
 });
 
+test("design generate's default models are current, and the env vars override them", () => {
+  assert.equal(buildOpenAIRequest("castle", undefined, {}).body.model, "gpt-image-2.6-flare");
+  assert.match(buildGeminiRequest("castle", undefined, [], {}).url, /\/models\/gemini-nano-banana-3:generateContent$/);
+  assert.equal(buildOpenAIRequest("castle", undefined, { ROBLOX_MCP_OPENAI_IMAGE_MODEL: "o-x" }).body.model, "o-x");
+  assert.match(buildGeminiRequest("castle", undefined, [], { ROBLOX_MCP_GEMINI_IMAGE_MODEL: "g-x" }).url, /\/models\/g-x:/);
+});
+
+test("design generate says which model is retired or unknown, how to change it, and to tell the user", async () => {
+  const run = (env, status, error) => designGenerate({ prompt: "castle" }, {
+    dir: "unused", env, fetchImpl: async () => new Response(JSON.stringify({ error }), { status }),
+  });
+  const openai = { OPENAI_API_KEY: "k", ROBLOX_MCP_OPENAI_IMAGE_MODEL: "old-o" };
+  const gemini = { GEMINI_API_KEY: "g", ROBLOX_MCP_GEMINI_IMAGE_MODEL: "old-g" };
+  for (const [env, status, error, model, envVar] of [
+    [openai, 404, { code: "model_not_found", message: "The model 'old-o' does not exist." }, /old-o/, /ROBLOX_MCP_OPENAI_IMAGE_MODEL/],
+    [openai, 400, { code: "invalid_value", param: "model", message: "Invalid value." }, /old-o/, /ROBLOX_MCP_OPENAI_IMAGE_MODEL/],
+    [openai, 400, { message: "The model has been deprecated." }, /old-o/, /ROBLOX_MCP_OPENAI_IMAGE_MODEL/],
+    [gemini, 404, { status: "NOT_FOUND", message: "Not found for API version v1beta." }, /old-g/, /ROBLOX_MCP_GEMINI_IMAGE_MODEL/],
+  ]) {
+    const r = await run(env, status, error);
+    assert.equal(r.isError, true);
+    const said = r.content[0].text;
+    assert.ok(said.includes(error.message), said); // the provider's own words stay
+    assert.match(said, model);
+    assert.match(said, envVar);
+    assert.match(said, /tell the user/i);
+  }
+  for (const [env, status, error] of [
+    [openai, 401, { code: "invalid_api_key", message: "Incorrect API key." }],
+    [openai, 400, { code: "moderation_blocked", message: "Blocked by the safety system." }],
+    [gemini, 429, { status: "RESOURCE_EXHAUSTED", message: "Quota exceeded for model old-g." }],
+  ]) {
+    assert.doesNotMatch((await run(env, status, error)).content[0].text, /_IMAGE_MODEL/, error.message);
+  }
+});
+
+test("design generate skips Gemini's thought parts and saves the final image", async () => {
+  const dir = tmp();
+  try {
+    const draft = renderPixels(["a"], { a: "#0000ff" }, 3).png;
+    const image = (bytes) => ({ inlineData: { mimeType: "image/png", data: bytes.toString("base64") } });
+    const parts = [{ thought: true, text: "planning" }, { thought: true, ...image(draft) }, { text: "Done." }, image(PNG)];
+    const fetchImpl = async () => new Response(JSON.stringify({ candidates: [{ content: { parts } }] }), { status: 200 });
+    const r = await designGenerate({ prompt: "castle" }, { dir, env: { GEMINI_API_KEY: "g" }, fetchImpl });
+    const saved = JSON.parse(r.content[0].text).saved;
+    assert.equal(saved.size, "2x2");
+    assert.equal(saved.model_note, "Done.");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("design generate only sends images saved on the board to the provider", async () => {
   const dir = tmp();
   try {
