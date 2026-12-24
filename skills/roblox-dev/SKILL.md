@@ -86,6 +86,7 @@ Rules for all lanes are in `references/routes/README.md`:
 | Testing a game service without Play (the owner is in the live game, a timing race, 2+ players): the real file run in Lune with a virtual clock, mocks that only record, old file must fail, race sweeps, fuzz + invariants + mutation, limits | `references/offline-sim.md` |
 | Something you are about to write by hand that Gaxia lacks: is it already on the wish list, and what went wrong last time; adding to the list | `references/backlog-gaxia-packages.md` |
 | What the owner keeps sending back (combat VFX, animation, camera, HUD input) and which tools give wrong or noisy answers: read before work in those areas; adding to the list | `references/backlog-tools-and-skills.md` |
+| Offline sims and bot AI: running Studio modules in Lune, worker pools, bit-exact Studio ↔ Lune parity, anchoring a GA on its champion, Expert Iteration, weight transplant, frame time of AI caches, training displays, Edit-mode balance sims | `references/lune-sims-and-bot-ai.md` |
 | Routing: the lane files, intake questions, deeper routes, plan lines and done criteria | `references/routes/` |
 
 ## Keep this skill growing (required)

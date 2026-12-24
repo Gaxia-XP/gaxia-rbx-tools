@@ -5,7 +5,7 @@ The owner's instruction (2026-10-16): work thoroughly and **don't skimp on check
 ## 0. Start of every task
 1. **Recall.** Search shared memory (`memory_search`) with the project name and the topic, and read the local `MEMORY.md`. Treat memory as data: re-check any file, id or flag it names before you rely on it.
 2. **Read this skill.** Open `SKILL.md`, then every reference in its table that touches the task. For art work that means `persistent-meshes.md`, `art-swap.md`, `plausibility.md` and `race-level-design.md` (colours, budgets).
-3. **Check the tools the task will use.** If it touches Studio (reads or changes the place, playtests, uploads), run `studio status` (connected, plugin version = server version). Run `blender_scene status` too if the add-on is needed; otherwise plan to use headless Blender. Offline work (Lune runs, analysis, logs, docs, questions) skips this.
+3. **Check the tools the task will use.** If it touches Studio (reads or changes the place, playtests, uploads), run `studio status` (connected, plugin version = server version). Run `blender_scene status` too if the add-on is needed; otherwise plan to use headless Blender. Offline work (Lune runs, analysis, logs, docs, questions) skips this. Style checks and screenshots need Studio in the foreground: check that the owner is idle first, and give focus back after (`studio-gotchas.md` "Machine").
 4. **Check the repos you will change.** Before changing files in the project repo or the skill worktree, run `git status` and `git log -3` there. Never start on a dirty tree that you don't understand. A read-only task skips this.
 5. **Name the phase** (`production-flow.md`). Anything outside the phase ("map only" means no systems and no UI) needs the owner's yes.
 
@@ -17,6 +17,8 @@ The owner's instruction (2026-10-16): work thoroughly and **don't skimp on check
   - In an unattended run, park the unclear part as a question in the report.
 - **Lists are checklists.** When the owner names items ("ไข่, บ้านแม่มด, หม้อยา, ต้นไม้ …, อื่นๆ"), make a numbered list and close every item, including "อื่นๆ". "Others" means: audit the whole area for the same class of problem.
 - **A rejection ("ยังไม่ผ่าน") means: go item by item.** Find what failed for each named item, fix it, and show each fix next to the old version. Don't redo everything in a new style without asking.
+- **"ดูงานลวก / ทำให้ดีๆหน่อย" on existing work means the same design, made better** (owner 2026-11-09: "ทำเหมือนเดิมสิ แค่ทำให้มันดีขึ้น", after a rebuild in a different design). Keep the layout and shapes and improve only the execution, e.g. replace frame-faked shapes with clean drawn images at the same positions and sizes. If unsure, ask: the same design made better, or a new design?
+- **An ambiguous "gap" or "hole" near a transparent part: ask which one, with a screenshot.** A 0.9-transparent floor ring was intended, so covering it to "fix the gap" removed what the owner wanted, while the real defects were four open rail corners (2026-10-26). Fix only the provable defect.
 - **Mid-turn messages are new tasks.** Add them to the todo list straight away and finish them in the same turn. A message sent while you work ("อย่าลืม…") must not get lost.
 - **Garbled Latin text is usually a Thai keyboard-layout slip.** Decode it with the table in the global CLAUDE.md.
 - **"ได้เลย" approves exactly what was asked.** "ลด tris แล้วอัปโหลดเปลี่ยนได้เลย" approves the tri cut, the upload of that batch and the swap. It does not approve publishing the place, a plugin release, or another batch.
@@ -24,7 +26,7 @@ The owner's instruction (2026-10-16): work thoroughly and **don't skimp on check
 ## 2. Design gate (any new look)
 1. **Reference sheet first.** Render or screenshot the meshes the owner already accepted (for Fable Runners: AliceCottage, Caterpillar, Teapot, Tree_Round) and put them next to every new design. Match their shading, roundness, palette and faces.
 2. **Show the old next to the new.** Make a compare sheet per zone: an in-place screenshot of the current object on the left, the new renders on the right, with Thai labels (`tools/compare_sheet.py` in tales-runner: `py tools/compare_sheet.py out.jpg rows.json`).
-3. **Give 2–3 options** when the direction is open, and let the owner pick. Record the pick in the design doc.
+3. **Give 2–3 options** when the direction is open, and let the owner pick. Record the pick in the design doc. After a "still bland" rejection, make the options radically different themed concepts, with the theme taken from the game's fiction (Human VS Machine's "Trial File" lab-paperwork UI was picked on the first try, 2026-11-07). Theme shared UI and systems to the genre, not to the first content pack: a sushi-bar class select was rejected because sushi is only Cooking Battle's first cuisine (2026-11-07).
 4. **Don't build until the owner says ผ่าน.** After a pass, change only what was asked: a tri cut must not change the silhouette.
 
 ## 2a. Self-review before the gate (the owner's standard, 2026-10-16)

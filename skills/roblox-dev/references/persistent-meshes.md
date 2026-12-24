@@ -95,6 +95,22 @@ new.Name = old.Name; new.Parent = old.Parent; old.Parent = backup
 - One white mesh can serve many tinted instances. SplashPool did this for two water basins.
 - When a new mesh overlaps a neighbouring prop (stump vs pine tree), fix the neighbour, e.g. shrink the tree into a sapling on top. Don't distort the hero mesh.
 
+## Previewing an unuploaded mesh (obby-for-robux, 2026-11-07)
+To show a Blender mesh in Studio with its colours before any upload (a style sample for the owner):
+1. In headless Blender, pack the GLB: int16 positions × 100, int8 normals × 127, uint16 triangles,
+   and one RGB byte triplet per face, sampled from the texture at the face's UV centroid. bpy
+   `image.pixels` of an 8-bit sRGB PNG are already sRGB: a linear → sRGB step washes them out.
+2. Compress it with zstd (Python `zstandard`), base64-encode it, and serve the folder with
+   `py -m http.server 8799 --bind 127.0.0.1`.
+3. In `script run`: `HttpService:GetAsync("http://127.0.0.1:8799/x.b64")` (it works in Edit; the
+   guard only warns), then `EncodingService:Base64Decode` and
+   `DecompressBuffer(..., Enum.CompressionAlgorithm.Zstd)`.
+4. Build an EditableMesh (`AddVertex`, `AddNormal`, `AddTriangle`, `SetFaceNormals`, plus `AddColor`
+   and `SetFaceColors` per face) and `AssetService:CreateMeshPartAsync(Content.fromObject(em))`.
+- This beats pasting ~70 KB of mesh data into a tool call.
+- Limits: baked edge-line textures don't show (face colours only), and the part becomes a box after
+  a Studio restart, so mark it preview-only.
+
 ## A mesh-tool part to a group asset (no Open Cloud)
 `mesh publish` uploads as the place's owner. In a user-owned place (an "Assets" showcase place) whose
 meshes must also load in a group game, upload to the group yourself (2026-10-16, a 3,924-triangle

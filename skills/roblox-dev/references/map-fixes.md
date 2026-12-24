@@ -21,3 +21,42 @@ Don't just raise it if that breaks what it connects to, like a stream head leavi
 - `WedgePart` with identity rotation: high side at **+Z**, slope descending toward −Z. Rotate π about Y for the opposite side.
 - Copy the surrounding ground's material, colour and flags exactly (e.g. SmoothPlastic, `0,1,0`, CanCollide/CanQuery/CanTouch false when the visible grass is decor over separate collision).
 - Before reporting, list the props inside the berm footprint so nothing gets buried silently.
+
+## Rolled pivots (obby-for-robux, 2026-11-09)
+A yaw-only `PivotTo(CFrame.new(pos) * CFrame.Angles(0, yaw, 0))` keeps the pivot upright, so a model whose pivot carries a roll tips over. A Cylinder's axis is its local X, so a flat disc carries a 90° roll; as a PrimaryPart with identity `PivotOffset` that roll is the model pivot. A lobby cleanup's "face the spawn" move stood the Featured display's plinth on its edge and laid its R15 dummy on its side. Blockout PrimaryParts later swapped for meshes keep the rolled pivot: 14 more lobby models had (0, 0, 90) pivots while looking upright.
+- **Audit before any bulk move:** list the Models whose `GetPivot().UpVector.Y < 0.99`, and for PrimaryPart models also the stored `WorldPivot`. Move tilted ones relative to their own pivot, or fix the pivot first.
+- **Fix the pivot without moving a part**, all in ONE `script run`, so a failed assert rolls everything back:
+  1. Grep the scripts for `GetPivot`, `GetBoundingBox` (it follows the pivot's rotation), `PivotTo` and the model names.
+  2. Save the old values in attributes (`OrigPivot_<date>`, `OrigPivotOffset_<date>`).
+  3. Set a yaw-only pivot at the same position (below), then assert that every part's CFrame is exactly the saved one.
+- **Restore a tipped model** by turning it back about its own pivot (`PivotTo(pivot * CFrame.Angles(0, 0, math.rad(90)))` for a 90° roll), then re-check that the feet sit on top and every UpVector points up.
+- **Client spinners** that do `PivotTo(base * CFrame.Angles(0, a, 0))` turn about the base's local Y. Prove it with one 45° step in a `script run` (every UpVector.Y = 1; the pivot and the head don't move), then `PivotTo(base)` back.
+
+```lua
+-- Make a model's pivot yaw-only without moving any part. With a PrimaryPart, the stored
+-- WorldPivot is ignored and goes stale, so set PivotOffset AND WorldPivot.
+local function flattenPivot(model: Model, tag: string)
+	local pivot = model:GetPivot()
+	local look = Vector3.new(pivot.LookVector.X, 0, pivot.LookVector.Z)
+	if look.Magnitude < 1e-3 then
+		look = Vector3.new(pivot.UpVector.X, 0, pivot.UpVector.Z)
+	end
+	local newPivot = CFrame.lookAt(pivot.Position, pivot.Position + look.Unit)
+	local saved: { [BasePart]: CFrame } = {}
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			saved[d] = d.CFrame
+		end
+	end
+	model:SetAttribute("OrigPivot_" .. tag, pivot)
+	local prim = model.PrimaryPart
+	if prim then
+		prim:SetAttribute("OrigPivotOffset_" .. tag, prim.PivotOffset)
+		prim.PivotOffset = prim.CFrame:ToObjectSpace(newPivot)
+	end
+	model.WorldPivot = newPivot
+	for part, cf in saved do
+		assert(part.CFrame == cf, part:GetFullName() .. " moved")
+	end
+end
+```

@@ -47,6 +47,14 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   - StyleSheets with a `Hidden` tag;
   - `ResetOnSpawn` off;
   - text capped at 100 px.
+- **A full-screen menu over a small HUD**: disable the HUD ScreenGui while the menu is open. On phones the menu covered the HUD, yet taps reached HUD buttons nobody could see. Read the menu's real DisplayOrder in the place first: a review assumed 0, and it was 100 (cooking-battle 2026-11-08).
+- **Next to Gaxia toasts** (GaxToasts: IgnoreGuiInset, DisplayOrder 2000, 290 px wide at 16 px from the right and top; an action toast is 104 high), a top-right HUD column sits at `UDim2.new(1, -(290 + 16 + 8), 0, 12)` (cooking-battle 2026-11-08).
+- **Touch menus** (dragon-city 2026-10-26):
+  - Only buttons sink input: set `Active = true` on a menu's Frames and labels, or taps fall through to the world (ghost jumps, ClickDetectors behind it).
+  - Set `SortOrder = Enum.SortOrder.LayoutOrder` on every UIListLayout made with `Instance.new`; one sorted by Name.
+  - Close buttons use "×" (U+00D7): "✕" (U+2715) renders as a box in GothamBold. Emoji ignore `TextColor3`, so check their contrast on the button colour.
+  - A bottom-right bar (its own ScreenGui, `ScreenInsets = DeviceSafeInsets`, AnchorPoint (1, 1)) re-fits to the TouchGui `JumpButton`'s `AbsolutePosition` every 0.5 s: the button moves with no size signal.
+  - Tap to place: a tap is press + release within 10 px and 0.3 s with `gameProcessed` false, aimed with `Camera:ScreenPointToRay(input.Position)` intersected with the walking plane rather than part raycasts. A ClickDetector on the building's Model makes the whole model clickable.
 
 ## Restyling a whole game UI (stud GUI "Style G", 2026-10-17)
 - **Retheme through the tokens, not the instances.** Change the base sheet's token attributes, and remap rule colours (e.g. TextColor3 `$Iron`→`$Ink`) on every derived sheet.
@@ -54,7 +62,7 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   - Leave sheets with their own palette (AdSlides) alone.
   - WorldSigns derive the same base, so the 3D signs recolour too. Tell the owner to check them in Play.
 - **Tiled studs on a surface:**
-  - A Frame holding a UIListLayout can't take an overlay child, because the layout would place it as an item. Swap those Frames for ImageLabels tagged `Studs`: rule Image `$StudTile`, ScaleType Tile, TileSize 28 px, ImageTransparency 0.8.
+  - A Frame holding a UIListLayout can't take an overlay child, because the layout would place it as an item. Swap those Frames for ImageLabels tagged `Studs`: rule Image `$StudTile`, ScaleType Tile, TileSize 28 px, ImageTransparency 0.8. Decoration modules that bake overlay children (GingerDecor's HtDots, HtFoil, Icing and SnowCap) hit the same trap: keep the content in a child container that holds the list layout, and place its siblings explicitly (2026-11-09).
   - Archive the old Frames (`OrigParent` attribute) and mark the new ImageLabels `SkinnedFrom = "Frame"`.
   - Buttons and pills have no layout, so give them a child ImageLabel `Studs` tagged `Overlay` instead (full size, ImageTransparency 0.86). Add a corner rule per parent class (`.Btn > .Overlay::UICorner`).
   - **The parent's UIPadding pushes the overlay too**, so a "full size" overlay only covers the padded content box: a rail button with 0.55 top padding got studs on its bottom third. Cancel the padding with one rule per padded class.
@@ -154,7 +162,7 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   every controller you moved a button out of; archive a row left empty. A wider rail hit the goal
   stack on phone_small (`crowded` LeftRail↔TopCluster): trim the rail's width scale until it clears.
   A narrower coin pill wrapped "1,250 / Gax" onto two lines: `TextWrapped = false` on the amount, and
-  measure the longest compact string at `MinTextSize` against the box.
+  measure the longest compact string at `MinTextSize` against the box. That holds only without TextScaled: TextScaled turns wrapping on by itself, whatever TextWrapped says (API docs; a "<glyph> 100" button wrapped, 2026-11-09).
 - **One reward, one button** (owner 2026-10-18: "มีปุ่มซ้ำกับปุ่ม gift ลบมันทิ้งซะ"): a playtime-quest timer
   that opens the Gifts panel reads as a second Gift button. Before adding a HUD button, check that no
   existing one opens the same panel or counts the same playtime. Removing one = archive the button,
@@ -293,6 +301,10 @@ Owner asked for a button that hides the UI. Pattern that keeps every controller 
   otherwise grows without limit when you walk up to it.
 - Stylesheet `::UIStroke` pseudo-instances are not children: FindFirstChildOfClass can't see them,
   so check the rule in the sheet, not the instance tree.
+- **`DistanceLowerLimit` does nothing** (deprecated): clamp a stud-sized billboard's content with a wrapper Frame (AnchorPoint 0.5, 0.5; Position 0.5, 0.5; Size 1×1) holding a `UISizeConstraint` MaxSize in px. The MELTING FLOORS title (MaxSize 760×159) stayed 760×159 at 28 studs in Play while the billboard was 2430×509 (2026-11-09).
+- Text on billboards: `UITextSizeConstraint` MinTextSize 1, and UIStroke `StrokeSizingMode = ScaledSize`. On text the thickness is relative to the font size (~0.06); on frames it is relative to the element (a rim ~0.035) (2026-11-09).
+- `StudsOffset` is in camera space (+Z toward the viewer): (0, 4, 5) floats a sign in front of the pole it hangs on from every angle. `StudsOffsetWorldSpace` is world space (2026-11-09).
+- **Under a high top-down camera** (offset 0, 52, 26, FOV 40) a sign's StudsOffset height moves it up the screen, onto the next item of a row that runs up the screen. Keep signs just above the item top (≈ top + half the sign height), space items at least the sign width + 1 stud apart, size signs in studs, and judge from the game camera, not a free Studio view (soul-knight 2026-10-26).
 
 ## Loading screen (obby-for-robux, 2026-10-21)
 - A LocalScript in ReplicatedFirst with its ScreenGui as a child. Parent the gui to PlayerGui,
@@ -370,6 +382,27 @@ Everyone plays at one height (5 studs) whatever their avatar.
 ## Turn loops (Last Letter)
 - **Tag each turn; don't match on the waiting thread.** A loop where `waitForWord` sets `t.waiter = coroutine.running()` waits on the same match thread every turn, so `t.waiter == thread` can't tell turns apart: a bot still typing when its turn timed out resolved the next player's turn with its word. Capture a per-turn token (the turn number) and the current participant, and check both before resolving.
 - **Typing without a TextBox**: on your turn, capture keys with ContextActionService (priority `Enum.ContextActionPriority.High.Value + 50`, return Sink), map physical keys to the layout in code (Thai Kedmanee in last-letter's `ReplicatedStorage.Modules.KeyLayouts`), swallow Space so the player stays seated, and repeat Backspace. Touch-only devices fall back to a TextBox.
+
+## StyleSheets on world boards and popups (obby-for-robux, 2026-11-08 → 11-09)
+- **A nested StyleRule's selector needs a combinator.** Under the host `.GWide`, a child rule `#Inventory` compounds onto the host itself and matches nothing; `> #Inventory` (child) or a top-level `.GWide >> #Inventory` (descendant) applies. Start every nested selector with `>` or `>>`.
+- **A `::StyleQuery` child rule with MinSize did not gate its sibling rules** (MinSize 5000×5000 on a 1918×1080 viewport, and the sibling still applied). Until a query pattern is verified, switch layouts with a script-set tag (`UIUtil.bindShort` → `Short`) and `#X.Short` rules.
+- **A sheet can't change ClassName.** To turn frame decor into an uploaded image, swap each instance to an ImageLabel (same name, tags and attributes; archive the frame) and change every code builder; the sheet then sets Image, ScaleType and BackgroundTransparency. A Stretch pattern keeps its repeat count, so very wide panels flatten it: ship a wide variant chosen by a tag rule (`.GSnowCap.Wide`). Slice can't tile, and Tile can't keep the aspect when the height varies.
+- **Empty TextButtons drawn as boxes need `ApplyStrokeMode = Border`** on their UIStroke: the default Contextual strokes the (empty) text.
+- **Hover and press `::UIScale` in a packed UIListLayout row** change AbsoluteSize, so the row reflows: neighbours slide outward (166 px tabs at 1.04: ~3.3 px) and the row overhangs its frame. Hover with a colour or a `::UIStroke` colour instead, or a smaller scale, and check it in Play with a mouse.
+- **Portrait boards** (a 597×1569 px SurfaceGui): a header ribbon on a snow-capped top edge stays at ~0.5 of the panel width, tails ~0.13 W just outside it, the bow above, so the snow shows on both sides. Measure each panel's aspect before reusing a popup's header layout.
+- **A ScrollingFrame that fits its rows** can still show a bar: `CanvasSize = UDim2.new(0, 0, 1, 0)` came out 0.00006 px taller than `AbsoluteWindowSize`. Use `UDim2.new(0, 0, 1, extra > 0 and extra or -1)`; AbsoluteCanvasSize still matches the window, so aspect-sized rows keep their size. Check by setting `CanvasPosition` to (0, 50) and reading it back (> 0 means it scrolls). `VerticalScrollBarInset = ScrollBar` insets only while the bar shows: use `Always` when a header row is padded to match.
+- **SurfaceGuis on a part's Bottom face** read upright from one side only: find that side before placing a capture camera. A board inset deep in its screen part leaves a black bezel that reads as "smaller than before": fill the face like the neighbouring boards (~0.95 × 0.87, bottom-anchored), then check the stand's corner caps.
+
+## Settings that override game properties (obby-for-robux, 2026-11-09)
+- With Deferred SignalBehavior (the default), a re-entrancy flag (`writing = true; inst.Enabled = x; writing = false`) doesn't stop your own `GetPropertyChangedSignal` handler: it runs later and records your forced value as the game's wish, so a "restore" restores your own override. A game script that writes the same value fires no event, so a saved "wanted" value also goes stale.
+- Keep an override layer per (instance, property): store the forced value, ignore change events equal to it, and treat any other value as the game's new value to restore later, then force again.
+- Override properties that game scripts set only at creation (ParticleEmitter `TimeScale = 0` plus `Transparency = NumberSequence.new(1)`, Beam and Trail `Transparency`, `LocalTransparencyModifier`) rather than `Enabled`, which game scripts toggle.
+- Saving: the client sends only the keys the player changed (never a snapshot of defaults) and never stops waiting for the saved attributes; the server coalesces throttled payloads on the trailing edge instead of dropping them.
+
+## Spectating with the camera only (obby-for-robux, 2026-11-09)
+- A spectate that moves only the camera (CameraSubject = the watched player's Humanoid, server ReplicationFocus on their root) leaves every client visual gated on "my character near the arena" switched off: lobby spectators saw the edit-time arena screens.
+- Gate world-side redraws (arena screens, tile blink, bars) on `nearArena(root.Position) or nearArena(workspace.CurrentCamera.Focus.Position)`. Focus is the subject's position at any zoom; `camera.CFrame` can sit far away. Keep HUD-only parts (pills) on the character check, or the spectate UI shows them twice.
+- Cost while nobody looks: one Focus read and one distance test per frame. Lookups stay streaming-safe through `GetTagged`/`FindFirstChild`.
 
 ## A HUD built by a Luau builder (human-vs-machine Arcade Pop, 2026-11-15)
 - **One ModuleScript builds the structure and the StyleSheet** (about 450 rules). `Instance.new("StyleRule")`, `.Selector`, `.Priority = specificity * 1000 + ordinal` (#Name 100, .tag or :state 10, a bare class 1), `:SetProperty(name, value or "$Token")`, `:SetDefaultPropertyTransition(TweenInfo)`; tokens are attributes on the sheet, linked with a StyleLink. Write sizes as pixel boxes of the 1280×720 mockup (`box(pw, ph, x, y, w, h)` → Scale). Change the builder and re-run it (studio-gotchas.md: run it by literal path); never edit the built instances. `ui lint` and `ui style sheet=` still read the result.
