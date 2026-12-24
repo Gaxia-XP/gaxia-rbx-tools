@@ -77,6 +77,7 @@ const CASES = {
     sync_release: [{ project: "C:/dev/game" }, "local:studio_sync_release"],
     run: [{ code: "return 1" }, "plugin:run_luau"],
     test: [{ code: "assert(1 == 1)" }, "local:script_test"],
+    install: [{ kit: "admin-panel" }, "local:script_install"],
   },
   ui: {
     build: [{ tree: { class: "ScreenGui", name: "HUD" } }, "plugin:ui_build"],
@@ -230,6 +231,8 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["script", { action: "typecheck", scope: "Workspace", paths: ["ServerScriptService"] }, /script typecheck: pass scope or paths, not both/],
     ["script", { action: "typecheck", max_issues: 1.5 }, /script typecheck: max_issues must be a whole number/],
     ["script", { action: "typecheck", install: "yes" }, /install must be true or false/],
+    ["script", { action: "install" }, /missing `kit`/],
+    ["script", { action: "install", kit: "admin-panel", path: 5 }, /path must be the instance path/],
     ["script", { action: "install_gaxia", force: "yes" }, /install_gaxia: force must be true or false/],
     ["script", { action: "sync" }, /missing `project`/],
     ["script", { action: "sync", project: "C:/g", overwrite_studio: "Workspace.A" }, /overwrite_studio must be a list/],

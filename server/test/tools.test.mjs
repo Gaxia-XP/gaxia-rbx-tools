@@ -97,8 +97,9 @@ test("tool descriptions stay within a sane size budget", () => {
   // 2026-12-12: 67,000 for playtest debug (about 1,000 characters; main stood at 65,929).
   // 2026-12-17: 67,500 for script test (about 480 characters after trimming; main stood at 66,989).
   // 2026-12-21: 68,000 for playtest input's gui, type_text and scroll (about 220 characters after trimming; main stood at 67,491).
+  // 2026-12-24: 68,500 for script install (about 300 characters after trimming; main stood at 67,808).
   const total = JSON.stringify(TOOLS).length;
-  assert.ok(total < 68_000, `tool schemas are ${total} chars`);
+  assert.ok(total < 68_500, `tool schemas are ${total} chars`);
   for (const t of TOOLS) assert.ok(t.description.length < 4000, `${t.name} description is ${t.description.length} chars`);
 });
 
