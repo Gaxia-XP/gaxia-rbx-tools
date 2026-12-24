@@ -12,6 +12,13 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { staleness } from "../build.mjs";
+
+const stale = staleness();
+if (stale) {
+  console.error(stale);
+  process.exit(1);
+}
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (p) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");

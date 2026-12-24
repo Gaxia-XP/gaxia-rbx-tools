@@ -326,6 +326,7 @@ npm test
 CI also checks the Studio plugin. To run the same checks locally, install [Luau](https://github.com/luau-lang/luau/releases), [selene](https://github.com/Kampfkarren/selene/releases), and [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp/releases) (the versions are pinned in `.github/workflows/ci.yml`):
 
 ```powershell
+node plugin/build.mjs                           # builds plugin/GaxiaRbxTools.lua from plugin/src
 luau-compile --null plugin/GaxiaRbxTools.lua   # compiles the plugin
 node plugin/test/locals.mjs                     # live locals per function: Studio refuses more than 200
 node plugin/test/run.mjs                        # unit tests for the pure helpers
@@ -350,7 +351,7 @@ launch.mjs       installs a server's npm dependencies on first start, then runs 
 agents/          Claude Code subagents
 skills/          Claude Code skills (orchestrator, studio-tools, discipline skills, mesh-modeling, asset-vetting, roblox-dev, mocking-up-game-ui, ui-handbook, ui-polish, game-thumbnails, roblox-vfx-compose, roblox-vfx-art, pixel-fx, luau-code-search, roblox-project-setup, setup, blender-modeling); third-party credits in THIRD_PARTY_NOTICES.md
 server/          MCP server, broker, tool schemas (tools.mjs), action translator (lib/actions.mjs), design board, tests
-plugin/          GaxiaRbxTools.lua (the Studio side), selene config, Luau unit tests and type-check baseline
+plugin/          the Studio side: source in src/, built into GaxiaRbxTools.lua by build.mjs; selene config, Luau unit tests and type-check baseline
 blender/         Blender MCP server + add-on
 docs/            design notes and bug reports
 ```

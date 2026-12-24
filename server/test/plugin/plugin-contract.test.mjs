@@ -134,7 +134,7 @@ test("the Studio plugin version matches the server version", () => {
   const plugin = lua.match(/local PLUGIN_VERSION = "([^"]+)"/)?.[1];
   const server = read("server/server.mjs").match(/const SERVER_VERSION = "([^"]+)"/)?.[1];
   assert.ok(plugin && server);
-  assert.equal(plugin, server);
+  assert.equal(plugin, server, "PLUGIN_VERSION is in plugin/src/core.lua; run node plugin/build.mjs after changing it");
 });
 
 test("the Studio plugin source is ASCII (Studio's script loader mangles some UTF-8)", () => {

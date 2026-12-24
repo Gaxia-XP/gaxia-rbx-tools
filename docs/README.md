@@ -33,4 +33,4 @@ Designs, plans, and bug reports are records of their date. Paths in them can be 
 - **Pixel FX:** [toolkit](superpowers/specs/2026-12-08-pixel-fx-toolkit-design.md)
 - **The repo:** [rename](superpowers/specs/2026-12-08-gaxia-rbx-tools-rename-design.md),
   [folder structure](superpowers/specs/2026-12-24-repo-structure-design.md),
-  [plugin in parts](superpowers/specs/2026-12-24-plugin-parts-design.md) (proposed)
+  [plugin in parts](superpowers/specs/2026-12-24-plugin-parts-design.md)

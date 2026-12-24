@@ -749,7 +749,9 @@ gaxia-rbx-tools/
 │   ├── lib/assets/design.mjs  ← design board (fetch/generate/sketch)
 │   └── os-tools.mjs           ← screenshot/input ระดับ OS
 ├── plugin/
-│   └── GaxiaRbxTools.lua      ← Roblox Studio plugin
+│   ├── src/                   ← โค้ดของ Studio plugin แยกตาม tool (แก้ที่นี่)
+│   ├── build.mjs              ← รวม src/ เป็นไฟล์เดียว
+│   └── GaxiaRbxTools.lua      ← Roblox Studio plugin ที่ build แล้ว (อย่าแก้ตรงนี้)
 ├── blender/                   ← Blender MCP server + add-on
 ├── hooks/                     ← agent board: กระดานกลางให้หลาย session ใน repo เดียวกันจองงานและฝากข้อความ แทนการปลุกกันด้วย SendMessage
 ├── agents/                    ← 10 subagents
