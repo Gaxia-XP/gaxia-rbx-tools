@@ -326,6 +326,7 @@ const SCRIPT = {
     "• check: syntax-check `source` or the script at `path`.\n" +
     "• lint: check the place's remote handlers (R1-R9: unchecked types, keys or numbers, client-chosen targets, no cooldown, client-only role checks, paid grants without a receipt, InvokeClient), receipts (D1-D4, D13: a second or client ProcessReceipt, no saved PurchaseId, default grants, unhandled products; receipt_map) and data saving (D6-D11: ordered stores, no loaded flag, BindToClose, no pcall, ReplicatedStorage, no session lock; datastores). `scope`/`paths` narrow it; `-- lint-allow R3` on a line accepts one. Heuristic: \"N issues found\" never means safe.\n" +
     "• typecheck: luau-lsp's type checker over the place's scripts (or `scope`/`paths`), with requires resolved across modules: type and syntax errors with path and line. Instances reached via game/workspace/script are typed any, so type them (`:: Humanoid`) to have them checked. LUAU_LSP_MISSING: ask the user, then pass `install`.\n" +
+    "• install (local only): copy the code kit `kit` into the place; admin-panel = a staff panel (read its skill). Already there: refused unless `force` (overwrites its scripts; ask the user).\n" +
     "• install_gaxia: put the Gaxia packages bundled with gaxia-rbx-tools into the place (ReplicatedStorage.__GaxPkgs, ServerStorage.__GaxPkgs_Server, both bootstraps; one undo step). Up to date: nothing changes. Another Gaxia already there, or one under the old Gaxia_Packages names: refused unless `force` (replaces it, removing the old names). Game code goes outside those folders.\n" +
     "• sync: a Rojo-layout checkout (`project`) into the place, three-way vs its base at HEAD (.gaxia-sync*.json): the side that changed wins; both: SYNC_CONFLICTS, nothing changes (`overwrite_studio`: user's OK). Another's hold: SYNC_HELD (`force`: user's OK).\n" +
     "• sync_pull: Studio into `project` (a clean worktree on branch studio, else `branch`) and its base.\n" +
@@ -338,9 +339,10 @@ const SCRIPT = {
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["write", "edit", "revert", "check", "lint", "typecheck", "install_gaxia", "sync", "sync_pull", "sync_status", "sync_release", "run", "test"]),
+      action: action(["write", "edit", "revert", "check", "lint", "typecheck", "install", "install_gaxia", "sync", "sync_pull", "sync_status", "sync_release", "run", "test"]),
       items: objs("write: script specs."),
-      path: str("edit/revert/check: script path."),
+      path: str("edit/revert/check: script path. install: a folder inside the kit's parent."),
+      kit: str("install: kit name."),
       edits: objs("edit: changes."),
       expected_hash: str("edit/revert: the `hash` the script should still have."),
       to_hash: str("revert: the hash to restore."),
@@ -349,7 +351,7 @@ const SCRIPT = {
       file: str("test: .lua/.luau path."),
       place: str("test: .rbxl/.rbxlx path."),
       timeout: num("test: s, 10-600 (120)."),
-      force: bool("write/edit: write despite syntax errors or the session's hash (an expected_hash you pass still holds). install_gaxia: replace a Gaxia already in the place. sync/sync_release: override another's hold; sync_pull: pull despite uncommitted files (user's OK)."),
+      force: bool("write/edit: write despite syntax errors or the session's hash (an expected_hash you pass still holds). install: overwrite. install_gaxia: replace a Gaxia already in the place. sync/sync_release: override another's hold; sync_pull: pull despite uncommitted files (user's OK)."),
       project: str("sync*: checkout folder (or .project.json), absolute."),
       dry_run: bool("sync/sync_pull: preview only."),
       overwrite_studio: strs("sync: conflict paths to overwrite (user's OK)."),

@@ -4,7 +4,7 @@
 
 **Read this BEFORE:** Applying materials, UV unwrapping, or setting up textures.
 
-> **Roblox route check first.** UVs, materials, and textures only reach Roblox through the Open Cloud import (`ROBLOX_OPEN_CLOUD_API_KEY` set). The EditableMesh fallback keeps geometry only; the part is colored in Studio instead. Without a key, skip UV and texture work and set just one flat material, or none.
+> **Roblox route check first.** UVs, materials, and textures only reach Roblox through the Open Cloud import (`ROBLOX_OPEN_CLOUD_API_KEY` set). The EditableMesh fallback keeps geometry only; the part is colored in Studio instead. Without a key the model loses its textures: tell the user and let them choose first (a subagent: stop before UV work and report it, unless the brief accepts flat color). With their OK, skip UV and texture work and set just one flat material, or none.
 
 > **Flat-color models:** color regions with `blender_material set` (`faces` top/sides/bottom/normal/height), then `blender_material palette` bakes them into one nearest-filtered palette texture with UVs, so the model imports as one MeshPart with its colors.
 

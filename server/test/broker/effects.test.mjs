@@ -79,6 +79,7 @@ const SAMPLES = {
     sync_release: { project: "C:/dev/game" },
     run: { code: "print(1)" },
     test: { code: "assert(true)" },
+    install: { kit: "admin-panel" },
   },
   ui: {
     build: { tree: { class: "ScreenGui", name: "HUD", children: [] } },

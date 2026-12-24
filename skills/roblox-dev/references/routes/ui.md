@@ -41,3 +41,4 @@ Usually known already (don't ask):
 - **Never fake a reflection on a button** (owner hard rule 2026-11-01): no gloss/shine Frame, white top band, CSS `::after` highlight, or light-top UIGradient that imitates a reflection, in mockups or in Studio. Depth comes from the rim, outline and drop shadow; texture comes from the approved halftone (e.g. the checker tile with its top fade).
 - A UIGradient on a TextButton also tints its own label.
 - Never lay out from a ScreenGui's AbsoluteSize in the frame it is enabled (it is stale while disabled), and categorise items by the server's own field, never a per-player flag: `ui-handbook/guide/bugs-and-fixes.md`.
+- The owner names a reference UI: open and screenshot every screen and every image of it first (stud tiles and icons too), then copy screen by screen. A stud tile is small faint squares; compare it beside the ref's in Studio before uploading (LESSONS.md, Admin panel kit).
