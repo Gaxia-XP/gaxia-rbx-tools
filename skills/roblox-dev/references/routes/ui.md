@@ -18,6 +18,7 @@ Usually known already (don't ask):
 | A new look or a restyle, before anything is built (a reference screenshot, "bland", "more wow") | `gaxia-rbx-tools:mocking-up-game-ui` | — |
 | New GUI or restyle with a StyleSheet | `gaxia-rbx-tools:ui-design` | `gameplay-and-ui.md` (HUD), `quality-gates.md` (UI inset) |
 | UI built or laid out in code: safe areas, phone dead zones, windows (open/close, close all on a game event), side rail, item cards (shop, inventory, collection), motion, toasts; a UI bug on phones | `gaxia-rbx-tools:ui-handbook` (guide + drop-in components) | its `guide/bugs-and-fixes.md` first for a bug |
+| Studs-style UI ("studs", toy-brick plates); stud toasts or an announcement band | `gaxia-rbx-tools:ui-handbook` | its `components/studs/README.md` (images, component, pitfalls), then `ui-design/references/style-studs.md` |
 | A finished screen that feels flat, generic or AI-made; polish, animation and motion review, usability review of a screen | `gaxia-rbx-tools:ui-polish` | — |
 | Quick kit GUI (signs, nameplates, simple bars) | `gaxia-rbx-tools:ui-kit` (only if the installed plugin lists it; else ui-design) | — |
 | Phone, tablet or VR layout check | `ui-design/references/device-testing.md` | `roblox-official-skills.md` (device layouts) |

@@ -1,7 +1,9 @@
 # Style: stud UI
 
 The look of a Roblox stud UI, and how to draw it in a mockup and build it in Studio. Read it whenever a game's
-UI uses studs or the owner asks for "studs style". Keep the `ui-design` design gate, safe areas and the
+UI uses studs or the owner asks for "studs style". For notifications, don't build: use the ready kit in
+[ui-handbook/components/studs](../../ui-handbook/components/studs/README.md) (stud tile and icons as PNG + SVG,
+component, pitfalls); its images serve every other piece too. Keep the `ui-design` design gate, safe areas and the
 structure/style split.
 
 ## What a stud is
@@ -17,7 +19,7 @@ and the stud-UI packs sold for them) use it.
 - **A regular grid**, aligned with the plate, the same stud size on every plate of a screen. A header bar shows
   about 3 rows.
 - **Over the studs:** wide diagonal light bands (about 120°, white at 12–20 % opacity), then the plate's ink
-  outline. No gloss or fake reflection.
+  outline. No gloss or fake reflection. None on buttons or notifications (owner, 2026-12-24).
 - **Text sits on top**: a heavy rounded font (FredokaOne), white with a thick ink stroke. Small text (hints, counts)
   goes on a solid chip over the studs, never straight on them.
 

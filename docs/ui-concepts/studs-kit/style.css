@@ -1,0 +1,62 @@
+/* Studs kit, round 1. One page per option, drawn at 844x390 (real phone px); a 1280-wide window shows the same UI grown 1.5x. */
+:root { --ink:#1E1B2A; --red:#C2514F; --green:#4B9156; --blue:#4A7FD0; --orange:#D0773A; --gold:#F2C14E; --purple:#7B5CC0; --st:15px;
+  --stud:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cdefs%3E%3Cmask id='h'%3E%3Crect width='24' height='24' fill='white'/%3E%3Crect x='5' y='5' width='16' height='16' rx='4' fill='black'/%3E%3C/mask%3E%3Cmask id='s'%3E%3Crect width='24' height='24' fill='white'/%3E%3Crect x='3' y='3' width='16' height='16' rx='4' fill='black'/%3E%3C/mask%3E%3C/defs%3E%3Crect x='5' y='5' width='14' height='14' rx='3' fill='white' fill-opacity='.10'/%3E%3Crect x='3' y='3' width='17' height='17' rx='4' fill='white' fill-opacity='.40' mask='url(%23h)'/%3E%3Crect x='4' y='4' width='17' height='17' rx='4' fill='black' fill-opacity='.32' mask='url(%23s)'/%3E%3C/svg%3E"); }
+* { box-sizing:border-box; margin:0; }
+html, body { width:844px; height:390px; background:#000; overflow:hidden; font-family:'Fredoka One'; color:#fff; }
+.stage { position:relative; width:844px; height:390px; overflow:hidden; border-radius:44px; background:url(bg.jpg) center/cover; }
+.safe { position:absolute; left:47px; top:0; width:750px; height:369px; }
+.line { position:absolute; left:47px; top:0; width:750px; height:369px; border:1.5px dashed #FFE600; z-index:40; pointer-events:none; }
+.notch { position:absolute; left:0; top:105px; width:32px; height:180px; background:#000; border-radius:0 22px 22px 0; z-index:45; }
+.home { position:absolute; left:50%; bottom:7px; width:150px; height:5px; margin-left:-75px; border-radius:3px; background:#fffd; z-index:45; }
+.rbx { position:absolute; top:8px; width:40px; height:40px; border-radius:20px; background:rgba(25,27,29,.75); }
+.cap { position:absolute; left:300px; bottom:24px; font:700 11px/1 Arial; background:#000b; padding:4px 7px; border-radius:4px; z-index:50; }
+.t { -webkit-text-stroke:3px var(--ink); paint-order:stroke fill; white-space:nowrap; line-height:1; }
+/* studs over a plate; .bands adds the diagonal light bands */
+.plate { position:relative; background:var(--f); border:2px solid var(--ink); border-radius:9px; overflow:hidden; box-shadow:0 3px 0 var(--ink); }
+.plate::before { content:""; position:absolute; inset:0; background:var(--stud) 1px 1px/var(--st) var(--st); }
+.bands::after { content:""; position:absolute; inset:0; background:repeating-linear-gradient(120deg, rgba(255,255,255,.16) 0 30px, transparent 30px 84px); }
+.plate > * { position:relative; z-index:2; }
+/* the HUD around the notifications: context only */
+.coin { position:absolute; left:10px; top:122px; height:32px; padding:0 12px 0 4px; display:flex; align-items:center; gap:5px; --f:#3B3850; }
+.menu { position:absolute; top:163px; width:50px; height:50px; display:grid; place-items:center; }
+.menu + b { position:absolute; }
+.nm { position:absolute; top:206px; width:62px; text-align:center; font-size:14px; }
+/* announcement band: the background spans the whole device, the text stays in .safe */
+.band { position:absolute; left:0; right:0; top:60px; height:50px; z-index:5; }
+.bandtx { position:absolute; left:0; right:0; top:60px; height:50px; z-index:6; display:flex; align-items:center; justify-content:center; gap:10px; font-size:23px; }
+.bandtx .n { color:#FFEFA8; }
+.stack { position:absolute; z-index:4; display:flex; flex-direction:column; }
+.toast { display:flex; align-items:center; font-size:17px; }
+svg { display:block; }
+/* A: studs everywhere */
+.A .band { background:var(--orange); border:solid var(--ink); border-width:2px 0; box-shadow:0 3px 0 var(--ink); }
+.A .band::before { content:""; position:absolute; inset:0; background:var(--stud) 0 1px/var(--st) var(--st); }
+.A .stack { left:50%; top:122px; transform:translateX(-50%); align-items:center; gap:7px; }
+.A .toast { height:35px; padding:0 14px 0 6px; gap:7px; }
+/* B: solid body, studs on the colour cap and the rails */
+.B .band { background:#272438; border:solid var(--ink); border-width:2px 0; box-shadow:0 3px 0 var(--ink); }
+.B .band::before, .B .band::after { content:""; position:absolute; left:0; right:0; height:9px; background:var(--stud) -1px -1px/10.5px 10.5px, var(--orange); }
+.B .band::before { top:0; border-bottom:2px solid var(--ink); } .B .band::after { bottom:0; border-top:2px solid var(--ink); }
+.B .bandtx { font-size:20px; }
+.B .stack { right:10px; top:120px; align-items:flex-end; gap:6px; }
+.B .toast { height:34px; background:#272438; border:2px solid var(--ink); border-radius:9px; overflow:hidden; box-shadow:0 3px 0 var(--ink); padding-right:13px; gap:10px; font-size:16px; }
+.B .capx { position:relative; width:38px; height:100%; background:var(--stud) 0 0/var(--st) var(--st), var(--f); border-right:2px solid var(--ink); display:grid; place-items:center; }
+/* C: bricks seen from the side; the studs are the silhouette */
+.C .band { background:var(--orange); border:solid var(--ink); border-width:2px 0; top:66px; height:46px; box-shadow:inset 0 -7px 0 #A95A27, 0 3px 0 var(--ink); }
+.C .bandtx { top:64px; height:46px; }
+.C .stack { left:50%; top:128px; transform:translateX(-50%); align-items:center; }
+.C .toast { position:relative; height:35px; margin-top:-2px; padding:0 16px 4px 10px; gap:8px; background:var(--f); border:2px solid var(--ink); border-radius:4px; box-shadow:inset 0 -5px 0 rgba(0,0,0,.2); }
+.C .toast:nth-child(1){z-index:3} .C .toast:nth-child(2){z-index:2} .C .toast:last-child{ box-shadow:inset 0 -5px 0 rgba(0,0,0,.2), 0 3px 0 var(--ink); }
+.kn { position:absolute; left:0; right:0; top:-8px; height:8px; overflow:hidden; display:flex; justify-content:center; gap:9px; }
+.kn i { flex:none; width:15px; height:10px; background:var(--f); border:2px solid var(--ink); border-radius:4px 4px 0 0; }
+@media (min-width:1000px) {
+  html, body, .stage { width:1280px; height:720px; } .stage { border-radius:0; }
+  .safe { left:0; width:853.4px; height:480px; zoom:1.5; } .band { zoom:1.5; } .line, .notch, .home { display:none; }
+}
+/* live page only: messages arrive one by one */
+@media (prefers-reduced-motion:no-preference) {
+  .live .toast { animation:in 6s infinite both; } .live .toast:nth-child(2){animation-delay:.45s} .live .toast:nth-child(3){animation-delay:.9s}
+  .live .band, .live .bandtx { animation:drop 6s infinite both; }
+}
+@keyframes in { 0%{opacity:0;transform:translateY(-14px) scale(.9)} 4%{opacity:1;transform:translateY(2px) scale(1.04)} 7%,86%{opacity:1;transform:none} 90%,100%{opacity:0;transform:none} }
+@keyframes drop { 0%{opacity:0;transform:translateY(-20px)} 5%,92%{opacity:1;transform:none} 96%,100%{opacity:0;transform:translateY(-20px)} }
