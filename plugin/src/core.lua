@@ -192,7 +192,7 @@ local STOP_SIGNAL = {
             pcall(function()
                 plugin:SetSetting("GaxiaRbxTools_StopTest_" .. studioId, nil)
                 local coreGui = game:GetService("CoreGui")
-                local ids = coreGui:GetAttribute("GaxiaRbxToolsTestOwners") or ""
+                local ids = tostring(coreGui:GetAttribute("GaxiaRbxToolsTestOwners") or "")
                 if not string.find(ids, studioId, 1, true) then
                     coreGui:SetAttribute("GaxiaRbxToolsTestOwners", `{ids} {studioId}`)
                 end
