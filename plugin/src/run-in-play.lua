@@ -880,7 +880,7 @@ handlers.run_script_in_play_mode = function(payload)
             return StudioTestService:ExecutePlayModeAsync(testArgs)
         end
     end)
-    playTestsStartedHere -= 1
+    STOP_SIGNAL.ended()
 
     -- Cleanup
     clearRunLeftovers()

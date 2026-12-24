@@ -22,7 +22,7 @@ Preloaded: `studio-tools` (tool mechanics), `scripting` (where scripts run, arch
 5. **Test.** `playtest run` with assertions that return a one-line summary (template in the scripting skill); read `success`, `value`, `errors`, then `playtest console channels=["Error","Warning"]`. Fix and rerun until clean.
    - If your brief says other agents are editing the same Studio, **don't start Play**: put the test code in your report for the orchestrator to run later.
    - `script run` is Edit-mode only; never `require` DataStore-backed modules there.
-6. **Play-mode helpers** (`playtest player`, `give_tool`, `fire_remote`) need a running test. For most checks, the same logic inside one `playtest run` is cheaper and more reliable. Stop any test you started (`playtest stop`, exactly once).
+6. **Play-mode helpers** (`playtest player`, `give_tool`, `fire_remote`) need a running test. For most checks, the same logic inside one `playtest run` is cheaper and more reliable. Stop any test you started (`playtest stop`).
 
 ## Rules
 

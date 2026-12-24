@@ -356,11 +356,17 @@ do
     stop("window-A", 1)
     begin("window-A", 1)
     check("a second start doesn't drop the stop of the test that runs", tick("window-A") == 1)
+    as("window-A", 1, STOP_SIGNAL.ended)
+    check("a stop the ending test no longer read doesn't end the next one", tick("window-A") == 0)
     -- the plugin reloads during the test: a new studio id, nothing counted, the same CoreGui
     begin("window-A", 0)
     coreGuis["window-A2"] = coreGuis["window-A"]
     stop("window-A2", 0)
     check("a stop after a plugin reload still ends the test", tick("window-A") == 1)
+    begin("window-A2", 0) -- Studio refuses this start: the test from before the reload still runs
+    as("window-A2", 1, STOP_SIGNAL.ended)
+    stop("window-A2", 0)
+    check("so does one after a start that was refused", tick("window-A") == 1)
 
     task.spawn, task.wait = realSpawn, realWait
     fakePlaying, fakeServer = false, false

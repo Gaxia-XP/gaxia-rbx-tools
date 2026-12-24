@@ -29,7 +29,7 @@ local function countedTest(start: () -> any): () -> any
     return function(): any
         playTestsStartedHere += 1
         local ok, r = pcall(start)
-        playTestsStartedHere -= 1
+        STOP_SIGNAL.ended()
         if not ok then
             error(r, 0)
         end

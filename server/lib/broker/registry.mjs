@@ -169,14 +169,14 @@ export function createRegistry({
   // A play test's own copy of the plugin (plugin 8.4+ says so in x-studio-side).
   const isPlayCopy = (st) => isPlaySide(st.side);
 
-  /** The id of `studioId`'s play-test copy on side `want` ("server" | "client"), or null. */
-  function playCopyOf(studioId, want, t = now(), whilePlaying = false) {
+  /** The id of `studioId`'s play-test copy on side `want` ("server" | "client"), or null. `reads(copy)`: see WHILE_PLAYING. */
+  function playCopyOf(studioId, want, t = now(), reads = null) {
     const st = studios.get(studioId);
     if (!st || isPlayCopy(st)) return null;
     const copies = [...studios.values()]
-      .filter((c) => isPlayCopy(c) && studioLive(c, t, () => false))
+      .filter((c) => isPlayCopy(c) && studioLive(c, t, () => false) && (!reads || reads(c)))
       .map((c) => ({ id: c.studioId, side: c.side, parent: c.parentId, place: c.placeId, seenAt: c.firstSeenAt }));
-    return pickPlayCopy({ id: studioId, place: st.placeId, playing: !!currentPlay(st, t) }, copies, want, whilePlaying);
+    return pickPlayCopy({ id: studioId, place: st.placeId, playing: !!currentPlay(st, t) }, copies, want, !!reads);
   }
 
   function touchSession(sessionId, t = now()) {

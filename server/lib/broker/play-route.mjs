@@ -29,9 +29,14 @@ export const PLAY_REQUIRED = new Set(["virtual_input"]);
 // play client can't reach the broker over HTTP, so it often has no copy of its own).
 export const VIA_SERVER = new Set(["virtual_input"]);
 
-// Commands the Edit window answers again as soon as it reports no test: a copy
-// whose test just ended still counts as live for a while, and never answers.
+// Commands the Edit window can answer too, so they go only to a copy that reads its
+// queue now (readsNow), while the Edit window reports a test: a copy whose test just
+// ended still counts as live for a while, and never answers.
 export const WHILE_PLAYING = new Set(["get_console_output"]);
+
+/** Whether a window with this command queue waits for a command, polled a moment ago, or is busy with one it just took. */
+export const readsNow = (queue, lastPollAt, t) =>
+  queue.waiters.length > 0 || t - lastPollAt < 1_000 || Date.now() - queue.deliveredAt < 3_000;
 
 export const NO_PLAY_COPY =
   "needs a running play test: start one with playtest start (and click once in the game view after Studio opens), then try again";

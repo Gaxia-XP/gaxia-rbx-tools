@@ -468,8 +468,8 @@ end
 -- isn't identity was made.
 local function checkpointMatch(s: any): any
     local root: Instance = s.root
-    if root.Parent == nil then
-        -- deleted: an instance of its class at its path stands in
+    if not root:IsDescendantOf(game) then
+        -- deleted, or gone with an ancestor: an instance of its class at its path stands in
         local again = resolvePath(s.path)
         if not again or again == game or again.ClassName ~= root.ClassName then
             return { error = `the snapshot's root {s.path} no longer exists`, hint = "Re-create it (same path and class), then diff or restore again." }
@@ -1255,7 +1255,7 @@ local function checkpointApply(cx: any, plan: any): any
     if next(swapped) then
         repoint(root)
         for _, l in cx.live do
-            if l.Parent ~= nil then
+            if l:IsDescendantOf(game) then -- not in what was removed: undo couldn't take that back
                 repoint(l)
             end
         end

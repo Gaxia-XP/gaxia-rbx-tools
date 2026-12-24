@@ -184,13 +184,26 @@ local STOP_SIGNAL = {
     own = "GaxiaRbxTools_StopTest_", -- .. the studioId that started the test
     place = "GaxiaRbxTools_StopPlaceTest", -- "<time>|<PlaceId>:<Name>", for a test started from Studio's buttons
     -- Call first thing when starting a test: forgets a stop meant for an earlier one, and
-    -- notes on CoreGui, which outlives a reload of the plugin, whose tests this window starts.
+    -- adds this studioId to the ids that started tests in this window. They are kept on
+    -- CoreGui, which outlives a reload of the plugin; a test from before the reload may
+    -- still run (and refuse this start), so its id stays.
     begin = function()
         if playTestsStartedHere == 0 then
             pcall(function()
                 plugin:SetSetting("GaxiaRbxTools_StopTest_" .. studioId, nil)
-                game:GetService("CoreGui"):SetAttribute("GaxiaRbxToolsTestOwner", studioId)
+                local coreGui = game:GetService("CoreGui")
+                local ids = coreGui:GetAttribute("GaxiaRbxToolsTestOwners") or ""
+                if not string.find(ids, studioId, 1, true) then
+                    coreGui:SetAttribute("GaxiaRbxToolsTestOwners", `{ids} {studioId}`)
+                end
             end)
+        end
+    end,
+    -- Call when a counted test is over: a stop it didn't read any more isn't for the next one.
+    ended = function()
+        playTestsStartedHere -= 1
+        if playTestsStartedHere == 0 then
+            pcall(function() plugin:SetSetting("GaxiaRbxTools_StopTest_" .. studioId, nil) end)
         end
     end,
 }
@@ -1140,9 +1153,11 @@ handlers.__stop_play = function(_payload)
         pcall(function() StudioTestService:EndTest({}) end) -- sent to the test's own copy
         return { ok = true }
     end
-    local okOwner, owner = pcall(function() return game:GetService("CoreGui"):GetAttribute("GaxiaRbxToolsTestOwner") end)
+    local okIds, ids = pcall(function() return game:GetService("CoreGui"):GetAttribute("GaxiaRbxToolsTestOwners") end)
     pcall(function()
-        plugin:SetSetting(STOP_SIGNAL.own .. (if okOwner and type(owner) == "string" then owner else studioId), true)
+        for id in string.gmatch(if okIds and type(ids) == "string" then ids else studioId, "%S+") do
+            plugin:SetSetting(STOP_SIGNAL.own .. id, true)
+        end
         if playTestsStartedHere == 0 then
             plugin:SetSetting(STOP_SIGNAL.place, `{os.time()}|{game.PlaceId}:{game.Name}`)
         end
