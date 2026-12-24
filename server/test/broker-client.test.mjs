@@ -661,6 +661,38 @@ test("watchdog transport injection: submit/submitTo/fanoutSubmit budget payload.
   } finally { fake.close(); }
 });
 
+test("a command result keeps characters whose bytes are split between two chunks", async () => {
+  const source = "สวัสดี 🎮";
+  const reply = Buffer.from(JSON.stringify({ source }));
+  const thai = reply.indexOf(Buffer.from("ส"));
+  let cut = 0;
+  const fake = http.createServer((rq, rs) => {
+    rq.resume();
+    rq.on("end", () => {
+      if (rq.url === "/session/submit") {
+        rs.write(reply.subarray(0, cut));
+        setTimeout(() => rs.end(reply.subarray(cut)), 50);
+        return;
+      }
+      rs.end(JSON.stringify({ ok: true, role: "broker", proto: 1, session_token: "st-fake", brokerId: "fake-broker-u1" }));
+    });
+  });
+  const port = await freePort();
+  await new Promise((r) => fake.listen(port, "127.0.0.1", r));
+  let client;
+  try {
+    client = await ensureBroker({ port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: "feedface-feed-feed-feed-feedface0002" });
+    // Inside the second Thai character, then inside the emoji (the last 2 bytes are `"}`).
+    for (cut of [thai + 4, reply.length - 4]) {
+      assert.deepEqual(await client.submit("read_script", {}, 5000), { source }, `split after byte ${cut}`);
+    }
+  } finally {
+    client?.stopHeartbeat();
+    fake.closeAllConnections();
+    fake.close();
+  }
+});
+
 // ───────────────────────────────────────────────────────────────────────────
 // Shared Studio (spec 2026-11-09 §2a, §6): identity, session ops, notices,
 // HTTP budget, BROKER_TIMEOUT, replay after a broker restart.

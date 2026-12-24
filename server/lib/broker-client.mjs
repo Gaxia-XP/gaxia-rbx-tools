@@ -324,6 +324,7 @@ function httpJson({ port, host, method = "GET", path, headers = {}, body, timeou
       { host, port, method, path, headers: { Host: `${host}:${port}`, "Content-Type": "application/json", ...headers } },
       (res) => {
         let data = "";
+        res.setEncoding("utf8"); // a chunk can stop in the middle of a character
         res.on("data", (c) => (data += c));
         res.on("end", () => {
           let json = null;

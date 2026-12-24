@@ -29,7 +29,7 @@ Rules for all lanes are in `references/routes/README.md`:
 | UI | `references/routes/ui.md` | HUD, buttons, menus, shop and popups, signs and boards, phone layout, restyles |
 | Systems | `references/routes/systems.md` | gameplay code, saves, economy, anti-cheat, receipts, analytics |
 | Motion and FX | `references/routes/motion-fx.md` | animation, rigs, emotes, sound, music, particles, VFX |
-| UGC and store | `references/routes/ugc-store.md` | UGC items, passes, products, prices, badges, icon, thumbnails |
+| UGC and store | `references/routes/ugc-store.md` | UGC items, passes, products, prices, badges, icon, thumbnails, content rating questionnaire |
 | Fix and performance | `references/routes/fix-perf.md` | bugs, errors, flicker, lag, memory, tests, reviews, anti-cheat false positives |
 
 ## Standing rules for working with this owner
@@ -86,6 +86,8 @@ Rules for all lanes are in `references/routes/README.md`:
 | Testing a game service without Play (the owner is in the live game, a timing race, 2+ players): the real file run in Lune with a virtual clock, mocks that only record, old file must fail, race sweeps, fuzz + invariants + mutation, limits | `references/offline-sim.md` |
 | Something you are about to write by hand that Gaxia lacks: is it already on the wish list, and what went wrong last time; adding to the list | `references/backlog-gaxia-packages.md` |
 | What the owner keeps sending back (combat VFX, animation, camera, HUD input) and which tools give wrong or noisy answers: read before work in those areas; adding to the list | `references/backlog-tools-and-skills.md` |
+| Offline sims and bot AI: running Studio modules in Lune, worker pools, bit-exact Studio ↔ Lune parity, anchoring a GA on its champion, Expert Iteration, weight transplant, frame time of AI caches, training displays, Edit-mode balance sims | `references/lune-sims-and-bot-ai.md` |
+| Content Ratings Questionnaire: read-only Studio checks per question (camera, weapons, blood particles, text and links, sounds, gambling decor, image creators, purchases, chat), usual answers, gotchas (snowball = Direct violence, hangout words, background-music autoplay, Free Limited resale, disabled scripts in the published build), Preview and "re-answer when" | `references/content-rating.md` |
 | Routing: the lane files, intake questions, deeper routes, plan lines and done criteria | `references/routes/` |
 
 ## Keep this skill growing (required)

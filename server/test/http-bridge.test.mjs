@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { spawnSync } from "node:child_process";
-import { createBridge, redactHeaders, watchdogBudget } from "../lib/http-bridge.mjs";
+import { createBridge, readBody, redactHeaders, watchdogBudget } from "../lib/http-bridge.mjs";
 
 // Start a bridge on an ephemeral port; return {port, bridge, close}.
 function startBridge(opts = {}) {
@@ -100,6 +100,32 @@ test("a body over the cap that stalls still gets its 413 at the body timeout", a
     assert.match(res.body, /payload too large/);
   } finally {
     close(); // a failed assertion must not leave the server holding the test run open
+  }
+});
+
+test("readBody keeps characters whose bytes are split between two chunks", async () => {
+  const server = http.createServer((rq, rs) =>
+    readBody(rq, rs, (body) => rs.end(JSON.stringify(body)), { maxBodyBytes: 1024, bodyTimeoutMs: 5000 }));
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  // Byte 4 is inside the second Thai character; the emoji's 4 bytes are the last ones.
+  const text = "สวัสดี 🎮";
+  const bytes = Buffer.from(text);
+  try {
+    for (const cut of [4, bytes.length - 2]) {
+      const got = await new Promise((resolve, reject) => {
+        const r = http.request({ host: "127.0.0.1", port: server.address().port, method: "POST" }, (res) => {
+          const chunks = [];
+          res.on("data", (c) => chunks.push(c));
+          res.on("end", () => resolve(JSON.parse(Buffer.concat(chunks).toString("utf8"))));
+        });
+        r.on("error", reject);
+        r.write(bytes.subarray(0, cut));
+        setTimeout(() => r.end(bytes.subarray(cut)), 50);
+      });
+      assert.equal(got, text, `split after byte ${cut}`);
+    }
+  } finally {
+    server.close();
   }
 });
 
