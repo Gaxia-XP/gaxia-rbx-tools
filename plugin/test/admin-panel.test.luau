@@ -12,10 +12,12 @@ local GROUP = 77
 -- One server: `online` ids are here; ranks[id] is their rank in GROUP; saved[id] their saved role.
 local function server(opts)
     local players, byId = {}, {}
-    local calls = { banned = {}, lookups = 0 }
+    local calls = { banned = {}, kicked = {}, lookups = 0 }
     local function signal() return { Connect = function() end } end
     for _, id in opts.online do
-        local p = { UserId = id, Name = `User{id}`, DisplayName = `User{id}`, Parent = "Players" }
+        local who = if opts.names then opts.names[id] else nil
+        local p = { UserId = id, Name = if who then who[1] else `User{id}`, DisplayName = if who then who[2] else `User{id}`, Parent = "Players" }
+        function p.Kick() table.insert(calls.kicked, id) end
         function p.SetAttribute() end
         table.insert(players, p)
         byId[id] = p
@@ -64,7 +66,10 @@ local function server(opts)
     local kit = KIT(game)
     local Permissions, Registry, Settings = kit("Core.Permissions"), kit("Core.Registry"), kit("Settings")
     if opts.users then Settings.Roles[2].members.users = opts.users end
+    if opts.adminRank then Settings.Roles[2].members.group = { id = GROUP, minRank = opts.adminRank } end
     kit("Commands.Moderation")
+    -- a command that only names the second user, as morph does
+    Registry.register({ name = "copylook", category = "moderation", desc = "", args = { { name = "player", type = "player" }, { name = "user", type = "user", target = false } }, run = function(_, _, user) return `look of {user.userId}` end })
     for _, p in players do
         if not (opts.loading and table.find(opts.loading, p.UserId)) then Permissions.load(p) end
     end
@@ -120,6 +125,57 @@ s = server(with({ noStore = true, users = { MOD } }))
 check("a place without DataStores has no saved roles", s.Permissions.rankOfUser(ADMIN) == 0)
 s = server(with({ online = { ADMIN, MOD }, loading = { ADMIN } }))
 check("an Admin who is here but still loading can't be banned", not (s.run(MOD, "ban", `User{ADMIN}`, "0")) and #s.calls.banned == 0)
+
+for _, name in { "kick", "freeze", "warn" } do
+    ok, message = s.run(MOD, name, `User{ADMIN}`, "1")
+    check(`{name} waits until an Admin's role is known`, not ok and string.find(message, "still joining", 1, true) ~= nil, message)
+end
+check("nobody was kicked", #s.calls.kicked == 0)
+
+-- an outage while they joined: no confident "normal player" later
+for _, outage in { "storeDown", "groupsDown" } do
+    local opts = with({ online = { MOD }, users = { MOD } })
+    local target = if outage == "storeDown" then ADMIN else OWNER
+    table.insert(opts.online, target)
+    opts[outage] = true
+    s = server(opts)
+    opts[outage] = false
+    check(`{outage} at the join, back now: they can't be banned`, not (s.run(MOD, "ban", tostring(target), "0")) and #s.calls.banned == 0)
+end
+s = server(with({ online = { MOD, NOBODY }, users = { MOD }, storeDown = true }))
+check("an outage doesn't stop a kick", (s.run(MOD, "kick", `User{NOBODY}`)) and s.calls.kicked[1] == NOBODY)
+
+-- a group rule in Settings, for someone offline: at the least rank, below it, and unreadable
+s = server(with({ adminRank = 200, ranks = { [NOBODY] = 200, [6] = 199 } }))
+check("the least rank of a group rule counts", s.Permissions.rankOfUser(NOBODY) == 80 and s.Permissions.rankOfUser(6) == 0)
+local down = with({ userOwned = true, adminRank = 200, ranks = {} })
+s = server(down)
+down.groupsDown = true
+check("a group rule that can't be read leaves the rank unknown", s.Permissions.rankOfUser(NOBODY) == nil)
+
+-- yourself, and a user a command only names
+s = server(with({ userOwned = true, ranks = {}, online = { OWNER } }))
+check("the creator can't ban themself", not (s.run(OWNER, "ban", "me", "0")) and not (s.run(OWNER, "ban", tostring(OWNER), "0")) and #s.calls.banned == 0)
+s = server(with({ online = { MOD, NOBODY } }))
+ok, message = s.run(MOD, "copylook", `User{NOBODY}`, `User{OWNER}`)
+check("target = false may name a higher role", ok and message == `look of {OWNER}`, message)
+check("the player beside it stays guarded", not (server(with({ online = { MOD, ADMIN } })).run(MOD, "copylook", `User{ADMIN}`, `User{NOBODY}`)))
+
+-- the one who is banned is the one who was named
+local names = { [12] = { "Bobby", "User5" }, [13] = { "12345", "Digits" }, [14] = { "0xbeef", "Hex" } }
+s = server(with({ online = { MOD, 12, 13, 14 }, names = names }))
+for token, id in { Bobby = 12, ["12345"] = 13, ["0xbeef"] = 14, ["999"] = 999, User6 = 6 } do
+    s.calls.banned = {}
+    ok, message = s.run(MOD, "ban", token, "0")
+    check(`ban {token} bans {id}`, ok and s.calls.banned[1] == id, `{message}, banned {s.calls.banned[1]}`)
+end
+s.calls.banned = {}
+for _, token in { "Bob", "User5", "0x5", "1e1", "0", "99999999999999999999", "-5" } do
+    ok, message = s.run(MOD, "ban", token, "0")
+    check(`ban {token} is refused`, not ok and #s.calls.banned == 0, message)
+end
+ok, message = s.run(MOD, "kick", "Bob")
+check("part of a name is fine for someone who is here", ok and s.calls.kicked[1] == 12, message)
 
 -- people who are here cost no lookup; the Studio rule is only about them
 s = server(with({ online = { ADMIN, MOD } }))

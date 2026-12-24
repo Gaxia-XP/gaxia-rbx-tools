@@ -20,7 +20,8 @@ limits the server holds, or a permission. Removing a button on the client is nev
 |---|---|
 | A normal player fires the remote | `Loader`: no role, no run; they also never received the staff code |
 | Staff flood the server | token bucket per player in `Loader` |
-| A moderator targets an admin or the owner | rank guard in `Registry` (`guarded`). For a `user`, who may be offline, `Permissions.rankOfUser` reads the Settings rules, their group rank and their saved role |
+| A moderator targets an admin or the owner | rank guard in `Registry` (`guarded`). For a `user`, who may be offline, `Permissions.rankOfUser` reads the Settings rules, their group rank and their saved role. A player whose role is still loading can't be targeted |
+| A ban hits someone with a similar name | a `user` is a whole username or an id; part of a name is refused |
 | A moderator gives themself Owner | `role` only gives roles below the giver's own; a Settings rule can't be lowered in game |
 | Unfiltered text reaches other players | `ctx.host.filter` in `announce`, `poll`, `msg`, `warn`, `kick`, `ban` |
 | Huge numbers, NaN, infinite values | `number` parsing in `Registry`, `Limits.MaxAmount` |

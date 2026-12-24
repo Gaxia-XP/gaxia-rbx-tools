@@ -85,31 +85,71 @@ end
 
 -- ── Argument parsing ────────────────────────────────────────────
 
-local function outranks(target: Player, actor: Player): boolean
-	return target ~= actor and Permissions.rankOf(target) >= Permissions.rankOf(actor)
+-- Why `actor` may not touch `target`; nil when they may.
+local function protected(target: Player, actor: Player): string?
+	if target == actor then
+		return nil
+	elseif not Permissions.isLoaded(target) then
+		return `{target.Name} is still joining. Try again`
+	elseif Permissions.rankOf(target) >= Permissions.rankOf(actor) then
+		return `{target.Name} has the same or a higher role`
+	end
+	return nil
+end
+
+-- The players a typed name can mean. A whole username means one player (second result true); else a
+-- whole display name, else the start of either.
+local function matchPlayers(actor: Player, token: string): ({ Player }, boolean)
+	local query = string.lower(token)
+	if query == "me" then
+		return { actor }, true
+	end
+	local displayed: { Player }, started: { Player } = {}, {}
+	for _, player in Players:GetPlayers() do
+		local name, display = string.lower(player.Name), string.lower(player.DisplayName)
+		if name == query then
+			return { player }, true
+		elseif display == query then
+			table.insert(displayed, player)
+		elseif string.sub(name, 1, #query) == query or string.sub(display, 1, #query) == query then
+			table.insert(started, player)
+		end
+	end
+	return if #displayed > 0 then displayed else started, false
 end
 
 local function findPlayer(actor: Player, token: string): (Player?, string)
-	local query = string.lower(token)
-	if query == "me" then
-		return actor, ""
+	local found = matchPlayers(actor, token)
+	if #found == 1 then
+		return found[1], ""
 	end
-	local found: Player? = nil
-	local count = 0
-	for _, player in Players:GetPlayers() do
-		local name, display = string.lower(player.Name), string.lower(player.DisplayName)
-		if name == query or display == query then
-			return player, ""
+	return nil, if #found == 0 then `No player called "{token}"` else `"{token}" matches {#found} players`
+end
+
+-- A user, who may be offline: a whole username or a user id. Part of a name is refused, because the
+-- same text can be someone else's whole username, and a ban follows it to every server.
+local function findUser(actor: Player, token: string): (User?, string)
+	local found, whole = matchPlayers(actor, token)
+	if whole then
+		return { userId = found[1].UserId, name = found[1].Name }, ""
+	end
+	if string.match(token, "^%d+$") then
+		local id = tonumber(token) :: number
+		if id < 1 or id > 2 ^ 53 then
+			return nil, `No user with the id {token}`
 		end
-		if string.sub(name, 1, #query) == query or string.sub(display, 1, #query) == query then
-			found = player
-			count += 1
-		end
+		return { userId = id, name = token }, ""
 	end
-	if count == 1 then
-		return found, ""
+	if #found > 0 then
+		return nil, `"{token}" is not a whole username. Did you mean {found[1].Name}? Type the whole name, or a user id`
 	end
-	return nil, if count == 0 then `No player called "{token}"` else `"{token}" matches {count} players`
+	local ok, id = pcall(function(): number
+		return Players:GetUserIdFromNameAsync(token)
+	end)
+	if not ok then
+		return nil, `No user called "{token}"`
+	end
+	return { userId = id, name = token }, ""
 end
 
 local function parse(actor: Player, def: Command, spec: Args.ArgSpec, token: string): (any, string?)
@@ -120,8 +160,9 @@ local function parse(actor: Player, def: Command, spec: Args.ArgSpec, token: str
 		if not target then
 			return nil, problem
 		end
-		if guarded and outranks(target, actor) then
-			return nil, `{target.Name} has the same or a higher role`
+		local why = if guarded then protected(target, actor) else nil
+		if why then
+			return nil, why
 		end
 		return target, nil
 	elseif kind == "players" then
@@ -129,7 +170,7 @@ local function parse(actor: Player, def: Command, spec: Args.ArgSpec, token: str
 		if query == "all" or query == "others" then
 			local list: { Player } = {}
 			for _, player in Players:GetPlayers() do
-				if (query == "all" or player ~= actor) and not (guarded and outranks(player, actor)) then
+				if (query == "all" or player ~= actor) and not (guarded and protected(player, actor)) then
 					table.insert(list, player)
 				end
 			end
@@ -142,39 +183,28 @@ local function parse(actor: Player, def: Command, spec: Args.ArgSpec, token: str
 		if not target then
 			return nil, problem
 		end
-		if guarded and outranks(target, actor) then
-			return nil, `{target.Name} has the same or a higher role`
+		local why = if guarded then protected(target, actor) else nil
+		if why then
+			return nil, why
 		end
 		return { target }, nil
 	elseif kind == "user" then
-		local id = tonumber(token)
-		local name = token
-		if not id or id <= 0 or id ~= math.floor(id) then
-			local online = findPlayer(actor, token)
-			if online then
-				id, name = online.UserId, online.Name
-			else
-				local ok, result = pcall(function()
-					return Players:GetUserIdFromNameAsync(token)
-				end)
-				if not ok then
-					return nil, `No user called "{token}"`
-				end
-				id = result
-			end
+		local user, problem = findUser(actor, token)
+		if not user then
+			return nil, problem
 		end
-		if guarded and spec.target ~= false and id ~= actor.UserId then
-			local isCreator = game.CreatorType == Enum.CreatorType.User and id == game.CreatorId
+		if guarded and spec.target ~= false then
+			local isCreator = game.CreatorType == Enum.CreatorType.User and user.userId == game.CreatorId
 			-- they may be offline, so their role is looked up, not read from this server's list
-			local rank = Permissions.rankOfUser(id :: number)
+			local rank = if user.userId == actor.UserId then 0 else Permissions.rankOfUser(user.userId)
 			if isCreator or (rank and rank >= Permissions.rankOf(actor)) then
-				return nil, `{name} has the same or a higher role`
+				return nil, `{user.name} has the same or a higher role`
 			end
 			if not rank then
-				return nil, `Couldn't check {name}'s staff role, so nothing was done. Try again`
+				return nil, `Couldn't check {user.name}'s staff role, so nothing was done. Try again`
 			end
 		end
-		return { userId = id :: number, name = name } :: User, nil
+		return user, nil
 	elseif kind == "number" then
 		local value = tonumber(token)
 		if not value or value ~= value or math.abs(value) == math.huge then

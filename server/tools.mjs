@@ -341,7 +341,7 @@ const SCRIPT = {
     properties: {
       action: action(["write", "edit", "revert", "check", "lint", "typecheck", "install", "install_gaxia", "sync", "sync_pull", "sync_status", "sync_release", "run", "test"]),
       items: objs("write: script specs."),
-      path: str("edit/revert/check: script path. install: parent."),
+      path: str("edit/revert/check: script path. install: a folder inside the kit's parent."),
       kit: str("install: kit name."),
       edits: objs("edit: changes."),
       expected_hash: str("edit/revert: the `hash` the script should still have."),

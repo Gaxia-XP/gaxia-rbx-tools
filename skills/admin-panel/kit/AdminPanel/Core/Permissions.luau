@@ -26,7 +26,7 @@ for _, role in ROLES do
 end
 
 local cache: { [Player]: Role } = {} -- staff only; a normal player has no entry
-local loaded: { [Player]: boolean } = {} -- load() has finished for them
+local loaded: { [Player]: boolean } = {} -- set once load() has finished; true = every lookup answered
 local listeners: { (Player) -> () } = {}
 local store: DataStore? = nil
 local storeTried = false
@@ -51,7 +51,8 @@ local function rankInGroup(userId: number, groupId: number): number?
 	local ok, result = pcall(function(): any
 		return GroupService:GetRolesInGroupAsync(userId, groupId)
 	end)
-	if ok and type(result) == "table" and type(result.Roles) == "table" then
+	-- a member without a listed role holds a private one: the other call knows its rank
+	if ok and type(result) == "table" and type(result.Roles) == "table" and (result.IsMember ~= true or #result.Roles > 0) then
 		local best = 0
 		for _, role in result.Roles do
 			if type(role) == "table" and type(role.Rank) == "number" then
@@ -60,7 +61,7 @@ local function rankInGroup(userId: number, groupId: number): number?
 		end
 		return best
 	end
-	-- an engine without GetRolesInGroupAsync: the user's groups list the rank too
+	-- also for an engine without GetRolesInGroupAsync: the user's groups list the rank too
 	local fine, groups = pcall(function(): any
 		return GroupService:GetGroupsAsync(userId)
 	end)
@@ -147,15 +148,15 @@ end
 
 --- Works out `player`'s role and caches it. Yields. Call once when the player joins.
 function Permissions.load(player: Player): ()
-	local best = roleByRules(player.UserId, true)
-	local given = savedRole(player.UserId)
+	local best, sure = roleByRules(player.UserId, true)
+	local given, read = savedRole(player.UserId)
 	-- a saved role never lowers a role the Settings rules give (the creator stays Owner)
 	if given and (not best or given.rank > best.rank) then
 		best = given
 	end
 	if player.Parent then
 		cache[player] = best :: Role -- nil clears it
-		loaded[player] = true
+		loaded[player] = sure and read
 	end
 end
 
@@ -163,6 +164,11 @@ end
 function Permissions.forget(player: Player): ()
 	cache[player] = nil :: any
 	loaded[player] = nil :: any
+end
+
+--- False until the player's role was looked up.
+function Permissions.isLoaded(player: Player): boolean
+	return loaded[player] ~= nil
 end
 
 --- The player's role, or nil for a normal player (and for one still loading).

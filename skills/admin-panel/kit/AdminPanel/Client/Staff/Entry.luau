@@ -149,8 +149,9 @@ function Entry.bind(box: TextBox, onView: (View, number) -> (), onClose: () -> (
 	function controller.opened(): ()
 		task.spawn(function()
 			State.refreshChoices()
-			if controller.active and controller.view.def then
-				refresh() -- a value is being typed: show the new ones
+			-- a value is being typed: show the new ones, unless one was already picked with the arrows
+			if controller.active and controller.view.def and controller.selected <= 1 then
+				refresh()
 			end
 		end)
 	end

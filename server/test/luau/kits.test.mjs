@@ -116,8 +116,18 @@ test("a parent where the kit's server scripts never run is refused before Studio
   }
 });
 
+test("a second copy elsewhere is refused, force or not, and the hint never suggests one", async () => {
+  for (const force of [undefined, true]) {
+    const studio = fakeStudio(new Set(["ServerScriptService", "ServerScriptService.Systems", "ServerScriptService.AdminPanel"]));
+    const no = await runInstall({ kit: "admin-panel", path: "ServerScriptService.Systems", force }, { send: studio.send });
+    assert.equal(no.error, "exists");
+    assert.equal(no.path, "ServerScriptService.AdminPanel");
+    assert.deepEqual(studio.calls.map((c) => c.command), ["inspect"]);
+  }
+});
+
 test("another parent, a missing parent, an unknown kit, and a Studio error", async () => {
-  for (const path of ["ServerScriptService.Systems", "game.ServerScriptService.Systems"]) {
+  for (const path of ["ServerScriptService.Systems", "game.ServerScriptService.Systems", "Game.ServerScriptService.Systems"]) {
     const elsewhere = fakeStudio(new Set(["ServerScriptService.Systems"]));
     const moved = await runInstall({ kit: "admin-panel", path }, { send: elsewhere.send });
     assert.equal(moved.path, "ServerScriptService.Systems.AdminPanel");

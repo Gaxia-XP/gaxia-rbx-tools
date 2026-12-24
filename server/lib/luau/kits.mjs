@@ -95,23 +95,27 @@ export async function runInstall(a, { send, skillsDir }) {
   if (!kit) {
     return { error: `script install: no kit called "${a.kit}"`, kits: kits.map((k) => ({ kit: k.name, summary: k.summary })) };
   }
-  const parent = (a.path ?? kit.parent).replace(/^game\./, "");
-  if (parent !== kit.parent && !parent.startsWith(`${kit.parent}.`) && !parent.startsWith(`${kit.parent}[`)) {
+  const parent = (a.path ?? kit.parent).replace(/^game\./i, "");
+  if (parent !== kit.parent && !parent.startsWith(`${kit.parent}.`)) {
     return { error: `script install: ${kit.name} only runs under ${kit.parent}, not ${parent}`, hint: `leave path out, or name a folder inside ${kit.parent}` };
   }
   const plan = planInstall(kitTree(join(kit.dir, kit.root), kit.root), parent);
   const target = `${parent}.${kit.root}`;
+  const home = `${kit.parent}.${kit.root}`;
 
-  const seen = await send("inspect", { paths: [parent, ...plan.folders.map((f) => f.path), ...plan.scripts.map((s) => s.path)], properties: ["Name"] }, WAIT_MS);
+  const seen = await send("inspect", { paths: [parent, home, ...plan.folders.map((f) => f.path), ...plan.scripts.map((s) => s.path)], properties: ["Name"] }, WAIT_MS);
   if (!seen || seen.error || !Array.isArray(seen.items)) return failed("inspect", seen);
   const missing = new Set(seen.items.filter((i) => i.exists === false).map((i) => i.path));
   if (missing.has(parent)) return { error: `script install: parent not found: ${parent}` };
+  if (target !== home && !missing.has(home)) {
+    return { error: "exists", path: home, hint: `this place already has the kit at ${home}, and two copies stop each other. Move that one in Studio, or install without path` };
+  }
   const present = plan.folders.length + plan.scripts.length - [...plan.folders, ...plan.scripts].filter((x) => missing.has(x.path)).length;
   if (present > 0 && a.force !== true) {
     return {
       error: "exists",
       path: target,
-      hint: `${target} is already there (${present} of its ${plan.folders.length + plan.scripts.length} parts). Ask the user first: force: true overwrites the kit's own scripts (their edits to those are lost; scripts they added stay), or give another parent with path.`,
+      hint: `${target} is already there (${present} of its ${plan.folders.length + plan.scripts.length} parts). Ask the user first: force: true overwrites the kit's own scripts (their edits to those are lost; scripts they added stay).`,
     };
   }
 
