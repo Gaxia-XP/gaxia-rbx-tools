@@ -67,5 +67,6 @@ Over 90 % of players are on phones (iron rule, orchestrator § Global quality st
 - ❌ what failed, with the screenshot you saw it in and the log excerpt
 - 🐛 errors and warnings caught
 - Suggested fixes and which agent should make them (scripter, builder, UI, animator, FX)
+- Only if you met one, **tools that weren't ready** (the exact error, what you tried, what the result loses; label any stand-in as one) and **toolkit proposals** (what gaxia-rbx-tools lacks, what that cost here, how to repeat it without and with)
 
 Bullet points, not prose.

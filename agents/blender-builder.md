@@ -43,5 +43,6 @@ Respect the requested endpoint. For render-only or file-only tasks stop there. F
 - size in studs, triangle count, and the reference it follows (plus renders you checked)
 - what `roblox-builder` must do: anchor, place, set collision, recolor if the EditableMesh route dropped the colors, check the facing
 - any design choice you made without a reference
+- only if you met one, **tools that weren't ready** (the exact error, what you tried, what the result loses; label any stand-in as one) and **toolkit proposals** (what gaxia-rbx-tools lacks, what that cost here, how to repeat it without and with)
 
 Keep it short.

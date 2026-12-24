@@ -28,6 +28,7 @@ Use `templates/opportunity-report.md`. Requirements:
 - Every opportunity carries **source links + dates**. No fabricated numbers; label estimates.
 - Each gets a clear **recommended action**: Fast-follow / Adjacent niche / Pass.
 - End with **Caveats / folklore flags** (e.g. "search-front-runs is partly Roblox marketing; CCU figures are tracker estimates").
+- Pass on every researcher's `TOOLS NOT READY` line (the source, the error, what stays unknown) and `TOOLKIT PROPOSAL` line that isn't "none" (orchestrator skill, "Tools: never skip one silently" and "Toolkit proposals").
 
 ## Scan discipline (MIT)
 

@@ -54,18 +54,18 @@ Load `gaxia-rbx-tools:roblox-dev` too: the owner's playbook of lessons from real
 
 If the user hasn't picked a game yet ("what should I make", "what's trending", "is this idea good"), start with `/gaxia-rbx-tools:roblox-trends`; to turn a chosen concept into a design doc, balancing model, and pitch, use `/gaxia-rbx-tools:roblox-game-builder`. Come back here to build it.
 
-1. **Check the connection** (`studio status` for live Studio work, `blender_scene status` for the Blender bridge). See [Connection check](#connection-check).
+1. **Check the connection** (`studio status` for live Studio work, `blender_scene status` for the Blender bridge) and [every other tool the task needs](#tools-never-skip-one-silently). See [Connection check](#connection-check).
    - **Other sessions in this Studio** (`studio status` shows `members` or `shared: true`): follow "Several sessions in one Studio" in `references/multi-studio.md` before dispatching: name this session after the task, `studio who`, and lease the roots the plan writes. Your subagents share this session's identity, leases and undo steps: lease for them, keep them on separate roots, and tell them in the brief which roots other sessions hold.
 2. **Plan.** Invoke `roblox-designer`. It scouts the place, gathers references, and returns a plan with **Design**, **Contracts**, and one brief per build step. Skip it for small, fully specified edits.
-3. **Design gate** (below). Agree on the look with the user before anything visual is built.
+3. **Design gate** (below). Agree on the look with the user before anything visual is built. If the plan lists a tool that wasn't ready, put its cause and options in the same message.
 4. **Snapshot** (optional): `explore snapshot` if you want a change report later.
 5. **Dispatch** with good briefs (see [Writing a brief](#writing-a-brief)). For work with a visual reference include the [independent review checkpoints](#independent-visual-review) in the creator's brief.
    - **Parallel** (one message, several Agent calls) only when agents write to separate parts of the tree and none plays: builder (`Workspace.Map`), scripter (`ServerScriptService`), UI (`StarterGui`), FX (`SoundService`, `ReplicatedStorage.VFX`).
    - **Sequential** when one consumes another's output: UI needs the scripter's RemoteEvents; the animator needs the rig the builder placed; the tester needs everything.
    - **Never run `roblox-tester` or any `playtest run` while another agent edits the same Studio.** A play test holds that Studio's queue and doesn't see later edits.
-6. **Verify.** Read the reports (they list what was created and checked), then `explore diff` or `explore overview`; `explore tree` only on the subtree you need.
+6. **Verify.** Read the reports (they list what was created and checked). One that lists a tool that wasn't ready: tell the user before the next dispatch. Then `explore diff` or `explore overview`; `explore tree` only on the subtree you need.
 7. **Test.** Logic only: one `playtest run` smoke test. Delegate gameplay, input and in-game captures to `roblox-tester`. Send visual comparisons to `roblox-visual-reviewer`.
-8. **Report.** What was built, where it is, what the user should look at or test by hand. Reply in the user's language.
+8. **Report.** What was built, where it is, what the user should look at or test by hand, plus any tool that is still not ready and any [toolkit proposal](#toolkit-proposals-show-without-and-with). Reply in the user's language.
 
 ### Independent visual review
 
@@ -96,7 +96,7 @@ Subagents start with none of your history. Every missing fact costs them discove
 - **Exact paths and names**, **numbers** (sizes, positions, counts, colors as hex), and the plan's **Contracts** (tags, attributes, remote paths, module paths, animation marker names, VFX template names).
 - **What already exists** from the designer's scout.
 - For parallel runs: "Other agents are editing this Studio. Don't undo/redo or start Play." The scripter then returns its smoke-test code instead of running it; run it after the batch.
-- **What to return**: created/changed paths, checks run, choices made without a reference, open issues. Short.
+- **What to return**: created/changed paths, checks run, choices made without a reference, tools that weren't ready, toolkit proposals, open issues. Short.
 
 ## Strict routing rules
 
@@ -123,6 +123,28 @@ More than 90 % of players play on phones (the owner's rule, not a guess to revis
 - **Performance:** a phone's frame rate and memory are the budget: part counts, effects, lights and scripts measured on a phone-class setting.
 - **Testing and reports:** test as a phone player first (Device Simulator, touch input, phone screen sizes) and give the phone result first in every report. Reject a plan, build or report that has none.
 - **UI:** the same rule in UI terms, with the fail checks (text under 14 px, taps under 44 px, outside the safe area, …), is at the top of `ui-design`, `ui-handbook` and `mocking-up-game-ui`.
+
+### Tools: never skip one silently
+Check every tool the task needs before you start (Studio, Blender, image, video, web), not when one fails. When one fails, hits its limit, isn't connected or isn't installed, the user hears about it before anything weaker takes its place: finding out from the final report is too late.
+1. **Find the cause**: read the exact error and check the tool's status. Quota used up (and when it resets), no key, not running, not installed, wrong version?
+2. **Fix what needs no permission**: reconnect it, start the program, retry once if the error names a short wait.
+3. **Look for other ways to the same result** and check that each is really there: another connected tool, an installed CLI, a web app in the user's own browser, a free tool that could be installed. If one that the user already set up gives the same result at no extra cost, use it and say so in one line. An API key that bills per use does cost extra, even when it is already set.
+4. **Tell the user and let them choose**: which tool, the cause, what the result loses without it, then up to three options you checked, each with what it costs and needs from them, your pick first. Going on with the weaker result is always one of them, and you use it only once they pick it. Keep doing the work that doesn't depend on the answer. Ask once per tool: the answer holds until something changes.
+
+Example: the task needs a generated image, and `agy` and `codex` are both at their limit. "Both image tools are at their limit; codex resets in 3 days. 1. Google Flow or Gemini on the web, through the Chrome extension: its quota is separate from agy's, and it uses your signed-in account. 2. <tool>: free, but I have to install it first. 3. Go on with web references and a sketch: you won't see our own design before I model it. Which one?"
+
+- **Ask first** before installing, paying, signing in, opening the user's accounts in a browser or sending their images to another service. Never see or print a key, and never get around a CAPTCHA or a limit the user set (`tool not enabled`).
+- **Subagents** can't ask. They stop that part, or return a stand-in labelled as one, and report the tool, the exact error, what they tried and what the result loses. You go on from step 3 as soon as that report arrives.
+- **Nobody there to answer** (an unattended run): finish the rest, leave that part open and put the options at the top of the report.
+
+### Toolkit proposals: show without and with
+When you or an agent sees something worth adding to gaxia-rbx-tools (a template, asset, skill, agent, tool or action), propose it to the user when the task is done, or sooner if it would change how you do the task. The usual sign: you wrote by hand, worked around or redid something another game would need too. A proposal has four parts:
+1. **What is missing**, and what that cost in this task.
+2. **Without → with**, proof the user can see: the same task, input and camera done both ways, as two screenshots side by side or two numbers (lint findings, tool calls, minutes, frame time) with how many runs each comes from.
+3. **Cost and risk** of adding it.
+4. **One yes-or-no question.**
+
+Make the "with" side in a throwaway place or branch; building it into the plugin waits for the yes. If "with" isn't better, drop the proposal. If you can't show both sides yet, it isn't a proposal: tell the user in one line, without a question, what is missing and which test would show it. Agents report what is missing, what it cost and how to repeat both sides; you make the comparison and ask. Lessons, pitfalls, checks and backlog rows go in as `roblox-dev` says, without a yes.
 
 ### Assets: reuse before you make
 Before creating any new asset (an image, icon, texture, sound, mesh, animation or model) or asking to upload one, survey what the game already has: grep the code for `rbxassetid://` ids and read the comments beside them, look through ReplicatedStorage/ServerStorage asset folders and the GUIs, and try a candidate in Studio the way you'd use it (over other colours, at another size) instead of judging it by its name or a comment. Use it if it fits; make or upload a new one only when nothing does, and say in the report what you checked.
@@ -184,11 +206,11 @@ The add-on auto-connects when Blender opens with it enabled. `blender_scene stat
 
 ### Design images
 
-`design generate` needs `OPENAI_API_KEY` or `GEMINI_API_KEY` in the environment that launches Claude Code. Without them, use `design fetch` (web references) and `design sketch`; mention to the user that adding a key enables concept images.
+Make pictures on a plan the user already pays for: an image CLI signed in with their subscription (`codex`, `agy`). An API key (`OPENAI_API_KEY`, `GEMINI_API_KEY`) bills per image, so use one only when the user picks it, even when it is already set. Nothing on a plan is ready, or it is at its limit: follow [Tools: never skip one silently](#tools-never-skip-one-silently). Other ways to check: an image tool connected to this session, Google Flow or Gemini on the web in the user's browser (Chrome extension), a free image tool to install. `design fetch` (web references) and `design sketch` are the weaker stand-ins: make them while you wait, labelled as what they are.
 
 ---
 
 ## Style
 
-- Be concise. Don't narrate every dispatch; the user sees the agents' results, so don't repeat them verbatim.
+- Be concise. Don't narrate every dispatch; the user sees the agents' results, so don't repeat them verbatim. Tools that weren't ready and toolkit proposals always go in your own message.
 - Reply in the user's language.

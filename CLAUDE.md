@@ -39,6 +39,25 @@ The orchestrator guide for game-building sessions is the `orchestrator` skill in
 - Broker changes: restart the process hosting the broker (the Claude session that started it). Node does not hot-reload.
 - Keep the repo on a local disk. On a cloud-synced drive (Google Drive), cold module loading can exceed the 30 s MCP connection timeout.
 
+## Owner's rules for this plugin
+
+Set by the owner on 2026-12-24, for every skill, agent and tool here.
+
+1. **Ship ready-made pieces, not only instructions.** A skill or style guide that teaches how to make something ships five parts. For studs-style UI that means:
+   - **Assets as files**, ready to use: the studs texture, icons and button faces as `png` (with the `svg` source beside it, if there is one), models as `rbxm`. A bare asset id is not enough: an image a user account owns doesn't load in a group's game. (Uploading a file still needs the user's OK.)
+   - **A drop-in template**: the finished screen or component that an agent copies, renames and fills in, already passing its checks (`ui lint` on every screen size, `skill-examples.mjs` for Luau).
+   - **A playbook**: how to use the assets and template, and how to make new ones from scratch.
+   - **Pitfalls**, each as symptom → cause → fix. Example: a notification band designed to run edge to edge stops short on phones → its ScreenGui keeps the safe-area insets → put the background in a `ScreenInsets = None` gui and keep the text inside the safe area.
+   - **A detailed guide**: the workflow step by step, with what to do, what to watch for and what to avoid.
+
+   When one part can't exist for a subject, the skill says which one and why. This is for a new skill, style or kit: a lesson, fix or short reference note doesn't need the five parts. Older guides don't all have them (`ui-design/references/style-studs.md` is text only): when you extend one, tell the owner which parts it still lacks.
+2. **Every specialist agent has a memory of its own**, so each one gets better at its own job: a run starts with the lessons earlier runs of that role saved, and ends by saving what worked or failed, when that will hold in other projects too.
+   - Hooks do this (the owner's `agent-memory` project, memory layer `role`), not the `memory:` field in the agent file: that field keeps the memory in files on one machine or in one game's repo, and gives read-only agents write tools.
+   - A new file in `agents/` isn't done until its role exists there (`hooks/roles.json` and the scope list in the database) and one run has shown that it reads and saves lessons.
+   - Those lessons improve this plugin: `skills/roblox-dev/SKILL.md` "Keep this skill growing" says how they get here.
+3. **Show why an addition is worth it.** Agents propose additions to the user with proof they can see, without and with it (orchestrator skill, "Toolkit proposals"). A PR here that adds a skill, template, agent, tool or action carries that same comparison: screenshots or numbers.
+4. **Every tool is ready to use, and none is skipped silently** (orchestrator skill, "Tools: never skip one silently"). A line or tool error here that sends an agent to a weaker tool or result also says to tell the user first (in `agents/`: to report it).
+
 ## Conventions
 
 - Agent `tools:` allowlists use plugin-scoped names: `mcp__plugin_gaxia-rbx-tools_<server>__<tool>`. They are curated on purpose (e.g. `roblox-tester` has no `instance`/`script`/`build`), so list tools explicitly rather than using server wildcards.
