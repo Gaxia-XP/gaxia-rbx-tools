@@ -49,6 +49,15 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
 - Remaining hits on faces hidden inside another solid (e.g. a tower shell's inner wall inside its
   pillar) are acceptable. Say so in the report.
 
+### 1b. Tiled surface textures (prototype grid)
+- One tile size for everything that stacks or nests. Terrace tiers 4 studs apart show only a 4-stud band
+  per side, so an 8-stud tile there shows half cells (2026-11-16: 7.8 × 4 cells on the 46.5-wide tier).
+  Keep a bigger tile for arena-scale pieces only, and set its threshold above the longest generated
+  obstacle, measured over many seeds (Lune): there `BIG_FROM = 80` against a ~62-stud terrace base.
+- Check a nested or stacked structure in Studio, not only a single part.
+- WedgeParts: the slope is `Face = Top`, V spans `Size.Z` (studio-gotchas.md); judge cell shape on the
+  slope length.
+
 ## 2. Flush joints
 - Where two parts meet, their outer faces line up. No lip, no overhang, no sliver, no gap.
 - Glass and translucent shells make overlaps very visible. Butt the panels: one panel runs full
