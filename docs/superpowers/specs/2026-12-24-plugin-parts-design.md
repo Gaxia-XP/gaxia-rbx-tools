@@ -1,6 +1,6 @@
 # Studio plugin: edit in parts, ship one file
 
-Status: proposed 2026-12-24, waiting for the owner's OK. Part 2 of 2; part 1 is
+Status: approved by the owner 2026-12-24. Part 2 of 2; part 1 is
 [the folder structure](2026-12-24-repo-structure-design.md).
 
 ## Why

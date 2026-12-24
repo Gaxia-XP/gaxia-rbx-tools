@@ -1,6 +1,14 @@
 # sync-plugin.ps1
-# Copy the development plugin file to Roblox Studio's plugin folder.
-# Run after editing plugin/GaxiaRbxTools.lua, then reload the plugin in Studio.
+# Build the plugin from plugin/src and copy it to Roblox Studio's plugin folder.
+# Run after editing plugin/src, then reload the plugin in Studio.
+
+# plugin/GaxiaRbxTools.lua is built, so an edit to plugin/src reaches Studio only through a build.
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+    Write-Host "[ERROR] node is not on PATH; it builds the plugin (plugin/build.mjs)" -ForegroundColor Red
+    exit 1
+}
+node (Join-Path $PSScriptRoot "plugin\build.mjs")
+if ($LASTEXITCODE -ne 0) { exit 1 }
 
 $src = Join-Path $PSScriptRoot "plugin\GaxiaRbxTools.lua"
 $dst = Join-Path $env:LOCALAPPDATA "Roblox\Plugins\GaxiaRbxTools.lua"
@@ -44,7 +52,7 @@ $content = $content -replace '(?m)^(local AUTH_TOKEN = ")[^"]*(")', "local AUTH_
 # anything slipping back in is a mistake - fail loudly instead of installing it.
 $nonAscii = [regex]::Matches($content, "[^\x00-\x7F]")
 if ($nonAscii.Count -gt 0) {
-    Write-Host "[ERROR] Source has $($nonAscii.Count) non-ASCII char(s) - the plugin must stay ASCII (mojibake guard). Fix plugin/GaxiaRbxTools.lua first." -ForegroundColor Red
+    Write-Host "[ERROR] Source has $($nonAscii.Count) non-ASCII char(s) - the plugin must stay ASCII (mojibake guard). Fix plugin/src first." -ForegroundColor Red
     exit 1
 }
 # Write UTF-8 WITHOUT a BOM. PowerShell 5.1's `Set-Content -Encoding utf8` prepends a

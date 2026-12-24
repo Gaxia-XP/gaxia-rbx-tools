@@ -76,10 +76,9 @@ jobs:
           luau-compile --null plugin/pathfinder/*.luau
           luau-compile --null plugin/follower/*.luau
 
-      # The pathfinder core and the follower run in Studio from the copies embedded in GaxiaRbxTools.lua; they must
-      # match plugin/pathfinder and plugin/follower.
-      - name: Pathfinder and follower sources embedded
-        run: node plugin/pathfinder/embed.mjs --check
+      # Studio loads GaxiaRbxTools.lua, which must be what plugin/src, plugin/pathfinder and plugin/follower build.
+      - name: Built plugin is up to date
+        run: node plugin/build.mjs --check
 
       # Studio compiles the plugin as one chunk, and Luau allows 200 live locals
       # per function. luau-compile accepted 216 that Studio 0.743 rejected (v7.14.1

@@ -3,7 +3,7 @@
   Installs (or removes) a dev copy of this branch's Studio plugin for the route bench.
 
 .DESCRIPTION
-  Writes plugin/GaxiaRbxTools.lua to %LOCALAPPDATA%\Roblox\Plugins\GaxiaRbxTools_PFDev.lua (UTF-8, no BOM) with four
+  Builds plugin/GaxiaRbxTools.lua from plugin/src and writes it to %LOCALAPPDATA%\Roblox\Plugins\GaxiaRbxTools_PFDev.lua (UTF-8, no BOM) with four
   lines changed, so it runs beside the installed plugin without touching it:
     - SERVER_URL points at localhost:<Port> (the bench's own server, never the shared broker on 8765);
     - AUTH_TOKEN is <Token> (route-bench.mjs reads it back from the installed copy);
@@ -52,6 +52,8 @@ if ($Token -notmatch '^[A-Za-z0-9_-]+$') {
   throw "install-dev-plugin: -Token may hold only letters, digits, - and _"
 }
 
+node (Join-Path $PSScriptRoot "..\..\plugin\build.mjs")
+if ($LASTEXITCODE -ne 0) { throw "install-dev-plugin: plugin/build.mjs failed" }
 $src = Join-Path $PSScriptRoot "..\..\plugin\GaxiaRbxTools.lua"
 $text = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $src).Path, [System.Text.Encoding]::UTF8)
 
