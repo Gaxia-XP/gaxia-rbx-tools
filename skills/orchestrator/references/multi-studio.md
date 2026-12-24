@@ -112,7 +112,7 @@ These env vars are read when the MCP server starts, so set them in the shell tha
 | `ROBLOX_MCP_REFS_DIR` | Where `design` keeps references and concepts (default `%LOCALAPPDATA%/Roblox-MCP/refs`) |
 | `OPENAI_API_KEY` / `GEMINI_API_KEY` | For `design generate` with `provider` `openai` or `gemini`, billed per image. Never used by themselves: the default is the Codex CLI on the user's ChatGPT plan |
 | `ROBLOX_MCP_IMAGE_PROVIDER` | `openai` or `gemini` makes that the default of `design generate` instead of `codex` |
-| `ROBLOX_MCP_OPENAI_IMAGE_MODEL` / `ROBLOX_MCP_GEMINI_IMAGE_MODEL` | Override the image models (default `gpt-image-1` / `gemini-2.5-flash-image`) |
+| `ROBLOX_MCP_OPENAI_IMAGE_MODEL` / `ROBLOX_MCP_GEMINI_IMAGE_MODEL` | Override the image models (default `gpt-image-2.6-flare` / `gemini-nano-banana-3`) |
 | `BLENDER_MCP_PORT` / `BLENDER_MCP_TOKEN` | Blender bridge port (default `8766`) and token |
 | `BLENDER_EXE` | The Blender started without a window when a Blender command finds none open (default: the newest under `C:\Program Files\Blender Foundation`) |
 | `BLENDER_HEADLESS` | `off` never starts a Blender without a window |

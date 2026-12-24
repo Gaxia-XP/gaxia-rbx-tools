@@ -1,0 +1,8 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><title>Studs kit: รอบที่ 1</title>
+<style>body{margin:0;padding:24px;background:#16181d;color:#eee;font:16px/1.5 'Noto Sans Thai',Tahoma,sans-serif}h2{margin:32px 0 8px;font-size:20px}iframe{display:block;border:0}.w{overflow:auto;margin-bottom:12px}.d{width:853px;height:480px;overflow:hidden}.d iframe{transform:scale(.6667);transform-origin:0 0}</style></head><body>
+<h1 style="font-size:24px;margin:0">ชุด UI แบบ studs: แจ้งเตือน (มือถือ 844×390 ขนาดจริง แล้วจอคอม)</h1><p>เส้นประเหลือง = safe area ของมือถือ ไม่มีในเกมจริง</p>
+<script>
+for (const [f, c] of [["A-studs-all","A · ปุ่ม stud เต็มทุกแผ่น"],["B-studs-cap","B · พื้นเรียบสีเข้ม stud อยู่แค่ขอบ"],["C-bricks","C · อิฐตัวต่อมองด้านข้าง"]])
+  document.write(`<h2>${c}</h2><div class="w"><iframe src="${f}.html#live" width="844" height="390"></iframe></div><div class="d"><iframe src="${f}.html#live" width="1280" height="720"></iframe></div>`);
+document.write('<h2>แถบแสงเฉียงบนปุ่มกด: 1 ไม่มี / 2 มี</h2><div class="w"><iframe src="D-buttons.html" width="844" height="390"></iframe></div>');
+</script></body></html>
