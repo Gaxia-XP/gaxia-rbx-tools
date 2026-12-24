@@ -61,7 +61,7 @@
   `HttpService:JSONEncode(t)` works too. The client half's string is cut off at about 2 KB, in the
   stored transcript as well, so keep the client's return short (counts and flags, not dumps) and log
   long details on the server (2026-10-26).
-- **`view screenshot` `region` is in screen pixels**: `window.left + x`, `window.top + y` from the previous shot's `window` (both can be negative on a second monitor). A region in window pixels is refused ("region is outside the Studio window"). **`view camera` with `save` only saves** the current view: `position` and `look_at` in the same call are ignored, so save first and move in the next call (2026-11-15).
+- **`view screenshot` `region` with `source: "window"` is in screen pixels** (the default 3D-view shot takes it in its own pixels): `window.left + x`, `window.top + y` from the previous shot's `window` (both can be negative on a second monitor). A region in window pixels is refused ("region is outside the Studio window"). **`view camera` with `save` only saves** the current view: `position` and `look_at` in the same call are ignored, so save first and move in the next call (2026-11-15).
 - **The `script` tool's `hash` is FNV-1a 32-bit of the source** (2026-11-15). Hash a local LF copy the same way and compare it with `read_script`'s `hash` for a byte-equality check, or pass it as `expected_hash`, without re-exporting.
 - **`explore inspect` on a folder with big string attributes dumps every one of them** (2026-11-15): pass `properties`, or read single attributes with `script run`.
 - **A `studio attach` claim lasts 60 s whatever `ttl_ms` asks** (2026-11-10): renew it during long tasks.

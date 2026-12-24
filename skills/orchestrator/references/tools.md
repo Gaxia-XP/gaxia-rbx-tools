@@ -35,7 +35,7 @@ Every tool takes an `action`. Calls missing a parameter are refused before they 
 | `blender_model` | `primitive` (exact size) · `modifier` (any type + settings) · `boolean` · `voxels` (one mesh + palette texture) · `lowpoly` · `shade` · `cleanup` |
 | `blender_material` | `set` (per-face regions) · `palette` (colors → one texture) · `texture` · `list` |
 | `blender_animation` | `armature` (R15 template or custom bones) · `bind` · `keyframe` · `timeline` · `info` |
-| `blender_view` | `screenshot` · `render` (preset views, works headless) · `reference` (concept image planes) |
+| `blender_view` | `screenshot` · `render` (preset views, up to 4 in one call with `views`, posed at a `frame`; works headless) · `reference` (concept image planes) · `dummy` (show or hide a 5-stud R15 figure for scale) |
 | `blender_export` | `check` (Roblox readiness) · `export` (glb/fbx/obj with triangle budget) |
 | `blender_python` | Python with an import allowlist and AST checks |
 

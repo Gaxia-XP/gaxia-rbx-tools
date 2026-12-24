@@ -3,7 +3,7 @@
 [![CI](https://github.com/Gaxia-XP/gaxia-rbx-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaxia-XP/gaxia-rbx-tools/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![MCP tools](https://img.shields.io/badge/MCP%20tools-17%20%2B%207%20Blender-8A2BE2)
-![Version](https://img.shields.io/badge/version-8.4.1-green)
+![Version](https://img.shields.io/badge/version-8.14.1-green)
 
 **An MCP server + Roblox Studio plugin that lets AI agents design, build, script, animate, playtest, and visually verify Roblox games.**
 
@@ -28,7 +28,7 @@ Gaxia RBX Tools is for when you want the agent to do more of the work itself, in
 - **Animation end to end.** Build R15/R6 or custom Motor6D rigs, author KeyframeSequences with easing and sync markers, preview poses in Edit mode, and publish through Open Cloud.
 - **Sound and VFX.** Verify sound ids before using them, mix with SoundGroups, and drop in 16 tuned effect presets (fire, explosion, rain, beams, trails, …) or templates for scripts.
 - **Playtests that actually play.** Real OS keyboard and mouse input, NPC path walks, whole tests in one call with logs and a return value, FPS/memory profiling.
-- **Visual self-verification.** Studio-window screenshots with click mapping, camera presets fitted to a target, highlights and markers that are never saved with the place.
+- **Visual self-verification.** Screenshots of Studio's 3D view taken by the plugin (local and cloud), whole-window shots with click mapping, camera presets fitted to a target, highlights and markers that are never saved with the place.
 - **Blender → Roblox pipeline.** Build at stud scale, low-poly and voxel models with one palette texture, rigs and keyframes, renders and reference planes, a Roblox-readiness check, and import via Open Cloud or EditableMesh.
 - **A design-first agent team.** Claude Code subagents (designer, builder, scripter, UI, animator, FX, tester, visual reviewer, Blender builder) with a skill per discipline. The [visual reviewer](agents/roblox-visual-reviewer.md) independently checks Blender renders and Studio captures against the approved reference and flags regressions.
 - **Code rules for the game code it writes.** Typed APIs with doc comments (Studio autocompletes them), performance first (`const`, tables sized once, pooling instead of per-event clones, buffers, Parallel Luau for heavy work, measured before and after), and Gaxia packages in every game: gaxia-rbx-tools bundles them and `script install_gaxia` puts them into the place. Agents propose performance refactors of your existing code instead of applying them unasked.
@@ -114,11 +114,11 @@ Other MCP clients:
 Open Studio. The plugin connects automatically, and the Output window should show:
 
 ```
-[Gaxia RBX Tools] Plugin v8.4.1 started - polling http://localhost:8765
+[Gaxia RBX Tools] Plugin v8.14.1 started - polling http://localhost:8765
 [Gaxia RBX Tools] Connected to http://localhost:8765
 ```
 
-The **Gaxia RBX Tools** toolbar button opens the plugin's panel: connection status with Pause/Resume, the AI sessions that can drive this window, and recent commands. The panel shows in Edit mode only: a playtest hides it, and it comes back when you stop.
+The **Gaxia RBX Tools** island floats over the viewport and shows the connection status and the command running now. Click it to open the panel: Pause/Resume, the local server, the **Cloud** row of the optional [companion](#companion-cloud-sessions-optional) that links this PC with the [cloud server](server/cloud/README.md), the AI sessions that can drive this window, and recent commands. Drag it anywhere; the toolbar button hides it or brings it back. It shows in Edit mode only: a playtest hides it, and it comes back when you stop.
 
 Then ask your agent to call the `studio` tool with `action: "status"`. It should report `"pluginConnected": true` and a plugin version matching `serverVersion`.
 
@@ -157,7 +157,7 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 | `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` · `texture` · `lint` |
 | `terrain` | `fill` · `replace` · `clear` · `generate` |
 | `environment` | `apply` · `inspect` |
-| `script` | `write` · `edit` · `revert` · `check` · `lint` · `typecheck` · `install_gaxia` · `sync` · `sync_pull` · `sync_status` · `sync_release` · `run` |
+| `script` | `write` · `edit` · `revert` · `check` · `lint` · `typecheck` · `install_gaxia` · `sync` · `sync_pull` · `sync_status` · `sync_release` · `run` · `test` |
 | `ui` | `build` · `style` · `theme` · `lint` · `inspect` |
 | `animation` | `rig` · `joints` · `create` · `preview` · `stop` · `info` · `publish` |
 | `vfx` | `create` · `emit` · `presets` |
@@ -172,7 +172,7 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 
 Blender: `blender_scene`, `blender_model`, `blender_material`, `blender_animation`, `blender_view`, `blender_export`, `blender_python`. The full catalog with what each action does is [skills/orchestrator/references/tools.md](skills/orchestrator/references/tools.md).
 
-`view screenshot`/`diff` and `playtest input` are Windows-only.
+`view screenshot`/`diff` with `source: "window"` and `playtest input` are Windows-only.
 
 <!-- rename-sweep: keep-start -->
 ### Upgrading from v7 (`roblox-mcp`)
@@ -222,9 +222,27 @@ To run the old single-session bridge instead, set `ROBLOX_MCP_MODE=inline`.
 
 A message to another Claude session (SendMessage) starts a turn there; if that session has been idle, its whole context is read again. The plugin's hooks give sessions a board to pull from instead, read only while they are already working. Each repo has one board, shared by all its worktrees, at `<git common dir>/agent-board/board.jsonl` (never committed). Agents learn the commands at session start: `read`, `claim <paths, globs or resources like git:main>`, `release`, and `note "..."`. New entries from other sessions appear with your next prompt or edit. An edit, or a git push, merge, rebase or commit, that lands on another session's live claim is stopped once with the claim shown; a retry goes through. Claims expire (default 2 h), so a session that dies leaves nothing locked. A broken board never blocks work.
 
+## Companion (cloud sessions, optional)
+
+The companion is a small program on a Windows PC that lets a cloud session (claude.ai, Claude Code on the web) drive Studio while no Claude session runs on that PC. It starts at sign-in, keeps the local broker up, links to the [cloud server](server/cloud/README.md), and starts the local server for each cloud session. It opens no port to the network.
+
+Cloud sessions can use Blender on that PC too, and send the models into Studio: `blender_export export` and `asset import` take a model name instead of a path, and the import uploads to your Roblox account (or to the group that owns the open place) with the Open Cloud key set on the PC. Not available: `blender_scene save`, `blender_material texture`, `blender_view reference`, or `blender_python` (see [what works through the companion](server/cloud/README.md#what-works-through-the-companion)).
+
+Cloud sessions can also run PowerShell commands on that PC with the `shell` tool, but only after you turn it on there: run the installed copy's `companion\install.mjs allow-shell` and type yes. A cloud session can then do everything you can do on that PC, without asking before each command. Every command is written to `%LOCALAPPDATA%\Roblox-MCP\shell.log`; `deny-shell` or Disconnect ends what runs and turns it off. See the [design](docs/superpowers/specs/2026-12-22-companion-shell-design.md).
+
+Run the install in a PowerShell you open from the Start menu, outside the Claude desktop app: not in the app's Terminal tab, and not by Claude. Programs the app starts see a private copy of `%LOCALAPPDATA%` and of part of `HKCU`, so the companion installed from there may never start.
+
+```powershell
+node "<plugin folder>\companion\install.mjs" install
+```
+
+It copies the program to `%USERPROFILE%\.gaxia-rbx-tools\<version>` and adds the start-at-sign-in entry `GaxiaRbxCompanion` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Then pair it once with **Connect** on the island's **Cloud** row. `status` and `stop` do what they say; `uninstall` stops it, unpairs the PC, and removes the entry and the folder. Run `install` again after the plugin updates: `studio status` hints while the companion is older. Its log is `%LOCALAPPDATA%\Roblox-MCP\companion.log`.
+
 ## Blender bridge (optional)
 
 `blender/` contains a second MCP server (port 8766) and a Blender add-on with 7 tools: scene management, modeling (exact-size primitives, any modifier, booleans, voxels, low-poly), materials (face colors, palette baking, textures), rigging and keyframes, renders and reference images, a Roblox-readiness check and export, and guarded Python. It's tested on Blender 4.5 LTS and 5.0. See [blender/addon/README.md](blender/addon/README.md).
+
+With Blender installed and no window open, the first Blender command starts one without a window (Windows; the newest under `C:\Program Files\Blender Foundation`, or `BLENDER_EXE`). It has a 5-stud scale dummy, renders but takes no viewport screenshot, and quits after 30 minutes without a command, when you open a Blender window, or when the session that started it ends. Its scene is saved after each command (`%LOCALAPPDATA%\Roblox-MCP\blender\windowless.blend`) and opened again at the next start; `blender_scene clear` starts over. `BLENDER_HEADLESS=off` turns it off.
 
 ## Other MCP clients
 
@@ -265,7 +283,7 @@ Start the server through `launch.mjs`, which installs npm dependencies on first 
 | `ROBLOX_MCP_MODE` | `broker` | `inline` = single-session bridge, no broker |
 | `ROBLOX_MCP_TARGET` | — | Pin this session to a specific Studio |
 | `ROBLOX_MCP_TOOLSETS` | `all` | Expose only some tools. See [Toolsets](#toolsets). |
-| `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` / `ROBLOX_OPEN_CLOUD_CREATOR_TYPE` | — | Open Cloud uploads: `asset upload`/`import`, `animation publish`. `monetize` needs only the key, with scopes `developer-product:read`/`write`, `game-pass:read`/`write`, and `universe.place:write` for the experience. |
+| `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` / `ROBLOX_OPEN_CLOUD_CREATOR_TYPE` | — | Open Cloud uploads: `asset upload`/`import`, `animation publish`. `monetize` needs only the key, with scopes `developer-product:read`/`write`, `game-pass:read`/`write`, and `universe.place:write` for the experience. On Windows, when the server is started with none of the three, it reads them from the Windows user environment; setting one, even to an empty value, turns that off. |
 | `ROBLOX_MCP_REFS_DIR` | `%LOCALAPPDATA%\Roblox-MCP\refs` | Where `design` keeps references and concepts |
 | `OPENAI_API_KEY` / `GEMINI_API_KEY` | — | Enable `design generate` (`ROBLOX_MCP_IMAGE_PROVIDER` picks when both are set) |
 
@@ -289,7 +307,7 @@ The plugin executes whatever the server sends it, including arbitrary Luau via `
 
 | Symptom | Fix |
 |---|---|
-| Tools return `"timeout"` | Call `studio status`. If `pluginConnected: false`, make sure Studio is open and Output shows `[Gaxia RBX Tools] Connected`. The **Gaxia RBX Tools** panel (toolbar button) says why when it isn't. |
+| Tools return `"timeout"` | Call `studio status`. If `pluginConnected: false`, make sure Studio is open and Output shows `[Gaxia RBX Tools] Connected`. The **Gaxia RBX Tools** panel (click the island over the viewport) says why when it isn't. |
 | `unknown command: …` or a hint that the plugin is older than the server | Reinstall the plugin (`/gaxia-rbx-tools:setup` or `.\sync-plugin.ps1`), then Plugins tab → right-click **GaxiaRbxTools** → **Reload**. |
 | Output says `Http requests are not enabled` | Turn on **Allow HTTP Requests** (Quick start step 3). |
 | MCP client shows the server failed to connect / timed out | Plugin: run `/gaxia-rbx-tools:setup` (it pre-installs dependencies), then reconnect in `/mcp`. Manual: make sure `npm install` ran in `server/`. If the repo is on a cloud-synced drive, move it to a local disk. |

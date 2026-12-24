@@ -84,6 +84,8 @@ Rules for all lanes are in `references/routes/README.md`:
 | Two teams facing each other, cameras from opposite sides, point-symmetric layouts, mirroring the opponent's half on each client | `references/two-team-arena.md` |
 | Base-building + raid games (Boom Beach-style): grid and zones, one shared placement-rules module, ghost placing on touch and mouse, home island streaming, fleet from Landing Crafts (only the fallen retrained), ProfileStore release hooks, edge-to-edge ranges, flares, HQ indirect damage, smoke tests with API access on | `references/base-raid-games.md` |
 | Testing a game service without Play (the owner is in the live game, a timing race, 2+ players): the real file run in Lune with a virtual clock, mocks that only record, old file must fail, race sweeps, fuzz + invariants + mutation, limits | `references/offline-sim.md` |
+| Something you are about to write by hand that Gaxia lacks: is it already on the wish list, and what went wrong last time; adding to the list | `references/backlog-gaxia-packages.md` |
+| What the owner keeps sending back (combat VFX, animation, camera, HUD input) and which tools give wrong or noisy answers: read before work in those areas; adding to the list | `references/backlog-tools-and-skills.md` |
 | Routing: the lane files, intake questions, deeper routes, plan lines and done criteria | `references/routes/` |
 
 ## Keep this skill growing (required)
@@ -96,6 +98,11 @@ The owner wants every lesson from Roblox work to end up here.
 - **What to change**:
   1. Append a dated bullet to `LESSONS.md` in the form `rule → why (incident) → how`.
   2. If the lesson changes a technique, update the matching `references/*.md` too. Create a new reference file when a new topic appears, and add it to the table above.
+- **Two running lists** (owner 2026-12-23), filled in the same PR as the lessons:
+  - code written by hand that Gaxia has no package for and another game would reuse → `references/backlog-gaxia-packages.md`;
+  - work the owner sent back twice or more, or a tool you had to work around → `references/backlog-tools-and-skills.md`.
+
+  Already listed: raise its count and add the evidence. Both are lists of what to build, not permission to build it.
 - **Style**: keep entries short and concrete: numbers, API names, paths. Code blocks are fenced as `lua`. A `luau` fence would be compiled and strict-type-checked by CI (`plugin/test/skill-examples.mjs`).
 - **Never** put keys, tokens or asset-owner secrets in these files.
 - **No checkout on this machine**: save the lesson to shared memory with the tag `roblox-dev-skill`, then merge it into the repo from a machine that has one. Shared memory is only a queue: on a machine with a checkout, merge every `roblox-dev-skill` memory not yet in `LESSONS.md`, then tag the merged ones `merged-to-repo`.

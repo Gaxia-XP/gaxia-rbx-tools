@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const FIXTURES = [
   ["build-place-label-fixture.mjs", ["local function refreshStudioLabel("]],
-  ["build-poll-loop-fixture.mjs", ["local function requestHeaders(", "local function loop()", "local function startPolling()"]],
+  ["build-poll-loop-fixture.mjs", ["local function requestHeaders(", "local function loop(", "local function startPolling()"]],
 ];
 
 for (const [builder, expected] of FIXTURES) {

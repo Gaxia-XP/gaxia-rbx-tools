@@ -1800,6 +1800,26 @@ test("plugin: references into a model or script are found again with nothing yie
   assert.doesNotMatch(apply.slice(rpass, rswap), yields);
 });
 
+test("plugin: a new script's text goes through setNewSource (200k+ characters), before the checks that must not be followed by a yield", () => {
+  const apply = syncApplySource();
+  // Studio refuses a plugin's .Source of 200000 characters or more: no op sets it directly.
+  assert.doesNotMatch(apply, /\.Source = op\.source/);
+  const create = apply.indexOf("local bad = setNewSource(made, op.source, deadline)");
+  assert.ok(create > 0 && create < apply.indexOf("local existing, why = syncFind(names, #names)"), "create: the text, then the checks");
+  const replace = apply.indexOf("local bad = setNewSource(fresh, op.source, deadline)");
+  assert.ok(replace > 0 && replace < apply.indexOf("if syncCurrentScriptHash(target) ~= op.expect then"), "replace: the text, then the checks");
+  // The write yields, so the path is looked up after it: the script may have been renamed, moved or deleted.
+  const found = apply.indexOf("local found, why = syncFind(names, #names)");
+  assert.ok(replace < found, "replace: the text, then the target's path");
+  assert.match(apply, /made = fresh\n/);
+  const src = pluginSource();
+  assert.match(src, /local function setNewSource[\s\S]{0,200}if #text < 200000 then/);
+  const start = src.indexOf("handlers.script_write = function");
+  const write = src.slice(start, src.indexOf("\nend\n", start));
+  assert.match(write, /setNewSource\(s, src,/);
+  assert.doesNotMatch(write, /\.Source = src/);
+});
+
 test("plugin: a replace that can't put a child back says a person must tidy up, and where", () => {
   const apply = syncApplySource();
   assert.match(apply, /replace failed and was only partly undone: .*a person must move them back into the old script and delete that copy/);

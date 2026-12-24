@@ -179,7 +179,7 @@ The Studio plugin **auto-connects** when Studio opens. `studio status` returns `
 
 ### Blender
 
-The add-on auto-connects when Blender opens with it enabled. `blender_scene status` returns `{addonConnected, ready, …, addon: {version, blender}}`. If it isn't connected: open Blender, enable **Gaxia RBX Tools Blender Bridge** in Edit > Preferences > Add-ons, or run the Blender step of `gaxia-rbx-tools:setup`. A version `hint` means the add-on needs reinstalling.
+The add-on auto-connects when Blender opens with it enabled. `blender_scene status` returns `{addonConnected, ready, …, headless, addonMode, addon: {version, blender}}`; `addonMode` says whether a `window` or a `background` Blender answers. No window is needed: with `headless` `stopped`, `starting` or `running`, go on, and the first command starts a Blender without a window if none runs. Only when no add-on is connected and `headless` is `off` or `failed`: ask the user to open Blender, enable **Gaxia RBX Tools Blender Bridge** in Edit > Preferences > Add-ons, or run the Blender step of `gaxia-rbx-tools:setup`. A version `hint` means the add-on needs reinstalling.
 
 ### Design images
 
