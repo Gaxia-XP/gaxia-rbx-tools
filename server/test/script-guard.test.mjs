@@ -314,6 +314,31 @@ test("run code may loadstring a string literal, never a value", async () => {
   assert.match(game.result.findings[0].why, /game scripts may not use it/);
 });
 
+// Luau's \z skips the spaces and line breaks after it, so here line 2's backtick closes the
+// string and the rest of line 2 runs as code. The tokenizer once read it as a second string.
+const HIDE_Z = "local _ = `\\z\n` ";
+
+test("run code: a Source write or a require after a backtick string's \\z is still refused", async () => {
+  const write = await call("script", { action: "run", code: `${HIDE_Z}local m = Instance.new("ModuleScript") m.Source = workspace.Code.Value return require(m)` });
+  assert.equal(write.result.error, "needs_user_approval");
+  assert.deepEqual(write.result.findings.map((f) => [f.capability, f.line]), [["remote_code", 2]]);
+  assert.match(write.result.findings[0].why, /writes a script's text from a value built at runtime/);
+  const req = await call("script", { action: "run", code: `${HIDE_Z}return require(1234567)` });
+  assert.equal(req.result.error, "needs_user_approval");
+  assert.deepEqual(req.result.findings.map((f) => [f.capability, f.line]), [["remote_code", 2]]);
+  assert.match(req.result.findings[0].why, /requires a module by asset id/);
+  assert.equal(write.calls.length + req.calls.length, 0, "nothing reaches Studio");
+});
+
+test("script write: a require by a bound id after a backtick string's \\z gives remote_code", async () => {
+  const source = `local id = 1234567\n${HIDE_Z}return require(id)`;
+  const { result, calls } = await call("script", { action: "write", items: [{ path: "ServerScriptService.Hidden", source }] });
+  assert.equal(result.error, "needs_user_approval");
+  assert.deepEqual(result.findings.map((f) => [f.capability, f.path, f.line]), [["remote_code", "ServerScriptService.Hidden", 3]]);
+  assert.match(result.findings[0].why, /requires a module by asset id/);
+  assert.equal(calls.length, 0);
+});
+
 // script edit: a map like the server's, so the preview is filled and observed like a real call.
 function hashedStudio(answers) {
   const map = createScriptHashes();

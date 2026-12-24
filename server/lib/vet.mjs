@@ -85,6 +85,21 @@ export function tokenize(text) {
     while (j < n) {
       const c = s.charCodeAt(j);
       if (c === 92) {
+        const e = s.charCodeAt(j + 1);
+        if (e === 122) {
+          // \z skips the whitespace (and line breaks) that follow, as in a quoted string:
+          // the piece goes on past them, so the next line's backtick closes it
+          j += 2;
+          while (j < n && (isSpace(s.charCodeAt(j)) || s.charCodeAt(j) === 10)) j++;
+          continue;
+        }
+        if (e === 117 && s.charCodeAt(j + 2) === 123) {
+          // \u{XXXX} is one escape, not an expression part
+          const k = s.indexOf("}", j + 3);
+          j = k < 0 ? n : k + 1;
+          continue;
+        }
+        if (e === 13 && s.charCodeAt(j + 2) === 10) j++;
         j += 2;
         continue;
       }

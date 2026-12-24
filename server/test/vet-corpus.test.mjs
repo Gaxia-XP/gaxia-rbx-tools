@@ -170,6 +170,26 @@ test("the tokenizer counts CRLF as one line break and spans long brackets and co
   assert.equal(at("g").line, 6);
 });
 
+test("the tokenizer keeps a backtick string open past \\z and an escaped line break, as Luau does", () => {
+  // Luau's \z skips every space and line break after it, so line 2's backtick closes the
+  // string and the rest of line 2 is code, not the start of a second string
+  const names = (toks) => toks.filter((t) => t.type === "name").map((t) => `${t.value}@${t.line}`);
+  const toks = tokenize('local _ = `\\z\n` local m = Instance.new("ModuleScript") m.Source = "return 1" return require(m)');
+  assert.deepEqual(toks.filter((t) => t.type === "string").map((t) => [t.value, t.line, t.endLine]),
+    [["`\\z\n`", 1, 2], ['"ModuleScript"', 2, 2], ['"return 1"', 2, 2]]);
+  assert.deepEqual(names(toks), ["_@1", "m@2", "Instance@2", "new@2", "m@2", "Source@2", "require@2", "m@2"]);
+  // spaces, tabs and CRLF breaks after \z are skipped too; a backslash before a CRLF break is one escape
+  assert.deepEqual(names(tokenize("local _ = `\\z \t\r\n \r\n  ` x")), ["_@1", "x@3"]);
+  assert.deepEqual(names(tokenize("local _ = `a\\\r\nb` x")), ["_@1", "x@2"]);
+  // with no escape, a backtick string still ends at the line break
+  assert.deepEqual(names(tokenize("local _ = `a\nx")), ["_@1", "x@2"]);
+});
+
+test("the tokenizer reads \\u{...} in a backtick string as one escape, not an expression part", () => {
+  assert.deepEqual(tokenize("local s = `a\\u{41}{x}b`").map((t) => [t.type, t.value]),
+    [["kw", "local"], ["name", "s"], ["op", "="], ["string", "`a\\u{41}{"], ["name", "x"], ["string", "}b`"]]);
+});
+
 test("a known framework id adds a tag and is still reported", () => {
   const r = judgeSync(scriptNodes("Loader", "local ok, m = pcall(require, 3239236979)\n"));
   const f = r.findings.find((x) => x.rule === "remote_require");
