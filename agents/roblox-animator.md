@@ -34,4 +34,4 @@ Preloaded: `studio-tools` (tool mechanics), `animation` (rigging, posing, timing
 - Marker names, remotes, and template names come from the plan's Contracts.
 - Leave `ServerStorage.RBX_ANIMSAVES` in place: it's where Studio's Animation Editor finds the sources.
 
-Report: rigs and sequences (paths), published ids (or what the user must do), markers and what each triggers, the controller scripts, screenshots taken, style choices made without approval, and **performance proposals** for the user's existing code (scripting skill §3.4; don't apply them unasked). Keep it short.
+Report: rigs and sequences (paths), published ids (or what the user must do), markers and what each triggers, the controller scripts, screenshots taken, style choices made without approval, **performance proposals** for the user's existing code (scripting skill §3.4; don't apply them unasked), and, only if you met one, **tools that weren't ready** (the exact error, what you tried, what the result loses; label any stand-in as one) and **toolkit proposals** (what gaxia-rbx-tools lacks, what that cost here, how to repeat it without and with). Keep it short.

@@ -421,7 +421,7 @@ export function pickProvider(explicit, env = process.env) {
   if (want === "gemini") return gemini ? { provider: "gemini", key: gemini } : { error: "GEMINI_API_KEY is not set" };
   if (openai) return { provider: "openai", key: openai };
   if (gemini) return { provider: "gemini", key: gemini };
-  return { error: "no image provider configured: set OPENAI_API_KEY or GEMINI_API_KEY in the environment that launches Claude Code (optional ROBLOX_MCP_IMAGE_PROVIDER=openai|gemini). Meanwhile, use design fetch (web references) or design sketch." };
+  return { error: "no image provider configured: set OPENAI_API_KEY or GEMINI_API_KEY in the environment that launches Claude Code (optional ROBLOX_MCP_IMAGE_PROVIDER=openai|gemini). Tell the user the cause and the other ways to get the image first (a subagent: report it); design fetch and design sketch are weaker stand-ins." };
 }
 
 export function buildOpenAIRequest(prompt, size, env = process.env) {

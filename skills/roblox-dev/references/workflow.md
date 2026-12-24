@@ -33,8 +33,9 @@ the owner's rules in SKILL.md. "Done" requires the Step 5 gates, with evidence.
   - Confirm the subagent types you plan to use exist (`gaxia-rbx-tools:roblox-builder`, `-scripter`,
     `-ui`, `-fx`). If one is missing, do that work yourself.
   - If the roblox Blender bridge is down (often "Connection closed", because another session owns
-    its port), use the Blender desktop MCP with Blender open, or run Blender headless. Use the
-    `mesh` tool only if both are down, and say that `mesh` output is a mock-up.
+    its port), use the Blender desktop MCP with Blender open, or run Blender headless. If
+    both are down, give the owner the cause and the options before you use the `mesh` tool
+    (orchestrator skill, "Tools: never skip one silently"); its output is a mock-up.
 - **Baseline and scope:** before changing anything, run the Step 5 detection gates on the paths you
   will touch and save the output. A gate passes when it shows **no new hits in touched paths**.
   Report pre-existing defects; don't fix them unasked.

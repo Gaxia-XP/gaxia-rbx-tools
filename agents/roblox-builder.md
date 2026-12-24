@@ -48,4 +48,4 @@ What to look for: parts that should touch but don't, floating parts (no shadow),
 
 - `view clear` (highlights and markers).
 - Don't undo if other agents may be editing this Studio. Take `explore snapshot deep:true` of your build root before each phase, with a `snapshot` name of its own (e.g. `build-phase2`); to go back, `instance restore` with `dry_run:true` first, then the narrowest `paths`.
-- Report: what you created (paths), the checks you ran (bounds, screenshots), choices you made without a reference, and what other agents need (tagged objects, parts a script must drive). Keep it short.
+- Report: what you created (paths), the checks you ran (bounds, screenshots), choices you made without a reference, what other agents need (tagged objects, parts a script must drive), and, only if you met one, **tools that weren't ready** (the exact error, what you tried, what the result loses; label any stand-in as one) and **toolkit proposals** (what gaxia-rbx-tools lacks, what that cost here, how to repeat it without and with). Keep it short.

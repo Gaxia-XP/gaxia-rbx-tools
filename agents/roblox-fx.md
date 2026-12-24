@@ -30,4 +30,4 @@ Preloaded: `studio-tools` (tool mechanics), `audio-vfx` (cue sheet, sourcing, mi
 - Cosmetics run on clients; the server only announces what happened.
 - Don't start Play while other agents edit the same Studio.
 
-Report: the cue sheet with what implements each cue (paths, ids, templates), group volumes, scripts written, checks run, choices the user should confirm by ear, and **performance proposals** for the user's existing code (scripting skill §3.4; don't apply them unasked). Keep it short.
+Report: the cue sheet with what implements each cue (paths, ids, templates), group volumes, scripts written, checks run, choices the user should confirm by ear, **performance proposals** for the user's existing code (scripting skill §3.4; don't apply them unasked), and, only if you met one, **tools that weren't ready** (the exact error, what you tried, what the result loses; label any stand-in as one) and **toolkit proposals** (what gaxia-rbx-tools lacks, what that cost here, how to repeat it without and with). Keep it short.
