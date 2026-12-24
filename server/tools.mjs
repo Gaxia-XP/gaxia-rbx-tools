@@ -736,7 +736,7 @@ const DESIGN = {
   description:
     "Local board of design references and concept images. Use before building UI, models, or maps: find references, generate or sketch a concept, and agree on it with the user.\n" +
     "• fetch: save the image at `url`, or a web page's main images, as references and show them.\n" +
-    "• generate: a concept image from `prompt` via OpenAI (OPENAI_API_KEY) or Gemini (GEMINI_API_KEY).\n" +
+    "• generate: a concept image from `prompt`, made by the user's Codex CLI on their ChatGPT plan (takes a minute or more).\n" +
     "• sketch: draw a PNG: `pixels` + `palette` for pixel art, or `shapes` " +
     "[{type: rect|circle|ellipse|line|polygon|text, x, y, w, h, r, rx, ry, points [[x,y]…], x2, y2, fill, stroke, width (stroke px), text, size}] on a `width`×`height` canvas. For wireframes, silhouettes, palettes, pixel sprites.\n" +
     "• list: saved images (name, file, source, note).\n" +
@@ -750,9 +750,9 @@ const DESIGN = {
       name: str("fetch/generate/sketch: name to save under (refer back by it). show: saved name."),
       note: str("fetch/generate/sketch: what it is, what the user said about it."),
       prompt: str("generate: what to draw: style, view (front/side/3-4), background, colors."),
-      size: { type: "string", enum: ["1024x1024", "1536x1024", "1024x1536"], description: "generate: image size (default 1024x1024)." },
-      provider: { type: "string", enum: ["openai", "gemini"], description: "generate: override the provider picked from the API keys." },
-      references: strs("generate (Gemini only): saved board images (names or paths) to guide it (OpenAI ignores them: set `provider` gemini); files not on the board are refused."),
+      size: { type: "string", enum: ["1024x1024", "1536x1024", "1024x1536"], description: "generate: image size (default 1024x1024); codex and gemini take only its shape." },
+      provider: { type: "string", enum: ["codex", "openai", "gemini"], description: "generate: default codex. openai and gemini bill the user's API key per image: only when the user picks one." },
+      references: strs("generate: saved board images (names or paths) to guide it (codex: at most 5; openai ignores them); files not on the board are refused."),
       pixels: strs("sketch: pixel rows, one palette key per character; space or '.' = transparent."),
       palette: obj("sketch: {char: \"#RRGGBB\" or \"#RRGGBBAA\"}."),
       scale: num("sketch pixels: output pixels per pixel (default 16)."),

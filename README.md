@@ -21,7 +21,7 @@ Roblox Studio ships a [built-in MCP server](https://create.roblox.com/docs/studi
 
 Gaxia RBX Tools is for when you want the agent to do more of the work itself, in every discipline:
 
-- **Design first.** The `design` tool pulls references from the web, generates concept images (OpenAI or Gemini), and draws wireframes and pixel art locally. The agents agree the look with you before building UI, models, or maps.
+- **Design first.** The `design` tool pulls references from the web, generates concept images (your Codex CLI, on your ChatGPT plan), and draws wireframes and pixel art locally. The agents agree the look with you before building UI, models, or maps.
 - **World building.** Nested instance specs, smart value conversion (hex colors, UDim2, CFrames, sequences, enums), align/drop/pivot on parts and models, CSG, welds, collision groups, pixel/voxel art, scatter on terrain, tiling grid textures on parts, noise terrain generation, and lighting presets.
 - **Mesh modeling in Studio.** The `mesh` tool builds and sculpts MeshParts with EditableMesh: quad primitives, sculpt brushes (draw, crease, grab, inflate, …), deformers (twist, bend, taper, noise), extrude and inset, subdivision, mirror, vertex colors, UVs, and custom Luau. The editable source is saved with the place, every call is one undo step, and `mesh publish` uploads the result so it shows in live games.
 - **UI that holds up.** Styled like the web: a StyleSheet holds the tokens and rules (sizes, colors, fonts, hover states, container queries) and the GUI tree holds only structure, so one rule restyles every screen. `ui lint` lays the UI out on phone, tablet, desktop, and VR sizes and catches overflowing text, low contrast, tiny buttons, off-screen and overlapping elements, and style rules that don't apply. `ui export` moves an existing GUI onto a sheet in place, and checks that nothing on screen changed.
@@ -42,7 +42,7 @@ Gaxia RBX Tools is for when you want the agent to do more of the work itself, in
 - **Roblox Studio**
 - **Node.js 20+.** CI tests on 20, 22, and 24.
 - **An MCP client.** [Claude Code](https://claude.com/claude-code) is recommended: it installs everything as a plugin, including the subagents and skills. Any MCP client can use the tools.
-- Optional: **Blender 4.5 LTS or 5.0** for the Blender bridge; **Open Cloud API keys** for uploads; an **OpenAI or Gemini key** for concept images.
+- Optional: **Blender 4.5 LTS or 5.0** for the Blender bridge; **Open Cloud API keys** for uploads; the **[Codex CLI](https://learn.chatgpt.com/docs/codex/cli)**, signed in with ChatGPT, for concept images.
 
 ## Quick start: Claude Code plugin (recommended)
 
@@ -285,7 +285,7 @@ Start the server through `launch.mjs`, which installs npm dependencies on first 
 | `ROBLOX_MCP_TOOLSETS` | `all` | Expose only some tools. See [Toolsets](#toolsets). |
 | `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` / `ROBLOX_OPEN_CLOUD_CREATOR_TYPE` | — | Open Cloud uploads: `asset upload`/`import`, `animation publish`. `monetize` needs only the key, with scopes `developer-product:read`/`write`, `game-pass:read`/`write`, and `universe.place:write` for the experience. On Windows, when the server is started with none of the three, it reads them from the Windows user environment; setting one, even to an empty value, turns that off. |
 | `ROBLOX_MCP_REFS_DIR` | `%LOCALAPPDATA%\Roblox-MCP\refs` | Where `design` keeps references and concepts |
-| `OPENAI_API_KEY` / `GEMINI_API_KEY` | — | Enable `design generate` (`ROBLOX_MCP_IMAGE_PROVIDER` picks when both are set) |
+| `OPENAI_API_KEY` / `GEMINI_API_KEY` | — | Pay-per-image alternatives to Codex for `design generate`, used only when named (`provider`, or `ROBLOX_MCP_IMAGE_PROVIDER` as the default) |
 
 The full list, including the Blender and multi-session variables, is in [skills/orchestrator/references/multi-studio.md](skills/orchestrator/references/multi-studio.md).
 
@@ -312,7 +312,7 @@ The plugin executes whatever the server sends it, including arbitrary Luau via `
 | Output says `Http requests are not enabled` | Turn on **Allow HTTP Requests** (Quick start step 3). |
 | MCP client shows the server failed to connect / timed out | Plugin: run `/gaxia-rbx-tools:setup` (it pre-installs dependencies), then reconnect in `/mcp`. Manual: make sure `npm install` ran in `server/`. If the repo is on a cloud-synced drive, move it to a local disk. |
 | Plugin can't connect (401) after changing the token | Server and plugin tokens differ. Re-run `.\sync-plugin.ps1` and reload the plugin. |
-| `design generate` says no provider | Set `OPENAI_API_KEY` or `GEMINI_API_KEY` where Claude Code starts; `design fetch` and `design sketch` work without keys. |
+| `design generate` says Codex wasn't found or isn't signed in | `npm install -g @openai/codex`, then `codex login` with your ChatGPT account. At its usage limit, the message says when it resets. `design fetch` and `design sketch` need neither. |
 | Imported meshes have no colors | Without Open Cloud keys, `asset import` brings geometry only. Add the keys, or color it with `mesh edit` (`paint`, `gradient`). |
 | `mesh` parts show as boxes | The shown mesh lasts the Studio session. After reopening the place, run `mesh restore`. Playtests and live games need `mesh publish` (it uploads a Mesh asset). |
 

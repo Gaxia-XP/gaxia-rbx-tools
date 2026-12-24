@@ -206,7 +206,7 @@ The add-on auto-connects when Blender opens with it enabled. `blender_scene stat
 
 ### Design images
 
-Make pictures on a plan the user already pays for: an image CLI signed in with their subscription (`codex`, `agy`). An API key (`OPENAI_API_KEY`, `GEMINI_API_KEY`) bills per image, so use one only when the user picks it, even when it is already set. Nothing on a plan is ready, or it is at its limit: follow [Tools: never skip one silently](#tools-never-skip-one-silently). Other ways to check: an image tool connected to this session, Google Flow or Gemini on the web in the user's browser (Chrome extension), a free image tool to install. `design fetch` (web references) and `design sketch` are the weaker stand-ins: make them while you wait, labelled as what they are.
+`design generate` makes pictures with the Codex CLI on the user's ChatGPT plan (`codex login`; it takes a minute or more, and images use up the plan's Codex limits faster than text). An API key (`provider=openai` or `gemini`) bills per image, so use one only when the user picks it, even when it is already set. Codex isn't ready, or it is at its limit: follow [Tools: never skip one silently](#tools-never-skip-one-silently). Other ways to check: another image CLI on a plan the user pays for (`agy`), an image tool connected to this session, Google Flow or Gemini on the web in the user's browser (Chrome extension), a free image tool to install. `design fetch` (web references) and `design sketch` are the weaker stand-ins: make them while you wait, labelled as what they are.
 
 ---
 

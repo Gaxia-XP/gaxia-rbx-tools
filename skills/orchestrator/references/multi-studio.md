@@ -110,8 +110,8 @@ These env vars are read when the MCP server starts, so set them in the shell tha
 | `ROBLOX_MCP_ELICIT` | `=0` stops the security check (studio-tools §14) from asking the user in an MCP elicitation dialog; a flagged call then needs the call's `approve` list |
 | `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` / `ROBLOX_OPEN_CLOUD_CREATOR_TYPE` | Open Cloud uploads (`asset upload`/`import`, `animation publish`); creator type `User` or `Group`. `monetize` needs only the key, with scopes `developer-product:read`/`write`, `game-pass:read`/`write`, and `universe.place:write` for the experience. `asset search` needs no key, but retries with the key (scope `creator-store-product:read`) if Roblox refuses an anonymous search. On Windows, when the server is started with none of the three, it reads them from the Windows user environment; setting one, even to an empty value, turns that off. |
 | `ROBLOX_MCP_REFS_DIR` | Where `design` keeps references and concepts (default `%LOCALAPPDATA%/Roblox-MCP/refs`) |
-| `OPENAI_API_KEY` / `GEMINI_API_KEY` | Enable `design generate` (either one) |
-| `ROBLOX_MCP_IMAGE_PROVIDER` | `openai` or `gemini` when both keys are set |
+| `OPENAI_API_KEY` / `GEMINI_API_KEY` | For `design generate` with `provider` `openai` or `gemini`, billed per image. Never used by themselves: the default is the Codex CLI on the user's ChatGPT plan |
+| `ROBLOX_MCP_IMAGE_PROVIDER` | `openai` or `gemini` makes that the default of `design generate` instead of `codex` |
 | `ROBLOX_MCP_OPENAI_IMAGE_MODEL` / `ROBLOX_MCP_GEMINI_IMAGE_MODEL` | Override the image models (default `gpt-image-1` / `gemini-2.5-flash-image`) |
 | `BLENDER_MCP_PORT` / `BLENDER_MCP_TOKEN` | Blender bridge port (default `8766`) and token |
 | `BLENDER_EXE` | The Blender started without a window when a Blender command finds none open (default: the newest under `C:\Program Files\Blender Foundation`) |

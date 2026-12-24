@@ -110,7 +110,10 @@ again; `studio status` has a `hint` while the companion is older than the server
 
 ## Optional: concept images
 
-`design generate` needs an image API key in the environment that launches Claude Code:
-`OPENAI_API_KEY` (gpt-image-1) or `GEMINI_API_KEY` (Gemini image). Without one, the
-design tool still fetches web references and draws sketches; for a generated picture, the
-orchestrator skill ("Design images") lists the other ways to offer the user.
+`design generate` uses the Codex CLI on the user's ChatGPT plan: `npm install -g @openai/codex`,
+then the user runs `codex login`. `codex login status` must say "Logged in using ChatGPT".
+To pay per image instead, the user sets `OPENAI_API_KEY` (gpt-image-1) or `GEMINI_API_KEY`
+(Gemini image) and `ROBLOX_MCP_IMAGE_PROVIDER` (`openai` or `gemini`) in the environment that
+launches Claude Code; a key alone is never used. Without either, the design tool still
+fetches web references and draws sketches; for a generated picture, the orchestrator skill
+("Design images") lists the other ways to offer the user.
