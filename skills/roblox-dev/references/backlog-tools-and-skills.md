@@ -36,5 +36,5 @@ Before you start work in an area listed here, read its row: it says what the own
 ## Done
 | Area | Fixed by |
 |---|---|
-| `view screenshot` during Play refused (`CAPTURE_IN_PLAY`) | branch `fix/live-test-bugs`: at once, and the window capture stands in on the local server |
+| `view screenshot` during Play refused (`CAPTURE_IN_PLAY`) | PR #250: at once, and the window capture stands in on the local server |
 | Hit effect and damage at the contact, not at the release or the click | PR #223, #228, #229 (`audio-vfx/references/projectile-hits.md`) |
