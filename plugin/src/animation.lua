@@ -148,7 +148,7 @@ local function removeRigidJoints(a: BasePart, b: BasePart)
             if j:IsA("WeldConstraint") or j:IsA("Weld") then
                 local p0, p1 = (j :: any).Part0, (j :: any).Part1
                 if (p0 == a and p1 == b) or (p0 == b and p1 == a) then
-                    j:Destroy()
+                    (j :: Instance).Parent = nil -- undoable, unlike Destroy()
                 end
             end
         end
@@ -216,7 +216,7 @@ handlers.anim_rig = function(payload)
                 removeRigidJoints(a, b)
                 local old = b:FindFirstChild(j.name or b.Name)
                 if old and old:IsA("Motor6D") then
-                    old:Destroy()
+                    old.Parent = nil -- undoable, unlike Destroy()
                 end
                 local pivotPos = toVector3(j.pivot) or b.Position
                 local pivotCf = CFrame.new(pivotPos)
@@ -555,7 +555,7 @@ handlers.anim_create = function(payload)
         end
         local old = parent:FindFirstChild(ks.Name)
         if old and old:IsA("KeyframeSequence") then
-            old:Destroy()
+            old.Parent = nil -- undoable, unlike Destroy()
         end
         ks.Parent = parent
         local length = if #keyframes > 0 then keyframes[#keyframes].Time else 0

@@ -367,10 +367,40 @@ do
             return false
         end
 
+        local function inPlace(inst: any): boolean
+            local p = S[inst].parent
+            while p do
+                if p == game_ then
+                    return true
+                end
+                p = S[p].parent
+            end
+            return false
+        end
+        -- Studio's undo for Parent writes, from tree.startHistory() to tree.undo(): it sees the writes to and from
+        -- the place, can't put back what was destroyed, and loses what was moved into a container outside the place.
+        local history: { any }? = nil
+        tree.startHistory = function()
+            history = {}
+        end
+        tree.undo = function()
+            local steps = history or {}
+            history = nil
+            for i = #steps, 1, -1 do
+                local step = steps[i]
+                if not S[step.inst].locked then
+                    step.inst.Parent = step.from
+                end
+            end
+        end
         local function setParent(inst: any, parent: any)
             local st = S[inst]
             if st.locked then
                 error(`The Parent property of {st.props.Name} is locked`)
+            end
+            local toPlace = parent ~= nil and (parent == game_ or inPlace(parent))
+            if history and (toPlace or (parent == nil and inPlace(inst))) then
+                table.insert(history, { inst = inst, from = st.parent })
             end
             local p = parent
             while p do
@@ -389,16 +419,6 @@ do
             end
         end
 
-        local function inPlace(inst: any): boolean
-            local p = S[inst].parent
-            while p do
-                if p == game_ then
-                    return true
-                end
-                p = S[p].parent
-            end
-            return false
-        end
         -- Part `part` to `cf`, with the parts welded to it (enabled WeldConstraints in the place) moved by the same offset.
         local function moveAssembly(part: any, cf: any)
             local st = S[part]

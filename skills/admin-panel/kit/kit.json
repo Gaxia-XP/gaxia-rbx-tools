@@ -2,5 +2,5 @@
   "name": "admin-panel",
   "parent": "ServerScriptService",
   "summary": "Staff panel for any game: roles and permissions, 30 commands (moderation, messages, game data, fun), a card-grid panel and three other layouts, nothing to upload.",
-  "next": "It works as installed: press Play, then click the square on the right edge (or F2). To give staff access, wire the game's own data or add commands, read skills/admin-panel/SKILL.md first."
+  "next": "It works as installed: press Play, then click the square on the right edge (or F4). To give staff access, wire the game's own data or add commands, read skills/admin-panel/SKILL.md first."
 }

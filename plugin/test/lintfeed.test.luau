@@ -123,7 +123,7 @@ check("a capped source is marked", first.nodes[1].source_truncated == true and #
 local seen = #first.nodes
 local page = first
 local pages = 1
-while page.cursor and pages < 5 do
+while page.cursor and pages < 20 do
     page = handlers.asset_collect({ scripts_only = true, roots = { "ServerScriptService.Big" }, cursor = page.cursor, mark = page.mark })
     check(`page {pages + 1} answers`, page.ok == true, page.error)
     seen += #page.nodes

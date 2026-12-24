@@ -810,6 +810,7 @@ handlers.run_script_in_play_mode = function(payload)
         code = debugBody(code, cfg.nonce, timeout)
     end
     local runMode = tostring(payload.mode or "start_play")
+    STOP_SIGNAL.begin()
     local checkpoint: (any) -> any = if payload.checkpoint == false
         then function(r: any): any
             return r
@@ -871,6 +872,7 @@ handlers.run_script_in_play_mode = function(payload)
     -- Start play; this yields until EndTest (or natural stop). A debug run's
     -- settings ride in the test args (armPlayDebugger reads them).
     local testArgs: { [string]: any } = { mcp_run = nonce, mcp_debug = debugCfg, gaxia_parent = studioId }
+    playTestsStartedHere += 1
     local success, result = pcall(function()
         if runMode == "run_server" then
             return StudioTestService:ExecuteRunModeAsync(testArgs)
@@ -878,6 +880,7 @@ handlers.run_script_in_play_mode = function(payload)
             return StudioTestService:ExecutePlayModeAsync(testArgs)
         end
     end)
+    STOP_SIGNAL.ended()
 
     -- Cleanup
     clearRunLeftovers()
@@ -955,6 +958,7 @@ handlers.get_console_output = function(payload)
             table.insert(results, 1, { type = short, message = string.sub(msg, 1, 1000), t = entry.timestamp })
         end
     end
-    return { messages = results, counts = counts }
+    -- During a test the server's copy answers: its log has no client lines.
+    return { messages = results, counts = counts, from = if RunService:IsRunning() then "play server" else nil }
 end
 end -- run_script_in_play_mode

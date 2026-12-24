@@ -50,7 +50,7 @@ end
 -- (server/lib/luau/vet.mjs). Collection fails closed: what a cap or the byte budget
 -- cuts is marked, and an error fails the whole command.
 
-local VET_BUDGET = 6 * 1024 * 1024 -- encoded JSON bytes per collect; the bridge takes 8 MB
+local VET_BUDGET = 900 * 1024 -- encoded JSON bytes per collect; Studio refuses to post about 1000 KB
 local VET_MAX_NODES = 20000
 local VET_STRING_CAP = 4096 -- names, attribute strings, Value, Text
 local VET_SOURCE_CAP = 256 * 1024
@@ -571,7 +571,7 @@ handlers.asset_release = function(payload)
         end
         local folder = container :: Instance
         if target and string.sub(folder.Name, 1, 11) == "Quarantine_" and #folder:GetChildren() == 0 then
-            folder:Destroy()
+            folder.Parent = nil -- not Destroy(): undo puts the assets back in it
         end
         return { ok = true, roots = paths, released = target ~= nil, verdict = verdict }
     end)

@@ -289,7 +289,7 @@ handlers.vfx_create = function(payload)
             local folder = ensureChild(game:GetService("ReplicatedStorage"), "Folder", "VFX")
             local old = folder:FindFirstChild(name)
             if old then
-                old:Destroy()
+                old.Parent = nil -- undoable, unlike Destroy()
             end
             if isArea then
                 local part = invisiblePart(name, Vector3.new(80, 1, 80), Vector3.zero)

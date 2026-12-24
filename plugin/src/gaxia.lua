@@ -146,7 +146,7 @@ do
                 local old = parent and parent:FindFirstChild(root.name)
                 if old then
                     table.insert(replaced, pathOf(old))
-                    old:Destroy()
+                    old.Parent = nil -- undoable, unlike Destroy()
                 end
             end
             for _, root in GAXIA_ROOTS do
@@ -154,7 +154,7 @@ do
                 for _, old in parent:GetChildren() do
                     if old.Name == root.name then
                         table.insert(replaced, pathOf(old))
-                        old:Destroy()
+                        old.Parent = nil -- undoable, unlike Destroy()
                     end
                 end
                 local inst = byName[root.name]

@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { createCommandQueue, readBody, watchdogBudget } from "../lib/broker/http-bridge.mjs";
 import { PLUGIN_TOKEN_RE, sha256Hex } from "./crypto.mjs";
-import { PLAY_REQUIRED, VIA_SERVER, PLAY_SIDE, NO_PLAY_COPY, isPlaySide, pickPlayCopy, sideFrom } from "../lib/broker/play-route.mjs";
+import { PLAY_REQUIRED, VIA_SERVER, WHILE_PLAYING, readsNow, PLAY_SIDE, NO_PLAY_COPY, isPlaySide, pickPlayCopy, sideFrom } from "../lib/broker/play-route.mjs";
 
 const STUDIO_ID_RE = /^[0-9a-fA-F:-]{8,64}$/;
 
@@ -109,7 +109,9 @@ export function createRelay({
       if (label) w.label = label;
       const place = String(req.headers["x-studio-place-id"] || "");
       if (/^\d+$/.test(place)) w.placeId = Number(place);
-      w.play = play;
+      // after a stop, the polls that still say 1 are ignored for 5 s or until a 0, as the local broker does
+      if (!play) w.stoppedAt = null;
+      w.play = play && !(w.stoppedAt != null && now() - w.stoppedAt < 5_000);
     }
     w.lastPollAt = now();
     const last = touchedAt.get(device.id) ?? 0;
@@ -209,13 +211,13 @@ export function createRelay({
   const pub = (w) => ({ target: w.target, device: w.device, label: w.label, playing: w.playing });
 
   /** The key of `editKey`'s play-test copy on side `want` ("server" | "client"), or null. */
-  function playCopyFor(editKey, want) {
+  function playCopyFor(editKey, want, whilePlaying = false) {
     const edit = windows.get(editKey);
     if (!edit || edit.playCopy) return null;
     const copies = [...windows.values()]
-      .filter((w) => w.deviceId === edit.deviceId && w.playCopy && live(w))
+      .filter((w) => w.deviceId === edit.deviceId && w.playCopy && live(w) && (!whilePlaying || readsNow(w.queue, w.lastPollAt, now())))
       .map((w) => ({ id: w.studioId, side: w.side, parent: w.parent, place: w.placeId, seenAt: w.firstSeenAt }));
-    const id = pickPlayCopy({ id: edit.studioId, place: edit.placeId, playing: edit.play }, copies, want);
+    const id = pickPlayCopy({ id: edit.studioId, place: edit.placeId, playing: edit.play }, copies, want, whilePlaying);
     return id ? `${edit.deviceId}/${id}` : null;
   }
 
@@ -223,7 +225,7 @@ export function createRelay({
   function routeKey(key, command) {
     const want = PLAY_SIDE[command];
     if (!want) return { key };
-    const copy = playCopyFor(key, want);
+    const copy = playCopyFor(key, want, WHILE_PLAYING.has(command));
     if (copy) return { key: copy, play: want };
     const relay = want === "client" && VIA_SERVER.has(command) ? playCopyFor(key, "server") : null;
     if (relay) return { key: relay, play: "server" };
@@ -263,6 +265,8 @@ export function createRelay({
     },
     /** The control loop (start_stop_play stop): it reaches a plugin busy in a play test. */
     submitControl(key, type, payload, timeoutMs = 30_000) {
+      const w = windows.get(key);
+      if (w && type === "__stop_play") Object.assign(w, { play: false, stoppedAt: now() });
       return enqueue(key, true, type, payload, timeoutMs);
     },
 

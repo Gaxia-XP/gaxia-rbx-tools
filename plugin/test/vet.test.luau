@@ -95,7 +95,9 @@ vetAddNode(c, {})
 vetAddNode(c, {})
 check("node cap", not vetAddNode(c, {}) and c.full and #c.nodes == 2)
 c = newVetCollect(sized(1))
-check("default budget, no node cap (inserts stop at the budget)", c.budget == VET_BUDGET and c.maxNodes == math.huge and VET_BUDGET == 6 * 1024 * 1024)
+check("default budget, no node cap (inserts stop at the budget)", c.budget == VET_BUDGET and c.maxNodes == math.huge)
+-- measured 2026-12-25: a post of 1,000,500 bytes goes through, one of 1,024,000 is refused
+check("a full page fits in one post", VET_BUDGET <= 960 * 1024, VET_BUDGET)
 check("scans cap nodes per page", VET_MAX_NODES == 20000)
 
 -- planInsert

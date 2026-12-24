@@ -31,6 +31,20 @@ test("every plugin command the server sends has a handler in the Studio plugin",
   assert.deepEqual(missing, []);
 });
 
+test("what a tool takes out of the place is detached, not destroyed, so undo can put it back", () => {
+  // Undo restores `Parent = nil`, never Destroy(). What these parts may still destroy: things they made
+  // themselves, and what an insert or a pairing drops before it is in the place.
+  const own = {
+    "animation.lua": ["model", "p.anim", "anim"], "asset.lua": ["container", "byI[plan.destroy[k]]", "model", "em"], "build.lua": ["mesh"],
+    "checkpoints.lua": ["probe", "found", "other", "copy", "k", "new"], "environment.lua": [], "gaxia.lua": [], "instance.lua": ["inst"],
+    "script.lua": ["s", "s"], "sync.lua": ["made", "batch"], "ui.lua": ["v.clone"], "uikit.lua": ["twin", "gui"], "vfx.lua": [],
+  };
+  for (const [part, names] of Object.entries(own)) {
+    const found = [...read(`plugin/src/${part}`).matchAll(/([^\s(;]+):Destroy\(\)/g)].map((m) => m[1]).filter((n) => n !== "");
+    assert.deepEqual(found, names, `plugin/src/${part}: use Parent = nil on an instance that was in the place`);
+  }
+});
+
 test("the mesh tool's op list matches the plugin's MESH_OPS", async () => {
   const { MESH_OPS } = await import("../../lib/actions.mjs");
   const named = [...lua.matchAll(/^MESH_OPS\.(\w+) = function/gm)].map((m) => m[1]);
