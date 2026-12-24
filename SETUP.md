@@ -226,7 +226,7 @@ cd <REPO>
 │   ├── server.mjs                 ← MCP server entrypoint + HTTP bridge + dispatch
 │   ├── tools.mjs                  ← 18 tool schemas (แต่ละตัวมี `action`)
 │   ├── lib/actions.mjs            ← แปลง (tool, action) → คำสั่ง plugin
-│   ├── lib/assets/design.mjs             ← design board (fetch/generate/sketch)
+│   ├── lib/assets/design.mjs      ← design board (fetch/generate/sketch)
 │   └── os-tools.mjs               ← Win32/PowerShell helpers (screenshots, input)
 ├── plugin/
 │   └── GaxiaRbxTools.lua          ← Plugin Studio (auto-connect + status)

@@ -5,59 +5,85 @@ Status: proposed 2026-12-24, waiting for the owner's OK. Part 2 of 2; part 1 is
 
 ## Why
 
-`plugin/GaxiaRbxTools.lua` is 35,222 lines. About 6,100 of them are generated copies of `plugin/pathfinder/`
-and `plugin/follower/`; the other 29,000 are edited by hand in one file. Two sessions that touch the
-plugin always touch the same file, and finding a section means searching for its banner.
+`plugin/GaxiaRbxTools.lua` is 35,222 lines. About 6,100 are generated copies of `plugin/pathfinder/` and
+`plugin/follower/`; the other 29,000 are written by hand in one file. Finding code means searching for a
+banner, and an agent or editor that opens the file gets all of it.
 
-Studio needs one file, so the parts have to be joined again before they ship.
+Studio needs one file, so the parts are joined again before they ship.
 
 ## The design
 
 ```
 plugin/
   GaxiaRbxTools.lua   built; still committed, installed, and tested
-  build.mjs           joins the parts; --check fails when the built file is stale
-  src/                the hand-written code, cut at the banners that are there today
-    core.lua          services, identity, paths, value coercion, undo, shared helpers   ~1,900 lines
-    explore.lua  pathfinder.lua  instance.lua  checkpoints.lua  build.lua  terrain.lua
-    environment.lua  script.lua  gaxia.lua  sync.lua  ui.lua  uikit.lua  animation.lua
-    vfx.lua  audio.lua  asset.lua  mesh-kit.lua  mesh-tools.lua  view.lua  virtual-input.lua
-    playtest.lua  run-in-play.lua  panel.lua
+  build.mjs           joins the parts and embeds pathfinder/ and follower/
+  src/                the hand-written code, cut at banners that are there today
 ```
 
-- **The build only joins text.** `build.mjs` holds the order as a list. The parts share one scope, as they
-  do now, so no code changes and no function moves.
-- **The first commit proves itself:** the built file is byte for byte the file from before. A second commit
-  adds a "built from plugin/src; do not edit" line at the top.
-- **The built file stays in git.** Users copy it from the repo, and the plugin syncs from GitHub without a
-  build step. The checks and tests that read it (`luau-compile`, `selene`, `locals.mjs`, `run.mjs`,
-  `typecheck.mjs`, the server's contract tests, `sync-plugin.ps1`) keep reading the same path.
-- **`build.mjs` also embeds the pathfinder and follower,** the job of `embed.mjs` today, so there is one
-  command to run and one `--check` in CI.
-- **Errors point at the part.** Studio and the checks report lines of the built file;
-  `node plugin/build.mjs --where 23405` prints the part and its line.
+Parts, in the order they are joined:
+
+| Part | Lines, about |
+|---|---|
+| `core` (services, identity, paths, values, undo, shared helpers) | 1,900 |
+| `explore`, `pathfinder`, `instance`, `checkpoints`, `build` | 660, 400, 340, 1,480, 2,810 |
+| `terrain`, `environment`, `script`, `gaxia`, `sync` | 210, 230, 1,010, 180, 1,660 |
+| `ui`, `uikit`, `animation`, `vfx`, `audio`, `asset` | 3,690, 660, 810, 430, 220, 930 |
+| `mesh-kit`, `mesh-tools` | 3,170, 4,110 |
+| `view`, `virtual-input`, `client-relay`, `playtest`, `play-control`, `run-in-play` | 430, 320, 80, 350, 80, 960 |
+| `connection` (command and control loops, results) | 360 |
+| `panel` (the island, then `startPolling` and the start-up code) | 1,610 |
+
+- **The build only joins text.** `build.mjs` holds the order as a list. The parts share one scope, as the
+  code does now, so nothing is rewritten and nothing moves.
+- **The built file stays in git.** Users copy it from the repo, and the Claude plugin syncs from GitHub with
+  no build step. Everything that reads it keeps its path.
+- **`build.mjs` replaces `plugin/pathfinder/embed.mjs`.** `src/pathfinder.lua` holds one placeholder line for
+  each embedded block. The ASCII check and the exact-`require` check move over with it.
+- **Line endings:** compare as LF, and write in the style the built file already has, as `embed.mjs` does.
+  Several checkouts of this repo have the plugin as CRLF.
+- **`node plugin/build.mjs --where 23405`** prints the part and line behind a line of the built file, for
+  errors from Studio and the checks.
+
+### Nobody ships or tests an old build
+
+- `sync-plugin.ps1` and `server/bench/install-dev-plugin.ps1` run the build first.
+- A server test fails when the built file is stale, so `npm test` catches it before CI does. In CI,
+  `build.mjs --check` replaces the `embed.mjs --check` step.
+- The built file starts with "Built from plugin/src by plugin/build.mjs; do not edit".
+- A release bumps `PLUGIN_VERSION` in `src/core.lua` and builds. The version test names that file.
+- `CLAUDE.md`, the README, and the scripts' messages say to edit `plugin/src`.
+
+### Commits
+
+1. Add the parts and `build.mjs`. The built file is the same, byte for byte as LF, including the old marker
+   lines that name `embed.mjs`.
+2. Add the "do not edit" line, rename the markers, remove `embed.mjs`, and change the scripts, CI, and docs.
 
 ## Limits
 
-- A part is not a script of its own: it uses locals from the parts before it, and `mesh-kit.lua` opens a
-  `do` block that `mesh-tools.lua` closes. An editor marks those as errors. The checks run on the built file.
-- The largest parts are still long: mesh-tools about 4,100 lines, ui 3,700, mesh-kit 3,200, build 2,800.
-- The 200-local limit does not move. The chunk is at 196 today, so a new top-level local is still scarce.
-- Someone who edits the built file by hand loses the edit at the next build. `--check` in CI catches it.
+- A part is not a script of its own. It uses locals from parts before it, and two `do` blocks run across
+  parts: `script` opens one that `sync` closes, with `gaxia` inside; `mesh-kit` opens one that `mesh-tools`
+  closes. An editor marks those as errors. The checks run on the built file.
+- Merges: two branches that change the same section now conflict in the part and in the built file. Resolve the
+  part, then build; never resolve the built file by hand.
+- A branch that already changed the built file has to carry its change over to the part.
+  On 2026-12-24 that is one branch on GitHub, `feat/agent-guardrails` (183 added lines).
+- The largest parts are still long, `mesh-tools` and `ui` above all.
+- The 200-local limit does not move. The peak is 196 today.
 
 ## Approaches
 
 - **Join text (recommended).** Nothing changes at run time, and the byte comparison proves it.
-- **Real modules,** each a ModuleScript the plugin creates from an embedded string, as pathfinder does now.
-  Each part gets its own 200 locals and stands alone. Every shared local has to become an explicit import
-  across 29,000 lines, so it is a rewrite with real risk. The parts from the first approach are a good
-  starting point for doing it later, one section at a time.
-- **Build with Rojo or darklua into an `.rbxmx`.** The install path, the token baking in
-  `sync-plugin.ps1`, and every test that reads the Lua file would have to change.
+- **Real modules,** each a ModuleScript made from an embedded string, as pathfinder is now. Each part gets its
+  own 200 locals and stands alone, but every shared local becomes an explicit import across 29,000 lines. That is
+  a rewrite with real risk. The parts from the first approach make it possible later, one section at a time.
+- **Rojo or darklua into an `.rbxmx`.** The install path, the token baking in `sync-plugin.ps1`, and every test
+  that reads the Lua file would have to change.
 
 ## Done when
 
-- The built file after the first commit has the same SHA-256 as before it.
-- `build.mjs --check` passes in CI, and fails on a hand edit of the built file and on a stale part.
-- The CI `plugin` job and the server tests pass unchanged.
-- The plugin loads in Studio and `studio status` answers.
+- After commit 1 the built file, as LF, has the SHA-256 it had before.
+- `build.mjs --check` passes, and fails on a hand edit of the built file and on a changed part.
+- The CI `plugin` job's checks and the server tests pass.
+- The plugin loads in Studio and `studio status` answers. That reloads the plugin in every open Studio window, so
+  it waits for a time the owner picks.

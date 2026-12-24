@@ -10,13 +10,14 @@ The orchestrator guide for game-building sessions is the `orchestrator` skill in
 |---|---|
 | A tool's schema, or how a call becomes a plugin command | `server/tools.mjs`, `server/lib/actions.mjs` |
 | Sessions, studios, leases, the command queue | `server/broker.mjs`, `server/lib/broker/` |
-| Luau checks (vet, lint, typecheck, guard), script sync, the Gaxia bundle | `server/lib/luau/` |
+| Luau checks (vet, lint, typecheck, guard), script sync | `server/lib/luau/` |
+| The Gaxia bundle `script install_gaxia` places | built by `tools/gaxia-payload/build.mjs` into `server/assets/gaxia/`; installed by `server/lib/luau/gaxia.mjs` |
 | Creator Store, asset vetting, Open Cloud, monetize, design board | `server/lib/assets/` |
 | Screenshots and the virtual pointer | `server/lib/studio/`, `server/os-tools.mjs` |
 | The UI kit | `server/lib/uikit/` |
 | The cloud server, and what a cloud session may do | `server/cloud/`, `server/lib/cloud/` |
 | The program on the user's PC that cloud sessions reach | `companion/` |
-| What runs inside Studio | `plugin/GaxiaRbxTools.lua`; pathfinding in `plugin/pathfinder/` and `plugin/follower/` |
+| What runs inside Studio | `plugin/GaxiaRbxTools.lua`; pathfinding in `plugin/pathfinder/` and `plugin/follower/`, then run `node plugin/pathfinder/embed.mjs` to put it in the plugin |
 | Blender tools and add-on | `blender/` |
 | What agents know and how they work | `skills/`, `agents/`; trend research facts in `knowledge/` |
 

@@ -590,7 +590,7 @@ test("(d) the script hashes still learn from read_script, before and after the e
 test("(d) server.mjs puts one wrapper on plugin results, after the call returns", () => {
   const server = readFileSync(new URL("../../server.mjs", import.meta.url), "utf8");
   assert.equal(server.match(/\blabelUntrusted\(/g).length, 1);
-  assert.match(server, /import \{ labelUntrusted \} from "\.\/lib\/lures\.mjs";/);
+  assert.match(server, /import \{ labelUntrusted \} from "\.\/lib\/luau\/lures\.mjs";/);
   const call = server.indexOf("labelUntrusted(d.command, result)");
   assert.ok(call > server.indexOf("await runGuarded(name, args, d)") && call > server.indexOf("await runScriptAware(d.command, d.payload"), "after both plugin paths");
   assert.match(server, /return jsonResult\(await labelUntrusted\(d\.command, result\)\);/);

@@ -26,8 +26,8 @@ Files move into a folder per area, and every path that names them follows. No be
 `server/test/` uses the same names for the same areas, plus `companion/`, `blender/`, `plugin/`,
 `skills/`, and `helpers/` (shared test code). `fixtures/` stays.
 
-- `npm test` runs `test/**/*.test.mjs`. The old pattern, `test/*.test.mjs`, would skip the moved files
-  without failing.
+- `npm test` runs `test/*.test.mjs` and `test/*/*.test.mjs`. The old pattern alone would skip the moved
+  files without failing. A test deeper than one folder would need another pattern.
 - `docs/README.md` is the index of the docs. `CLAUDE.md` gets a short map: which job, which file.
 
 ## What stays where it is
