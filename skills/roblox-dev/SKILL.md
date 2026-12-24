@@ -104,8 +104,10 @@ The owner wants every lesson from Roblox work to end up here.
   - code written by hand that Gaxia has no package for and another game would reuse → `references/backlog-gaxia-packages.md`;
   - work the owner sent back twice or more, or a tool you had to work around → `references/backlog-tools-and-skills.md`.
 
-  Already listed: raise its count and add the evidence. Both are lists of what to build, not permission to build it.
+  Already listed: raise its count and add the evidence. Both are lists of what to build, not permission to build it: to build one, propose it to the owner with the without/with proof (orchestrator skill, "Toolkit proposals").
+- **A new skill, style or kit** (not a lesson or a reference note) ships the five parts in the repo's `CLAUDE.md`, "Owner's rules": asset files, a drop-in template, a playbook, pitfalls and a detailed guide.
 - **Style**: keep entries short and concrete: numbers, API names, paths. Code blocks are fenced as `lua`. A `luau` fence would be compiled and strict-type-checked by CI (`plugin/test/skill-examples.mjs`).
 - **Never** put keys, tokens or asset-owner secrets in these files.
 - **No checkout on this machine**: save the lesson to shared memory with the tag `roblox-dev-skill`, then merge it into the repo from a machine that has one. Shared memory is only a queue: on a machine with a checkout, merge every `roblox-dev-skill` memory not yet in `LESSONS.md`, then tag the merged ones `merged-to-repo`.
+- **What the specialist agents learned** is in the same queue: their role memories in shared memory (list them with `memory_recent`, `layer: "role"`, `all_layers: true`; only the ones a hook saved carry the tag `role-lesson`). One that shows a skill, tool or agent here is wrong, or a method worth keeping, is checked and merged the same way: fix the file it is about, add the `LESSONS.md` bullet or backlog row, tag it `merged-to-repo`.
 - **A lesson branch whose PR merged** gets no more commits: later commits on it never reach `main` (three tales-runner commits sat on `skill/production-flow` after #93 merged). Start each batch on a fresh branch off `origin/main`.

@@ -351,6 +351,10 @@ function script(a) {
       if (a.install !== undefined && typeof a.install !== "boolean") return { kind: "error", error: "script typecheck: install must be true or false" };
       return local("script_typecheck", clean({ scope: a.scope, paths: a.paths, max_issues: a.max_issues, install: a.install }));
     }
+    case "install":
+      if (!has(a.kit)) return missing("script", "install", "`kit`", "A kit is ready-made code that ships with a skill, e.g. kit: \"admin-panel\" (skills/admin-panel).");
+      if (a.path !== undefined && (typeof a.path !== "string" || !a.path.trim())) return { kind: "error", error: "script install: path must be the instance path to install under, e.g. ServerScriptService." };
+      return local("script_install", clean({ kit: String(a.kit).trim(), path: has(a.path) ? a.path.trim() : undefined, force: a.force === true }));
     case "install_gaxia": {
       const force = flag(a.force);
       if (force === null) return { kind: "error", error: "script install_gaxia: force must be true or false." };

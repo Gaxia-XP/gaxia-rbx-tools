@@ -112,4 +112,5 @@ again; `studio status` has a `hint` while the companion is older than the server
 
 `design generate` needs an image API key in the environment that launches Claude Code:
 `OPENAI_API_KEY` (GPT Image) or `GEMINI_API_KEY` (Gemini image). Without one, the
-design tool still fetches web references and draws sketches.
+design tool still fetches web references and draws sketches; for a generated picture, the
+orchestrator skill ("Design images") lists the other ways to offer the user.

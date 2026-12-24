@@ -4,7 +4,7 @@
 
 **Read this BEFORE:** Adding armatures, weight painting, or setting up bone constraints.
 
-> **Roblox route check first.** A rig only reaches Roblox through the Open Cloud import route. The EditableMesh fallback keeps static geometry only, so rigging is wasted without an API key.
+> **Roblox route check first.** A rig only reaches Roblox through the Open Cloud import route. The EditableMesh fallback keeps static geometry only, so rigging is wasted without an API key: tell the user and let them choose first (a subagent: stop before rigging and report it, unless the brief accepts an unrigged model).
 
 > **Scripts in this file** run through `blender_python`. `bpy`, `bmesh`, `mathutils`, `math`, and `random` are ready, and imports are limited to Blender and standard math/data modules. Operators run from a timer, so wrap them in `bpy.context.temp_override(...)` as shown in the skill.
 
