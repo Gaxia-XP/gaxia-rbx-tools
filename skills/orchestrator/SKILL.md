@@ -128,7 +128,7 @@ More than 90 % of players play on phones (the owner's rule, not a guess to revis
 Check every tool the task needs before you start (Studio, Blender, image, video, web), not when one fails. When one fails, hits its limit, isn't connected or isn't installed, the user hears about it before anything weaker takes its place: finding out from the final report is too late.
 1. **Find the cause**: read the exact error and check the tool's status. Quota used up (and when it resets), no key, not running, not installed, wrong version?
 2. **Fix what needs no permission**: reconnect it, start the program, retry once if the error names a short wait.
-3. **Look for other ways to the same result** and check that each is really there: another connected tool, an installed CLI, a web app in the user's own browser, a free tool that could be installed. If one that the user already set up gives the same result at no extra cost, use it and say so in one line.
+3. **Look for other ways to the same result** and check that each is really there: another connected tool, an installed CLI, a web app in the user's own browser, a free tool that could be installed. If one that the user already set up gives the same result at no extra cost, use it and say so in one line. An API key that bills per use does cost extra, even when it is already set.
 4. **Tell the user and let them choose**: which tool, the cause, what the result loses without it, then up to three options you checked, each with what it costs and needs from them, your pick first. Going on with the weaker result is always one of them, and you use it only once they pick it. Keep doing the work that doesn't depend on the answer. Ask once per tool: the answer holds until something changes.
 
 Example: the task needs a generated image, and `agy` and `codex` are both at their limit. "Both image tools are at their limit; codex resets in 3 days. 1. Google Flow or Gemini on the web, through the Chrome extension: its quota is separate from agy's, and it uses your signed-in account. 2. <tool>: free, but I have to install it first. 3. Go on with web references and a sketch: you won't see our own design before I model it. Which one?"
@@ -206,7 +206,7 @@ The add-on auto-connects when Blender opens with it enabled. `blender_scene stat
 
 ### Design images
 
-`design generate` needs `OPENAI_API_KEY` or `GEMINI_API_KEY` in the environment that launches Claude Code. No key, or the provider is at its limit: follow [Tools: never skip one silently](#tools-never-skip-one-silently). Other ways to check: an image tool connected to this session, a CLI that makes images (`codex`, `agy`), Google Flow or Gemini on the web in the user's browser (Chrome extension), a free image tool to install. `design fetch` (web references) and `design sketch` are the weaker stand-ins: make them while you wait, labelled as what they are.
+Make pictures on a plan the user already pays for: an image CLI signed in with their subscription (`codex`, `agy`). An API key (`OPENAI_API_KEY`, `GEMINI_API_KEY`) bills per image, so use one only when the user picks it, even when it is already set. Nothing on a plan is ready, or it is at its limit: follow [Tools: never skip one silently](#tools-never-skip-one-silently). Other ways to check: an image tool connected to this session, Google Flow or Gemini on the web in the user's browser (Chrome extension), a free image tool to install. `design fetch` (web references) and `design sketch` are the weaker stand-ins: make them while you wait, labelled as what they are.
 
 ---
 
