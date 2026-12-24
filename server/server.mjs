@@ -49,6 +49,7 @@ import { runScriptLint } from "./lib/luau/luau-lint.mjs";
 import { burstGifSaver, captureViewport, diffViewport } from "./lib/studio/viewport-capture.mjs";
 import { runScriptTypecheck } from "./lib/luau/luau-typecheck.mjs";
 import { runGaxiaInstall } from "./lib/luau/gaxia.mjs";
+import { runInstall } from "./lib/luau/kits.mjs";
 import { runSync, runSyncPull, runSyncRelease, runSyncStatus } from "./lib/luau/studio-sync.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/studio/screenshot-target.mjs";
 
@@ -559,6 +560,14 @@ async function opScriptLint(a, studioTarget) {
   return jsonResult(await runScriptLint(a, { send }));
 }
 
+// script install (lib/luau/kits.mjs): several plugin calls, so it pins one Studio for all of them.
+async function opScriptInstall(a, studioTarget) {
+  const pin = await pinnedSubmitter(studioTarget);
+  if (pin.error) return jsonResult(pin.error);
+  const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+  return jsonResult(await runInstall(a, { send }));
+}
+
 // script typecheck (lib/luau/luau-typecheck.mjs): the same feed from one Studio,
 // checked here by luau-lsp.
 async function opScriptTypecheck(a, studioTarget) {
@@ -618,6 +627,7 @@ async function runLocal(op, a, rawArgs) {
       return opAssetVet(op, a, studioTarget);
     case "script_lint": return opScriptLint(a, studioTarget);
     case "script_typecheck": return opScriptTypecheck(a, studioTarget);
+    case "script_install": return opScriptInstall(a, studioTarget);
     case "gaxia_install": return opGaxiaInstall(a, studioTarget);
     case "studio_sync":
     case "studio_sync_pull":

@@ -23,7 +23,7 @@ export const POLICY = Object.freeze({
     build: ok("align", "drop", "pivot", "group", "csg", "weld", "collision", "voxels", "scatter", "texture", "lint"),
     terrain: ok("fill", "replace", "clear", "generate"),
     environment: ok("apply", "inspect"),
-    script: { ...ok("write", "edit", "revert", "check", "lint", "typecheck", "install_gaxia", "run"), ...as("files", "sync", "sync_pull", "sync_status", "sync_release", "test") },
+    script: { ...ok("write", "edit", "revert", "check", "lint", "typecheck", "install_gaxia", "run"), ...as("files", "install", "sync", "sync_pull", "sync_status", "sync_release", "test") },
     ui: ok("build", "style", "theme", "lint", "inspect", "export"),
     animation: ok("rig", "joints", "create", "preview", "stop", "info", "publish"),
     vfx: ok("create", "emit", "presets"),

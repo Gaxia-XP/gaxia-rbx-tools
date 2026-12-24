@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { staleness } from "../build.mjs";
+import { kitTree, listKits } from "../../server/lib/luau/kits.mjs";
 
 const stale = staleness();
 if (stale) {
@@ -33,6 +34,36 @@ function section(from, to) {
 }
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// KIT(game) for a skill's kit: a function that requires its modules by path ("Core.Permissions") on that fake
+// `game`, each run once, with `script` as in the place.
+function kitModules(name) {
+  const kit = listKits().find((k) => k.name === name);
+  const node = (n) => {
+    // `export type` is only allowed at the top of a file
+    const run = n.file ? `run = function(script, require, game, Enum) ${read(n.file).replace(/^export type /gm, "type ")}\nend, ` : "";
+    return `{ Name = ${JSON.stringify(n.name)}, ${run}kids = { ${n.children.map(node).join(", ")} } }`;
+  };
+  return `local function KIT(game)
+    local cache = {}
+    local function link(n, parent)
+        local by = { Parent = parent }
+        for _, kid in n.kids do by[kid.Name] = link(kid, n) end
+        return setmetatable(n, { __index = by })
+    end
+    local root = link(${node(kitTree(join(kit.dir, kit.root), kit.root))}, nil)
+    local names = setmetatable({}, { __index = function(_, k) return setmetatable({}, { __index = function(_, v) return v end }) end })
+    local function load(n)
+        if cache[n] == nil then cache[n] = { n.run(n, load, game, names) } end
+        return cache[n][1]
+    end
+    return function(path)
+        local at = root
+        for part in string.gmatch(path, "[^.]+") do at = at[part] end
+        return load(at)
+    end
+end`;
+}
 
 // One declaration at column 0: a `local function` up to its closing `end`, a
 // forward-declared `local f: T` plus its `function f` body, or a `local` value (a multi-line table up to its closing brace, or a long
@@ -182,6 +213,8 @@ export const chunks = {
       "planInsert", "assetOwned"].map(grab),
     read(join(here, "vet.test.luau")),
   ].join("\n"),
+  // the admin-panel kit's rank guard: its own modules on a fake server.
+  adminpanel: () => [read(join(here, "mocks.luau")), kitModules("admin-panel"), read(join(here, "admin-panel.test.luau"))].join("\n"),
   // script lint's feed: asset_collect with scripts_only on a fake instance tree (lintfeed.mocks.luau).
   lintfeed: () => [
     read(join(here, "lintfeed.mocks.luau")),
