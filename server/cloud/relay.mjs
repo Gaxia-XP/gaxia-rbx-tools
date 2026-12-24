@@ -7,9 +7,9 @@
  * in memory: a restart drops queued commands, and their callers get an error.
  */
 import { randomUUID } from "node:crypto";
-import { createCommandQueue, readBody, watchdogBudget } from "../lib/http-bridge.mjs";
+import { createCommandQueue, readBody, watchdogBudget } from "../lib/broker/http-bridge.mjs";
 import { PLUGIN_TOKEN_RE, sha256Hex } from "./crypto.mjs";
-import { PLAY_REQUIRED, VIA_SERVER, PLAY_SIDE, NO_PLAY_COPY, isPlaySide, pickPlayCopy, sideFrom } from "../lib/play-route.mjs";
+import { PLAY_REQUIRED, VIA_SERVER, PLAY_SIDE, NO_PLAY_COPY, isPlaySide, pickPlayCopy, sideFrom } from "../lib/broker/play-route.mjs";
 
 const STUDIO_ID_RE = /^[0-9a-fA-F:-]{8,64}$/;
 

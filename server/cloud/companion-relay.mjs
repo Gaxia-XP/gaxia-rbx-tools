@@ -36,7 +36,7 @@
  *     posts nothing more from that child: a new channel may have the same name
  */
 import { randomUUID } from "node:crypto";
-import { createCommandQueue, readBody } from "../lib/http-bridge.mjs";
+import { createCommandQueue, readBody } from "../lib/broker/http-bridge.mjs";
 import { PLUGIN_TOKEN_RE, sha256Hex } from "./crypto.mjs";
 import { sendJson } from "./relay.mjs";
 

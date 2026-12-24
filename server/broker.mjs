@@ -6,9 +6,9 @@
  * FE, or bound in-proc by the election winner. Zero MCP SDK; node builtins +
  * lib helpers only. EADDRINUSE (race loser) => exit 0; other errors => exit 1.
  */
-import { createRegistry, thresholdsFromEnv } from "./lib/registry.mjs";
-import { createBrokerCore } from "./lib/broker-core.mjs";
-import { loadOrMintMachineToken } from "./lib/broker-client.mjs";
+import { createRegistry, thresholdsFromEnv } from "./lib/broker/registry.mjs";
+import { createBrokerCore } from "./lib/broker/broker-core.mjs";
+import { loadOrMintMachineToken } from "./lib/broker/broker-client.mjs";
 
 const REAP_TICK_MS = 5_000;
 

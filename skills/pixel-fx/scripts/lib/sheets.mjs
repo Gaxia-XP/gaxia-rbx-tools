@@ -1,6 +1,6 @@
 // Sprite-sheet and flipbook assembly for the pixel-fx toolkit. Pure apart from hashing.
 import { createHash } from "node:crypto";
-import { encodePng, Canvas } from "../../../../server/lib/png.mjs";
+import { encodePng, Canvas } from "../../../../server/lib/studio/png.mjs";
 import { spriteLayout, gridScale, SHEET_SIDES, MAX_SIDE } from "./layout.mjs";
 import { unionBox, crop, padToCenter, upscale, bleed, isEmpty } from "./pixels.mjs";
 

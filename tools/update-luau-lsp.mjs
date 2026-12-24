@@ -2,11 +2,11 @@
 //   node tools/update-luau-lsp.mjs            the latest release; does nothing when already on it
 //   node tools/update-luau-lsp.mjs 1.71.0     that release, written again
 // Writes the Windows server, the Roblox types, the API docs, the licence, and
-// pins.json: the version and SHA-256s that server/lib/luau-typecheck.mjs, CI
+// pins.json: the version and SHA-256s that server/lib/luau/luau-typecheck.mjs, CI
 // and .github/workflows/update-luau-lsp.yml read.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { unzipEntry } from "../server/lib/luau-typecheck.mjs";
+import { unzipEntry } from "../server/lib/luau/luau-typecheck.mjs";
 
 const REPO = "JohnnyMorganz/luau-lsp";
 const DIR = new URL("../luau-lsp/", import.meta.url);

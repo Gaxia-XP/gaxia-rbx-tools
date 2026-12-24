@@ -16,8 +16,8 @@
  * each, and a failure over one message closes that session only.
  */
 import { randomUUID } from "node:crypto";
-import { forgetSessionId } from "../server/lib/broker-client.mjs";
-import { checkCall } from "../server/lib/companion-policy.mjs";
+import { forgetSessionId } from "../server/lib/broker/broker-client.mjs";
+import { checkCall } from "../server/lib/cloud/companion-policy.mjs";
 import { steadyClock } from "./clock.mjs";
 import { cloudSessionId, startChild } from "./child.mjs";
 

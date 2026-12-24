@@ -15,7 +15,7 @@ import net from "node:net";
 import { randomUUID } from "node:crypto";
 import {
   createCommandQueue, readBody, makeHostSet, hostAllowed, attachClientError, tokenGuarded, watchdogBudget,
-} from "../../server/lib/http-bridge.mjs";
+} from "../../server/lib/broker/http-bridge.mjs";
 import { HEADLESS_START_MS } from "./headless.mjs";
 
 export const FORWARD_MAX_MS = 180_000;

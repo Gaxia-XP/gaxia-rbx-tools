@@ -746,7 +746,7 @@ gaxia-rbx-tools/
 │   ├── server.mjs             ← MCP server + broker
 │   ├── tools.mjs              ← นิยาม 18 tools
 │   ├── lib/actions.mjs        ← แปลง (tool, action) → คำสั่ง plugin
-│   ├── lib/design.mjs         ← design board (fetch/generate/sketch)
+│   ├── lib/assets/design.mjs  ← design board (fetch/generate/sketch)
 │   └── os-tools.mjs           ← screenshot/input ระดับ OS
 ├── plugin/
 │   └── GaxiaRbxTools.lua      ← Roblox Studio plugin

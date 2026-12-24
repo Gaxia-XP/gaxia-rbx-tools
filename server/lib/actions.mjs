@@ -5,7 +5,7 @@
  * mapping is unit-testable.
  *
  *   { kind: "plugin", command, payload, approve? }   send `command` to the Studio plugin
- *                                          (`approve`: capability names for lib/script-guard.mjs, never in the payload)
+ *                                          (`approve`: capability names for lib/luau/script-guard.mjs, never in the payload)
  *   { kind: "local",  op, args }           handled in this process (OS, files, network, broker)
  *   { kind: "error",  error }              invalid call; the message says what's missing
  *
@@ -14,9 +14,9 @@
  * (dispatch-routing.mjs) and the per-command timeouts key on them.
  */
 
-import { testArgError } from "./headless-test.mjs";
+import { testArgError } from "./luau/headless-test.mjs";
 import { actionsOf, APPROVE_CAPABILITIES, TOOLS } from "../tools.mjs";
-import { withVirtualPointer } from "./virtual-pointer.mjs";
+import { withVirtualPointer } from "./studio/virtual-pointer.mjs";
 
 const has = (v) => v !== undefined && v !== null && !(typeof v === "string" && v.trim() === "");
 const isList = (v) => Array.isArray(v) && v.length > 0;
@@ -403,7 +403,7 @@ function ui(a) {
     case "lint": return plugin("ui_lint", clean({ path: a.path, screens: a.screens }));
     case "inspect":
       if (!has(a.path)) return missing("ui", "inspect", "`path`");
-      // scan: the full texts for the lure scan (lib/lures.mjs), which drops them after
+      // scan: the full texts for the lure scan (lib/luau/lures.mjs), which drops them after
       return plugin("ui_inspect", { path: a.path, scan: true });
     case "export":
       if (!has(a.path)) return missing("ui", "export", "`path`", "a ScreenGui, e.g. StarterGui.Shop");
@@ -492,10 +492,10 @@ function asset(a) {
       }));
     case "info":
       if (!has(a.asset_id)) return missing("asset", "info", "`asset_id`");
-      // scan: the whole description for the lure scan (lib/lures.mjs), which cuts it to 300 bytes after
+      // scan: the whole description for the lure scan (lib/luau/lures.mjs), which cuts it to 300 bytes after
       return plugin("get_asset_info", clean({ asset_id: a.asset_id, info_type: a.info_type, scan: true }));
     case "insert":
-      // lib/asset-vet.mjs: the plugin collects and applies `scripts`, the server judges
+      // lib/assets/asset-vet.mjs: the plugin collects and applies `scripts`, the server judges
       if (!has(a.asset_id)) return missing("asset", "insert", "`asset_id`");
       if (a.scripts !== undefined && !SCRIPT_MODES.includes(a.scripts)) {
         return { kind: "error", error: `asset insert: scripts must be one of ${SCRIPT_MODES.join(", ")}.` };
@@ -508,7 +508,7 @@ function asset(a) {
       if (!has(a.path)) return missing("asset", "scan", "`path` (the subtree to collect and judge)");
       return badIntent("scan", a.intent) ?? local("asset_scan", clean({ path: a.path, cursor: a.cursor, intent: a.intent }));
     case "kit_audit":
-      // lib/kit-audit.mjs: read-only; the plugin collects, the server judges and plans
+      // lib/assets/kit-audit.mjs: read-only; the plugin collects, the server judges and plans
       if (!has(a.path)) return missing("asset", "kit_audit", "`path` (the kit's root, already in the place)");
       return badIntent("kit_audit", a.intent) ?? local("asset_kit_audit", clean({ path: a.path, cursor: a.cursor, intent: a.intent }));
     case "upload":

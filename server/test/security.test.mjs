@@ -22,9 +22,9 @@ import http from "node:http";
 import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRegistry } from "../lib/registry.mjs";
-import { createBrokerCore } from "../lib/broker-core.mjs";
-import { buildSpawnEnv } from "../lib/broker-client.mjs";
+import { createRegistry } from "../lib/broker/registry.mjs";
+import { createBrokerCore } from "../lib/broker/broker-core.mjs";
+import { buildSpawnEnv } from "../lib/broker/broker-client.mjs";
 
 // ── Boot a real broker-core on an ephemeral port; return {port, core, close}. ──
 function startBroker(opts = {}) {
@@ -313,7 +313,7 @@ test("C4 machine-token file: created on first loadOrMintMachineToken(), reused o
 
     // Dynamic import so BROKER_TOKEN_PATH resolves inside the sandbox.
     const { loadOrMintMachineToken } = await import(
-      `../lib/broker-client.mjs?sandbox=${Date.now()}`
+      `../lib/broker/broker-client.mjs?sandbox=${Date.now()}`
     );
     const tokenFilePath = join(SANDBOX, "Roblox-MCP", "broker-token");
 
