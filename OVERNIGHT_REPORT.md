@@ -1,7 +1,7 @@
 # Overnight Report — ชุดแจ้งเตือน studs (StudNotify)
 Status: SUCCESS · ✅1 merged · ⏸0 parked · ❌0 tests fail
 2026-12-24 23:45 · branch: gax-cc/sleepy-merkle-16a402 (d8be65c, merge แล้ว) · session: 20261224-233511-36742964
-Shutdown: pending
+Shutdown: handed to 20261224-232736-232514742 (ai-orchestrator)
 
 ## Scope
 ทำชุด UI แบบ studs เป็นตัวอย่างแรกของกฎข้อ 1 เริ่มจากการแจ้งเตือน เจ้าของเลือก "B พื้นเรียบ" แล้วสั่ง "เปิด PR เลย" และ "merge เมื่อพร้อม"
