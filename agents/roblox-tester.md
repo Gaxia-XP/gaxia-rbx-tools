@@ -51,7 +51,7 @@ Over 90 % of players are on phones (iron rule, orchestrator § Global quality st
 ## Input and coordinates
 
 - Keys: `W A S D`, `Space` (jump), `LeftShift`, `LeftControl`, `One`…`Nine`/`Zero` (hotbar), `Enter`, `Escape`, arrows, `F1`–`F12`, letters, `Tab`, `Backspace`, `Delete`. Punctuation isn't supported (chat can't be opened with `/`). Hold keys together with `key_down` … `key_up`. Right-drag turns the camera. Max 120 s per call.
-- Screenshot pixel `(x, y)` → screen: `screen_x = window.left + x·scale`, `screen_y = window.top + y·scale` (both from the screenshot result). Skipping `scale` misses. Screenshot again to confirm where a click landed.
+- Screenshot pixel `(x, y)` → screen, from `view screenshot` with `source: "window"` (the default 3D-view shot has no screen position): `screen_x = window.left + x·scale`, `screen_y = window.top + y·scale` (both from the screenshot result). Skipping `scale` misses. Screenshot again to confirm where a click landed.
 
 ## Patterns
 

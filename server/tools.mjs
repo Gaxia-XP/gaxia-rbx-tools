@@ -332,19 +332,23 @@ const SCRIPT = {
     "• sync_status: the checkout, commit and session the place holds; `project`: `publish_ready`.\n" +
     "• sync_release: give the place back (`project`).\n" +
     "• run: execute `code` in Edit mode. print() → output; `return x` or a lone expression → return_value as JSON (tables, Vector3s, Colors, Instances as paths). Code that never yields wedges Studio; requiring DataStore modules hangs (test those with playtest run).\n" +
+    "• test (local server only): run `code`/`file` in a fresh command-line Studio (Edit mode, ~15 s; open windows untouched) on Baseplate or a saved `place` file. Returns passed, output (print/warn, not in required modules), error + traceback (test:N = your line N; syntax errors too), return_value.\n" +
     "Writes to an existing script are refused with source_conflict if it changed since you read it: read_script and writes return `hash`; pass it as `expected_hash` (default: the last hash this session saw).\n" +
     TRIPWIRE,
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["write", "edit", "revert", "check", "lint", "typecheck", "install_gaxia", "sync", "sync_pull", "sync_status", "sync_release", "run"]),
+      action: action(["write", "edit", "revert", "check", "lint", "typecheck", "install_gaxia", "sync", "sync_pull", "sync_status", "sync_release", "run", "test"]),
       items: objs("write: script specs."),
       path: str("edit/revert/check: script path."),
       edits: objs("edit: changes."),
       expected_hash: str("edit/revert: the `hash` the script should still have."),
       to_hash: str("revert: the hash to restore."),
       source: str("check: Luau source."),
-      code: str("run: Luau."),
+      code: str("run/test: Luau."),
+      file: str("test: .lua/.luau path."),
+      place: str("test: .rbxl/.rbxlx path."),
+      timeout: num("test: s, 10-600 (120)."),
       force: bool("write/edit: write despite syntax errors or the session's hash (an expected_hash you pass still holds). install_gaxia: replace a Gaxia already in the place. sync/sync_release: override another's hold; sync_pull: pull despite uncommitted files (user's OK)."),
       project: str("sync*: checkout folder (or .project.json), absolute."),
       dry_run: bool("sync/sync_pull: preview only."),
@@ -507,7 +511,7 @@ const ASSET = {
     "• scan: vet what is under `path` in place (verdict + findings, one page per call: pass back `cursor`).\n" +
     "• kit_audit: read-only audit of a kit already in the place (layout, remote code, allow-lists, foreign ids, notices, setup instructions) with a rebuild plan.\n" +
     "• upload: a local `file` via Open Cloud (needs ROBLOX_OPEN_CLOUD_API_KEY + ROBLOX_OPEN_CLOUD_CREATOR_ID): .png/.jpg/.bmp/.tga → Decal (+ image id), .mp3/.ogg/.wav/.flac → Audio, .fbx/.glb/.gltf/.obj/.rbxm → Model, .rbxm with `asset_type: Animation`. Returns the asset id.\n" +
-    "• import: a Blender .glb `file` as a mesh under `parent`, via Open Cloud, or without keys as an EditableMesh (first mesh only, geometry only).\n" +
+    "• import: a Blender .glb `file` as a mesh under `parent`, via Open Cloud (the asset belongs to the open place's group, else to the configured creator), or without keys as an EditableMesh (geometry only, of the first mesh's first material).\n" +
     UNTRUSTED,
   inputSchema: {
     type: "object",
@@ -605,16 +609,16 @@ const PLAYTEST = {
     "• start: begin a play test (`mode`); the character appears 1-3 s later. • stop: end it; send once (a stop with nothing running ends the NEXT test early).\n" +
     "• run: starts Play, runs `code`, stops, returns {success, value, error, logs, errors}. Players join after start: `Players:GetPlayers()[1] or Players.PlayerAdded:Wait()`. Set `timeout`; Studio answers nothing else while it runs. `client_code` also runs on the player's client → `client` {ok, value, error, logs}.\n" +
     "• console: recent output, or `clear` it (do that right before a test).\n" +
-    "• input: real OS keyboard/mouse (Windows), max 120 s. x/y are screen pixels, not screenshot pixels (use view's scale).\n" +
+    "• input: keys, mouse, text and wheel in the test's client (VirtualInput), shown on screen, max 120 s. Aim: `gui` or x/y (view screenshot px). No Esc/Tab/F9/chat.\n" +
     "• player: live state of `player`: health, walk speed, position, velocity, leaderstats.\n" +
     "• move: Humanoid:Move the player (or `npc`) in world `direction`.\n" +
-    "• walk: Edit mode only. In its own Play test, plan start (default spawn) → goal on course and drive the player's character within timeout. Returns reached, summary and per-move results including failure position. Supports trusses and Terrain water. If blocked, it uses nearby prompts and rides its moving platforms (flat tops, up to 6 attempts) (see tried). No conveyors, spinners or jump pads. engine=npc uses the legacy NPC pathfinder.\n" +
+    "• walk: Edit mode only. In its own Play test, plan start (default spawn) → goal on course and drive the player's character within timeout. Returns reached, summary, per-move results. Supports trusses and Terrain water. If blocked, it uses nearby prompts and rides its moving platforms (flat tops, up to 6 attempts) (see tried). No conveyors, spinners or jump pads. engine=npc uses the legacy NPC pathfinder.\n" +
     "• npc: spawn a character (`user_id` avatar) at `position`.\n" +
     "• give_tool: copy the Tool at `tool` into the player's `destination`.\n" +
     "• fire_remote: fire `remote` with `args`, server → client (or a BindableEvent); it can't imitate a client's FireServer.\n" +
     "• profile: FPS and memory over `duration`.\n" +
     "• debug: a run (same args) that stops at `breakpoints` (or `break_on` errors), records stack, locals, `watch` values and `steps` lines on, then resumes by itself (never left frozen). Up to `max_hits` stops; no `code`: waits for them. → `debug` {breakpoints, hits, note}. Startup lines are missed.\n" +
-    "player, move, give_tool, fire_remote, and profile need a running test; if one says Edit mode mid-test, set studio_target to the play session's studio (studio list) or check inside run.\n" +
+    "player, move, give_tool, fire_remote, profile, input need a running test; they reach it by themselves.\n" +
     `${UNTRUSTED} ${TRIPWIRE}`,
   inputSchema: {
     type: "object",
@@ -623,7 +627,7 @@ const PLAYTEST = {
       mode: { type: "string", enum: ["start_play", "run_server"], description: "start/run: play (client+server, default) or server only." },
       code: str("run: Luau server function body; `return x` → value."),
       client_code: str("run: LocalScript function body, run once at spawn alongside `code` and the game's scripts: wait for what it reads."),
-      virtual_pointer: bool("run client_code: GaxiaVirtualInput.click(button,{moveTime,leadTime,lingerTime}) animates native input (seconds). addKey/keyDown(key,label?) and keyUp(key) show keycaps. Held keys auto-release."),
+      virtual_pointer: bool("run client_code: GaxiaVirtualInput.click(button) and keyDown/keyUp(key) show on screen; prefer input."),
       client_timeout_s: num("run: max seconds from the start for client_code's report (default 15)."),
       timeout: num("run/walk: max seconds (default 30; walk 60, at most 300)."),
       breakpoints: objs("debug: [{path, line, condition?, log?}] (max 20); `log` = comma-separated Luau expressions printed instead of stopping."),
@@ -643,16 +647,19 @@ const PLAYTEST = {
         items: {
           type: "object",
           properties: {
-            type: { type: "string", enum: ["key_press", "key_hold", "key_down", "key_up", "mouse_click", "mouse_move", "mouse_drag", "wait"] },
-            key: str("Key name, e.g. W, One (digits Zero-Nine), Space, LeftControl, Escape, Up (arrow), F1; no punctuation."),
+            type: { type: "string", enum: ["key_press", "key_hold", "key_down", "key_up", "mouse_click", "mouse_move", "mouse_drag", "type_text", "scroll", "wait"] },
+            key: str("KeyCode name: W, One, Space, LeftShift, Up, E."),
             duration: num("key_hold/wait seconds."),
-            x: num("mouse_click/mouse_move: screen x."),
-            y: num("mouse_click/mouse_move: screen y."),
-            from_x: num("mouse_drag start x."),
-            from_y: num("mouse_drag start y."),
-            to_x: num("mouse_drag end x."),
-            to_y: num("mouse_drag end y."),
-            button: { type: "string", enum: ["left", "right", "middle"], description: "Mouse button (default left)." },
+            gui: str("click/move/type_text/scroll: a GUI name or path under PlayerGui, instead of x/y."),
+            text: str("type_text: text."),
+            amount: num("scroll: notches, + up."),
+            x: num("click/move x."),
+            y: num("click/move y."),
+            from_x: num("drag start x."),
+            from_y: num("drag start y."),
+            to_x: num("drag end x."),
+            to_y: num("drag end y."),
+            button: { type: "string", enum: ["left", "right", "middle"], description: "Default left." },
           },
           required: ["type"],
         },
@@ -684,25 +691,28 @@ const VIEW = {
   name: "view",
   description:
     "See Studio and point at things.\n" +
-    "• screenshot: the targeted Studio's window only, even unfocused or covered; the result's `note` maps image to screen pixels.\n" +
-    "• diff: two shots `delay_seconds` apart and the % of pixels changed; shows if something moves by itself, not your last action's effect.\n" +
-    "• camera: frame `target` from `preset`, or put it at `position` looking at `look_at`; `save` / `restore` a named camera. Moves the Edit camera (a play test's camera follows the character).\n" +
+    "• screenshot: the target Studio's 3D view (in a test, the game's). `frames` 2-16: a burst `interval` s apart (default 0.25) → a contact sheet with times + a GIF. `source` window, local only: whole window.\n" +
+    "• diff: two shots `delay_seconds` apart, % of pixels changed; shows what moves by itself, not your last action's effect.\n" +
+    "• camera: frame `target` from `preset`, or put it at `position` looking at `look_at`; `save` / `restore` a named camera. Moves the Edit camera (in a play test it follows the character).\n" +
     "• select: select `paths` in Studio.\n" +
     "• highlight: outline `paths`.\n" +
     "• marker: labeled debug ball `label` at `position` or above `target`.\n" +
-    "• clear: remove all highlights and markers (debug-only, never saved).",
+    "• clear: remove highlights and markers (never saved).",
   inputSchema: {
     type: "object",
     properties: {
       action: action(["screenshot", "diff", "camera", "select", "highlight", "marker", "clear"]),
       region: {
         type: "object",
-        description: "screenshot: crop of the Studio window, in screen pixels.",
+        description: "screenshot: crop, in pixels.",
         properties: { x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" } },
       },
-      max_width: num("screenshot: max image width (default 1280; don't raise it)."),
-      format: { type: "string", enum: ["jpeg", "png"], description: "screenshot: default jpeg." },
-      delay_seconds: num("diff: seconds between the shots (default 1, max 60, e.g. 0.5)."),
+      max_width: num("screenshot: max width (default 1280; don't raise)."),
+      frames: num("screenshot: burst frame count."),
+      interval: num("screenshot: burst seconds apart."),
+      format: { type: "string", enum: ["jpeg", "png"], description: "screenshot window: default jpeg." },
+      source: { type: "string", enum: ["viewport", "window"], description: "default viewport." },
+      delay_seconds: num("diff: seconds between shots (default 1, max 60)."),
       threshold: num("diff: RGB delta that counts as changed (default 10)."),
       preset: { type: "string", enum: ["front", "back", "left", "right", "top", "bottom", "isometric"], description: "camera: angle (front views the model's -Z face)." },
       target: str("camera/marker: instance path."),

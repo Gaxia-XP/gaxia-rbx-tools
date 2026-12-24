@@ -26,8 +26,8 @@ echo 'lsp-*.txt' >> .git/info/exclude
 
 ```sh
 rojo sourcemap default.project.json -o sourcemap.json
-luau-lsp analyze --platform=roblox --sourcemap=sourcemap.json --definitions=@roblox=globalTypes.d.luau --ignore="**/ProfileService.lua" src > lsp-before.txt 2>&1
-luau-lsp analyze --flag:LuauSolverV2=true --platform=roblox --sourcemap=sourcemap.json --definitions=@roblox=globalTypes.d.luau --ignore="**/ProfileService.lua" src > lsp-v2-before.txt 2>&1
+luau-lsp analyze --platform=roblox --sourcemap=sourcemap.json --definitions=@roblox=globalTypes.d.luau --ignore="**/ProfileService.lua" --ignore="**/Jecs.luau" src > lsp-before.txt 2>&1
+luau-lsp analyze --flag:LuauSolverV2=true --platform=roblox --sourcemap=sourcemap.json --definitions=@roblox=globalTypes.d.luau --ignore="**/ProfileService.lua" --ignore="**/Jecs.luau" src > lsp-v2-before.txt 2>&1
 ```
 
 `src/` already has some type errors. Your change must not add any.
@@ -65,7 +65,7 @@ To add a server service, follow [add a service](add-a-service.md). To add a dete
 | R4 | A module body only defines things (requires, constants, tables, `Signal.new()`, functions). Connections, instances, threads and loops go in `Init` / `Start`. |
 | R5 | `Lifecycle.Define(...)` is the last statement before `return`. Detectors never call Define. |
 | R6 | No `require` inside a function (a few deliberate lazy loads are allow-listed in the tool). |
-| R7 | Never require `ProfileService`, `PerformanceMonitor`, `Maid`, `Janitor`, `ComponentLegacy` or `ReplicatedState` at the top of a Lib/AntiCheat module. |
+| R7 | Never require `ProfileService`, `PerformanceMonitor` or `ReplicatedState` at the top of a Lib/AntiCheat module. |
 | R8 | Index typed Config sections directly: `Config.Vault.DefaultCapacity`, never `(Config.Vault or {})`. |
 | R9 | `Types.ServiceName`, the `Name` in each `Lifecycle.Define(...)`, `LIB_KEY_MAP` and the `GaxiaServerPackage` fields list the same keys. |
 | R10 | Each entry of `Needs` is a module required at the top of the file. List only modules whose Init must run first. |
@@ -131,8 +131,8 @@ node tools/run-game.mjs --quiet
 node tools/run-game.mjs --quiet --packages <YourPackage>
 node tools/check-playbooks.mjs --no-types --run
 rojo sourcemap default.project.json -o sourcemap.json
-luau-lsp analyze --platform=roblox --sourcemap=sourcemap.json --definitions=@roblox=globalTypes.d.luau --ignore="**/ProfileService.lua" src > lsp-after.txt 2>&1
-luau-lsp analyze --flag:LuauSolverV2=true --platform=roblox --sourcemap=sourcemap.json --definitions=@roblox=globalTypes.d.luau --ignore="**/ProfileService.lua" src > lsp-v2-after.txt 2>&1
+luau-lsp analyze --platform=roblox --sourcemap=sourcemap.json --definitions=@roblox=globalTypes.d.luau --ignore="**/ProfileService.lua" --ignore="**/Jecs.luau" src > lsp-after.txt 2>&1
+luau-lsp analyze --flag:LuauSolverV2=true --platform=roblox --sourcemap=sourcemap.json --definitions=@roblox=globalTypes.d.luau --ignore="**/ProfileService.lua" --ignore="**/Jecs.luau" src > lsp-v2-after.txt 2>&1
 grep -c TypeError lsp-before.txt lsp-after.txt lsp-v2-before.txt lsp-v2-after.txt
 grep -c "<YourFile>.*TypeError" lsp-before.txt lsp-after.txt lsp-v2-before.txt lsp-v2-after.txt
 ```

@@ -29,7 +29,7 @@ provisional).
 | **Rig part** | a character or pet effect | the existing Torso, HumanoidRootPart, Head or PetRoot (`existing: true`, `bind` at play time); layers LockedToPart |
 | **Emission volume Part** | particles born over an area or a rim | an invisible Part sized to the volume (U4.6: host / drawn width 0.6-4.5); the Shape fills it |
 | **Camera-facing rig** | a flat arrangement that must face the viewer (a crown of glints, a UI-like fan in the world) | `host.facing: "camera"`: the host takes `CFrame.new(anchor) * camera.CFrame.Rotation` at fire time, so local +X is screen right, +Y screen up and +Z toward the camera. Never `CFrame.lookAt(anchor, cameraPos)`: its +X is screen left and mirrors every angle (red run b2) |
-| **Follow anchor** | a moving target (a pet billboard, a running character) | `anchor.kind: "follow"` with `scaleFrom: popScale` and `modes`; FxPlayer follows it from one RenderStepped connection and scales by `popScale`. With `host.facing` `"camera"` or `"world"` it copies the anchor's position only, so a spinning anchor does not spin the effect (U9.4) |
+| **Follow anchor** | a moving target (a pet billboard, a running character, an enemy a shot just hit: `audio-vfx/references/projectile-hits.md`) | `anchor.kind: "follow"` with `scaleFrom: popScale` and `modes`; FxPlayer follows it from one RenderStepped connection and scales by `popScale`. With `host.facing` `"camera"` or `"world"` it copies the anchor's position only, so a spinning anchor does not spin the effect (U9.4) |
 | **UI host** | a 2D burst | a Frame or CanvasGroup sized in H (`sizeH`), ZIndex numeric against the other UI (`types/ui.md`) |
 
 ## 2. Attachments

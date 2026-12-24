@@ -26,6 +26,7 @@ import {
   createCommandQueue,
 } from "./http-bridge.mjs";
 import { classify } from "./effects.mjs";
+import { PLAY_REQUIRED, PLAY_SIDE, NO_PLAY_COPY, VIA_SERVER, sideFrom } from "./play-route.mjs";
 
 // ── Constants (spec §3.6 authoritative table) ──
 const QUEUE_GRACE_MS = 120_000; // queue-wait budget on top of the call's own timeout (Shared Studio D6)
@@ -67,6 +68,7 @@ export function createBrokerCore({
   queueGraceMs = QUEUE_GRACE_MS,
   lateResultMs = LATE_RESULT_MS,
   sweepMs = SWEEP_MS,
+  logRequests = true, // a line per request (not /health); the companion's broker keeps quiet
 } = {}) {
   if (!registry) throw new TypeError("createBrokerCore requires a registry");
   const brokerId = randomUUID();
@@ -230,11 +232,33 @@ export function createBrokerCore({
     if (p === "/health") return false;
     return (
       p.startsWith("/studio/") ||
+      p.startsWith("/companion/") ||
       p.startsWith("/session/") ||
       p.startsWith("/fe/") ||
       p === "/poll" ||
       p.startsWith("/result/")
     );
+  }
+
+  // ── companion mailbox: its last report, and the panel's requests waiting for it ──
+  const COMPANION_STATES = new Set(["unpaired", "pairing", "connecting", "connected", "revoked", "offline"]);
+  const COMPANION_ACTIONS = new Set(["pair", "cancel", "unpair"]);
+  const COMPANION_FRESH_MS = 10_000;
+  const COMPANION_MAX_REQUESTS = 10;
+  const COMPANION_TEXT_MAX = 300;
+  let companionReport = null;
+  let companionSeenAt = 0;
+  let companionRequests = [];
+  const companionRunning = () => companionReport !== null && now() - companionSeenAt < COMPANION_FRESH_MS;
+  // A companion POST comes from the Studio plugin or the companion, never a web page:
+  // Roblox HttpService and Node send no Origin, and both send application/json. A
+  // browser can't send that content type cross-site without a preflight, which this
+  // server never answers. Checked whether or not a token is set (a tokenless broker
+  // would otherwise let any page pair the companion with its own server).
+  function fromWebPage(req) {
+    if (req.headers.origin !== undefined) return true;
+    const type = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+    return type !== "application/json";
   }
 
   // ── long-poll parking built from Task 1's parkWaiter + a manual timer ──
@@ -497,6 +521,15 @@ export function createBrokerCore({
     if (/^(?:[0-9a-fA-F]{2})+$/.test(hex)) raw = Buffer.from(hex, "hex").toString("utf8").replace(/\uFFFD/g, "");
     return raw ? raw.replace(/[\x00-\x1F]/g, "").slice(0, 80) : undefined;
   }
+  // x-studio-side / x-studio-parent (plugin 8.4+): which copy of the plugin polls, and its Edit window.
+  function studioSideFrom(req) {
+    const raw = req.headers["x-studio-side"];
+    return raw === undefined ? undefined : sideFrom(raw);
+  }
+  function studioParentFrom(req) {
+    const raw = (req.headers["x-studio-parent"] || "").toString();
+    return ID_RE.test(raw) ? raw : undefined;
+  }
   function studioPlaceIdFrom(req) {
     // game.PlaceId on command polls (0 = not saved to the cloud); absent = a control poll or an old plugin.
     const raw = (req.headers["x-studio-place-id"] || "").toString();
@@ -509,7 +542,8 @@ export function createBrokerCore({
     const studioId = studioIdFrom(req);
     const connId = ++connSeq;
     const legacy = studioId === LEGACY_STUDIO_ID;
-    registry.upsertStudio({ studioId, label: studioLabelFrom(req), placeId: studioPlaceIdFrom(req), connId, legacy }, t);
+    registry.upsertStudio({ studioId, label: studioLabelFrom(req), placeId: studioPlaceIdFrom(req), connId, legacy,
+      side: studioSideFrom(req), parentId: studioParentFrom(req) }, t);
     registry.touchStudio(studioId, t, connId);
     runTick(t);
     registry.maybeAutoPair(t);
@@ -592,6 +626,32 @@ export function createBrokerCore({
   // A session's studio id while that studio exists (a gone one stays on the session for resolveTarget).
   const existingStudio = (id) => (id && registry.getStudio(id) ? id : null);
 
+  // A cloud front end says so while its replay after a broker restart is not finished.
+  const autoJoin = (req) => ({ autoJoin: req.headers["x-replay-pending"] !== "1", hasInFlight });
+
+  // What a cloud session's `studio list` shows: the PC's other sessions by tag and kind,
+  // a local one as "Local session", with no folder or process (labels default to the
+  // local conversation's title, and the cloud sees Studio, not the PC).
+  function cloudView(snap, sid) {
+    const byTag = new Map(snap.sessions.map((s) => [s.tag, s]));
+    const shown = (s) => s?.sessionId === sid || s?.kind === "cloud";
+    const relabel = (w) => (w && !shown(byTag.get(w.tag)) ? { ...w, label: "Local session" } : w);
+    return {
+      ...snap,
+      studios: snap.studios.map((st) => ({
+        ...st,
+        owner: relabel(st.owner),
+        members: st.members.map(relabel),
+        leases: st.leases.map((l) => ({ ...l, held_by: relabel(l.held_by) })),
+      })),
+      sessions: snap.sessions.map((s) => {
+        if (s.sessionId === sid) return s;
+        const { pid, cwd, ...rest } = s;
+        return shown(s) ? rest : { ...rest, label: "Local session" };
+      }),
+    };
+  }
+
   function handleSessionPlane(req, res, url, p) {
     const t = now();
 
@@ -613,9 +673,10 @@ export function createBrokerCore({
         const created = !registry.getSession(b.session_id);
         registry.upsertSession({
           sessionId: b.session_id, kind: b.kind, label: b.label, pid: b.pid, cwd: b.cwd,
+          placeId: b.place_id, panelOut: b.panel_out,
         }, t);
         const token = registry.mintSessionToken(b.session_id, b.pid);
-        if (b.target) registry.attach(b.session_id, b.target, undefined, t);
+        if (b.target && !registry.getSession(b.session_id).panelOut) registry.attach(b.session_id, b.target, undefined, t);
         registry.maybeAutoPair(t);
         const sess = registry.getSession(b.session_id);
         idleSince = 0;
@@ -640,6 +701,8 @@ export function createBrokerCore({
           ok: true, brokerId, paired_studio_id: existingStudio(sess?.pairedStudioId), origin: null,
           joined_studio_id: existingStudio(sess?.joinedStudioId),
           my_leases: registry.leasesOfSession(b.session_id, t),
+          // A cloud session's, for its next register on a new broker.
+          ...(sess?.kind === "cloud" ? { place_id: registry.placeOf(b.session_id), panel_out: sess.panelOut } : {}),
           notices: registry.drainNotices(b.session_id),
         });
       });
@@ -659,7 +722,7 @@ export function createBrokerCore({
     if (req.method === "POST" && p === "/session/resolve-target") {
       readJson(req, res, (b) => {
         if (!sessionTokenOk(req, b.session_id)) return sendJson(res, 401, { error: "unauthorized" });
-        sendJson(res, 200, registry.resolveTarget(b.session_id, b.target, t));
+        sendJson(res, 200, registry.resolveTarget(b.session_id, b.target, t, autoJoin(req)));
       });
       return true;
     }
@@ -679,7 +742,7 @@ export function createBrokerCore({
           return;
         }
 
-        const sel = registry.resolveTarget(b.session_id, b.target, t);
+        const sel = registry.resolveTarget(b.session_id, b.target, t, autoJoin(req));
         if (sel.error) return sendJson(res, 200, sel); // typed error as a normal tool result
         const studioId = sel.studioId;
         const preNotes = sel.notice ? [sel.notice] : [];
@@ -697,8 +760,20 @@ export function createBrokerCore({
           return sendJson(res, 200, { ok: true, control: true, studio_id: studioId, ...(notes.length ? { broker_notice: notes } : {}) });
         }
 
-        ensureCursor(b.session_id, studioId);
-        const studio = { id: studioId, queue: cmdQueue(studioId) };
+        // In-test commands (player, move, input, ...) run in the test's own copy of
+        // the plugin; the gate above still checks the session against its Edit window.
+        let runOn = studioId;
+        const side = PLAY_SIDE[b.type];
+        if (side) {
+          const copy = registry.playCopyOf(studioId, side, t)
+            ?? (side === "client" && VIA_SERVER.has(b.type) ? registry.playCopyOf(studioId, "server", t) : null);
+          if (copy) runOn = copy;
+          else if (PLAY_REQUIRED.has(b.type)) {
+            return sendJson(res, 200, { error: `${b.type} ${NO_PLAY_COPY}`, code: "NO_PLAY_TEST" });
+          }
+        }
+        ensureCursor(b.session_id, runOn);
+        const studio = { id: runOn, queue: cmdQueue(runOn) };
         const { promise } = enqueue(studio, b.type, b.payload, b.timeout_ms || 30_000,
           { id, sessionId: b.session_id, effect: gate.effect, paths: gate.paths, playSet: gate.playSet });
         // The caller hung up: a queued command is withdrawn (it never runs); a
@@ -715,7 +790,12 @@ export function createBrokerCore({
             if (e.playSet) registry.settlePlay(studioId, id, "fail", now());
           } else e.orphaned = true;
         });
-        promise.then((r) => { answered = true; sendJson(res, 200, decorate(r, b.session_id, studioId, notes)); });
+        // A screenshot the test's client can't take is taken by the Edit window instead.
+        const retried = (r) => runOn !== studioId && b.type === "capture_viewport" && r && r.error
+          ? enqueue({ id: studioId, queue: cmdQueue(studioId) }, b.type, b.payload, b.timeout_ms || 30_000,
+            { id: randomUUID(), sessionId: b.session_id, effect: gate.effect, paths: gate.paths }).promise
+          : r;
+        promise.then(retried).then((r) => { answered = true; sendJson(res, 200, decorate(r, b.session_id, studioId, notes)); });
       });
       return true;
     }
@@ -761,8 +841,8 @@ export function createBrokerCore({
     if (req.method === "GET" && p === "/session/list") {
       const sid = (req.headers["x-session-id"] || "").toString();
       if (!sessionTokenOk(req, sid)) { sendJson(res, 401, { error: "unauthorized" }); return true; }
-      const snap = registry.snapshot(t);
       const you = registry.getSession(sid);
+      const snap = you?.kind === "cloud" ? cloudView(registry.snapshot(t), sid) : registry.snapshot(t);
       sendJson(res, 200, {
         studios: snap.studios, sessions: snap.sessions, pairs: snap.pairs,
         you: { session_id: sid, paired_studio_id: you?.pairedStudioId || null, joined_studio_id: you?.joinedStudioId || null, label: you?.label, tag: you?.tag },
@@ -793,7 +873,7 @@ export function createBrokerCore({
     if (req.method === "POST" && (p === "/session/lease" || p === "/session/release")) {
       readJson(req, res, (b) => {
         if (!sessionTokenOk(req, b.session_id)) return sendJson(res, 401, { error: "unauthorized" });
-        const sel = registry.resolveTarget(b.session_id, b.target, t);
+        const sel = registry.resolveTarget(b.session_id, b.target, t, autoJoin(req));
         if (sel.error) return sendJson(res, 200, sel);
         if (p === "/session/lease") ensureCursor(b.session_id, sel.studioId);
         sendJson(res, 200, p === "/session/lease"
@@ -806,7 +886,7 @@ export function createBrokerCore({
     if (req.method === "GET" && p === "/session/who") {
       const sid = (req.headers["x-session-id"] || "").toString();
       if (!sessionTokenOk(req, sid)) { sendJson(res, 401, { error: "unauthorized" }); return true; }
-      const sel = registry.resolveTarget(sid, url.searchParams.get("target") || undefined, t);
+      const sel = registry.resolveTarget(sid, url.searchParams.get("target") || undefined, t, autoJoin(req));
       if (sel.error) { sendJson(res, 200, sel); return true; }
       sendJson(res, 200, whoView(sid, sel.studioId, t));
       return true;
@@ -883,6 +963,39 @@ export function createBrokerCore({
         sendJson(res, 200, registry.pairStudioToSession(studioId, b.session_id, now()));
       });
     }
+    if (req.method === "POST" && (p === "/companion/report" || p === "/studio/companion") && fromWebPage(req)) {
+      return sendJson(res, 403, { error: "refused: companion requests must be application/json without an Origin", code: "FORBIDDEN_ORIGIN" });
+    }
+    if (req.method === "POST" && p === "/companion/report") {
+      return readJson(req, res, (b) => {
+        if (!b || !COMPANION_STATES.has(b.state)) return sendJson(res, 400, { error: "bad state", code: "BAD_REQUEST" });
+        const r = { state: b.state };
+        for (const k of ["version", "server", "device", "code", "pair_url", "message"]) {
+          if (typeof b[k] === "string") r[k] = b[k].slice(0, COMPANION_TEXT_MAX);
+        }
+        if (typeof b.expires_at === "number") r.expires_at = b.expires_at;
+        if (!companionRunning()) companionRequests = []; // queued for a companion that has since gone quiet
+        companionReport = r;
+        companionSeenAt = now();
+        const requests = companionRequests;
+        companionRequests = [];
+        sendJson(res, 200, { ok: true, requests });
+      });
+    }
+    if (req.method === "GET" && p === "/studio/companion") {
+      return sendJson(res, 200, companionRunning() ? { ok: true, running: true, ...companionReport } : { ok: true, running: false });
+    }
+    if (req.method === "POST" && p === "/studio/companion") {
+      return readJson(req, res, (b) => {
+        if (!b || !COMPANION_ACTIONS.has(b.action)) return sendJson(res, 400, { error: "bad action", code: "BAD_REQUEST" });
+        if (!companionRunning()) return sendJson(res, 409, { error: "the companion is not running", code: "COMPANION_NOT_RUNNING" });
+        const r = { action: b.action };
+        if (typeof b.server === "string") r.server = b.server.slice(0, COMPANION_TEXT_MAX);
+        companionRequests.push(r);
+        if (companionRequests.length > COMPANION_MAX_REQUESTS) companionRequests.shift();
+        sendJson(res, 200, { ok: true });
+      });
+    }
 
     // session plane
     if (handleSessionPlane(req, res, url, p)) return;
@@ -898,7 +1011,7 @@ export function createBrokerCore({
       return sendJson(res, 403, { error: "forbidden host" });
     }
 
-    if (p !== "/health") logLine(req);
+    if (logRequests && p !== "/health") logLine(req);
 
     if (authToken && brokerTokenGuarded(p) && req.headers["x-mcp-token"] !== authToken) {
       return sendJson(res, 401, { error: "unauthorized" });

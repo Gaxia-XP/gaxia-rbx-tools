@@ -46,15 +46,16 @@ export function tokenGuarded(pathname) {
  * A body over the cap is read to the end and dropped before the 413. Closing
  * while the client is still uploading makes TCP reset the connection, and a
  * Windows client then loses the 413 unread (read ECONNRESET). The body timeout
- * still bounds that read.
+ * still bounds that read. onTooLarge(), when given, runs with the 413.
  */
-export function readBody(req, res, onComplete, { maxBodyBytes, bodyTimeoutMs }) {
+export function readBody(req, res, onComplete, { maxBodyBytes, bodyTimeoutMs, onTooLarge }) {
   let chunks = []; // decoded once, at the end: a chunk can stop in the middle of a UTF-8 character
   let bytes = 0;
   let done = false;
   const tooLarge = () => bytes > maxBodyBytes;
   const reply413 = () => {
     try { res.writeHead(413, { "Content-Type": "application/json" }); res.end('{"error":"payload too large"}'); } catch {}
+    onTooLarge?.();
   };
   const finish = (fn) => { if (done) return; done = true; clearTimeout(timer); fn(); };
   const timer = setTimeout(() => {

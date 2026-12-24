@@ -113,6 +113,13 @@ Gaxia.NetProtocol.NewRequestCache(capacity: number?, ttlSeconds: number?): Reque
 Gaxia.NetProtocol.GetCached(cache: RequestCache, requestId: string, now: number?): any   → Core.NetProtocol.md
 Gaxia.NetProtocol.PutCached(cache: RequestCache, requestId: string, value: any, now: number?): ()   → Core.NetProtocol.md
 Gaxia.NetProtocol.ValidatePayload(value: any, budgetName: string?): (boolean, string?)   → Core.NetProtocol.md
+Gaxia.NetCodec.Encode(args: { [any]: any }, options: EncodeOptions?): (buffer, { any }?)   → Core.NetCodec.md
+Gaxia.NetCodec.MaxBytes(limits: DecodeLimits): number   → Core.NetCodec.md
+Gaxia.NetCodec.RefsBytes(list: { any }?): number   → Core.NetCodec.md
+Gaxia.NetCodec.WireRefs(list: { any }?): { [string]: any }?   → Core.NetCodec.md
+Gaxia.NetCodec.Decode(message: any, messageRefs: any, key: number?, limits: DecodeLimits?): ({ [any]: any }, number?)   → Core.NetCodec.md
+Gaxia.NetCodec.PackBatch(records: { BatchRecord }): (buffer, { [string]: any }?)   → Core.NetCodec.md
+Gaxia.NetCodec.UnpackBatch(packed: any, packedRefs: any): { BatchRecord }   → Core.NetCodec.md
 Gaxia.RemoteObfuscator.Encode(key: number, value: any, nonce: number?): { any }   → Core.RemoteObfuscator.md
 Gaxia.RemoteObfuscator.Decode(key: number, envelope: any, limits: DecodeLimits?): any   → Core.RemoteObfuscator.md
 GaxiaServer.Data.Get(player: Player, key: string?): any   → Data.md
@@ -120,6 +127,7 @@ GaxiaServer.Data.Set(player: Player, key: string, value: any): boolean   → Dat
 GaxiaServer.Data.WaitFor(player: Player, timeout: number?): any   → Data.md
 GaxiaServer.Data.IsLoaded(player: Player): boolean   → Data.md
 GaxiaServer.Data.Save(player: Player): ()   → Data.md
+GaxiaServer.Data.SaveAndWait(player: Player, isSaved: (savedData: { [string]: any }) -> boolean): boolean   → Data.md
 GaxiaServer.Data.SetDefaults(defaults: { [string]: any }): boolean   → Data.md
 GaxiaServer.Data.OnLoaded : Signal<Player, PlayerData>   → Data.md
 GaxiaServer.Data.OnReleased : Signal<Player>   → Data.md
@@ -150,6 +158,7 @@ GaxiaServer.Memory.IsUsingFallback(): boolean   → Memory.md
 GaxiaServer.Memory.MapSet(mapName: string, key: string, value: any, ttl: number, sortKey: number?): boolean   → Memory.md
 GaxiaServer.Memory.MapGet(mapName: string, key: string): any   → Memory.md
 GaxiaServer.Memory.MapRemove(mapName: string, key: string): boolean   → Memory.md
+GaxiaServer.Memory.MapUpdate(mapName: string, key: string, transform: (value: any, sortKey: number?) -> (any, number?), ttl: number): (boolean, any)   → Memory.md
 GaxiaServer.Memory.MapRange(mapName: string, count: number, ascending: boolean?): { MapRangeEntry }   → Memory.md
 GaxiaServer.Memory.QueueAdd(queueName: string, value: any, ttl: number, priority: number?): boolean   → Memory.md
 GaxiaServer.Memory.QueueRead(queueName: string, count: number): ({ any }, string?)   → Memory.md
@@ -174,6 +183,7 @@ GaxiaServer.Economy.Transfer(from: Player, to: Player, currency: string, amount:
 GaxiaServer.Economy.GetMaxTransaction(): number   → Economy.md
 GaxiaServer.Economy.GetMaxBalance(): number   → Economy.md
 GaxiaServer.Economy.OnTransaction : Signal<Player, string, number, number, TransactionKind>   → Economy.md
+GaxiaServer.Item.GetMaxItemCount(): number   → Item.md
 GaxiaServer.Item.Give(player: Player, itemId: string, count: number?): (boolean, number?)   → Item.md
 GaxiaServer.Item.Remove(player: Player, itemId: string, count: number?): boolean   → Item.md
 GaxiaServer.Item.Has(player: Player, itemId: string, count: number?): boolean   → Item.md
@@ -212,8 +222,10 @@ GaxiaServer.Monetization.RegisterProduct(productId: number, grantFn: GrantFn): (
 GaxiaServer.Monetization.PromptProduct(player: Player, productId: number): ()   → Monetization.md
 GaxiaServer.Monetization.PromptGamePass(player: Player, gamePassId: number): ()   → Monetization.md
 GaxiaServer.Monetization.OwnsGamePass(player: Player, gamePassId: number): boolean   → Monetization.md
+GaxiaServer.Monetization.HasPurchasedGamePass(player: Player, gamePassId: number): boolean   → Monetization.md
 GaxiaServer.Monetization.OnPurchase : Signal<Player, number, ReceiptInfo>   → Monetization.md
 GaxiaServer.Monetization.OnGamePassPurchased : Signal<Player, number>   → Monetization.md
+GaxiaServer.Monetization.OnGamePassTrialStarted : Signal<Player, number>   → Monetization.md
 GaxiaServer.Trade.Request(from: Player, to: Player): (string?, string?)   → Trade.md
 GaxiaServer.Trade.GetActiveTrade(player: Player): string?   → Trade.md
 GaxiaServer.Trade.GetTrade(tradeId: string): Trade?   → Trade.md
@@ -231,6 +243,10 @@ GaxiaServer.Loot.DefineTable(tableId: string, entries: { LootEntry }): ()   → 
 GaxiaServer.Loot.GetTable(tableId: string): { LootEntry }?   → Loot.md
 GaxiaServer.Loot.GetDropRates(tableId: string): { [string]: number }   → Loot.md
 GaxiaServer.Loot.GetPity(player: Player, tableId: string, item: string): number   → Loot.md
+GaxiaServer.Loot.GetOdds(tableId: string, player: Player?): { Odds }   → Loot.md
+GaxiaServer.Loot.DescribeOdds(tableId: string, player: Player?, nameOf: ((item: string) -> string)?): string   → Loot.md
+GaxiaServer.Loot.CanBuyPaidRandom(player: Player): (boolean, string?)   → Loot.md
+GaxiaServer.Loot.IsPaidRandomBlocked(player: Player): boolean   → Loot.md
 GaxiaServer.Loot.Roll(player: Player, tableId: string): Drop?   → Loot.md
 GaxiaServer.Loot.OnDrop : Signal<Player, string, string, boolean>   → Loot.md
 GaxiaServer.Codex.Register(entryId: string, def: EntryDef?): ()   → Codex.md
@@ -363,16 +379,34 @@ GaxiaServer.Interaction.Register(target: Instance, config: InteractionConfig): H
 GaxiaServer.Placement.SnapToGrid(worldPos: Vector3, cellSize: number, origin: Vector3?): Vector3   → Placement.md
 GaxiaServer.Placement.WorldToCell(plot: Plot, worldPos: Vector3): (number, number)   → Placement.md
 GaxiaServer.Placement.CellToWorld(plot: Plot, gx: number, gz: number, footprint: Vector2?): Vector3   → Placement.md
+GaxiaServer.Placement.AssignArea(player: Player, name: string, area: Area): ()   → Placement.md
+GaxiaServer.Placement.RemoveArea(player: Player, name: string): ()   → Placement.md
+GaxiaServer.Placement.GetAreas(player: Player): { [string]: Area }   → Placement.md
 GaxiaServer.Placement.AssignPlot(player: Player, plot: Plot): ()   → Placement.md
 GaxiaServer.Placement.GetPlot(player: Player): Plot?   → Placement.md
 GaxiaServer.Placement.DefineObject(objectId: string, def: ObjectDef): ()   → Placement.md
-GaxiaServer.Placement.CanPlace(player: Player, objectId: string, gx: number, gz: number, rot: number?): (boolean, string)   → Placement.md
-GaxiaServer.Placement.Place(player: Player, objectId: string, gx: number, gz: number, rot: number?): (string?, string?)   → Placement.md
+GaxiaServer.Placement.CanPlace(player: Player, objectId: string, gx: number, gz: number, rot: number?, area: string?, ignoreId: string?): (boolean, string)   → Placement.md
+GaxiaServer.Placement.Place(player: Player, objectId: string, gx: number, gz: number, rot: number?, area: string?): (string?, string?)   → Placement.md
+GaxiaServer.Placement.Move(player: Player, id: string, gx: number, gz: number, rot: number?, area: string?): (boolean, string?)   → Placement.md
 GaxiaServer.Placement.Remove(player: Player, placementId: string): boolean   → Placement.md
 GaxiaServer.Placement.GetPlacements(player: Player): { Placement }   → Placement.md
 GaxiaServer.Placement.Rebuild(player: Player): number   → Placement.md
 GaxiaServer.Placement.OnPlace : Signal<Player, Placement>   → Placement.md
-GaxiaServer.Placement.OnRemove : Signal<Player, Placement>   → Placement.md
+GaxiaServer.Placement.OnRemove : Signal<Player, Placement, string>   → Placement.md
+GaxiaServer.Placement.OnMove : Signal<Player, Placement, Placement>   → Placement.md
+Gaxia.PlacementRules.Footprint(def: ObjectDef?, rot: number): (number, number)   → Placement.md
+Gaxia.PlacementRules.Check(state: RulesState, objectId: string, area: string, gx: number, gz: number, rot: number, ignoreId: string?): (boolean, string)   → Placement.md
+Gaxia.PlacementRules.CellToWorld(area: Area, gx: number, gz: number, fw: number, fd: number, rot: number): CFrame   → Placement.md
+Gaxia.PlacementRules.WorldToCell(area: Area, worldPos: Vector3): (number, number)   → Placement.md
+Gaxia.Placement.GetAreas(): { [string]: Area }   → Placement.md
+Gaxia.Placement.GetPlacements(): { Placement }   → Placement.md
+Gaxia.Placement.CanPlace(objectId: string, gx: number, gz: number, rot: number?, area: string?, ignoreId: string?): (boolean, string)   → Placement.md
+Ghost.new(opts: GhostOptions): Ghost   → Placement.md
+Ghost:Rotate(): ()   → Placement.md
+Ghost:SetCell(area: string, gx: number, gz: number): ()   → Placement.md
+Ghost:Get(): (string, number, number, number, boolean, string)   → Placement.md
+Ghost:Destroy(): ()   → Placement.md
+Gaxia.Placement.Changed : Signal<()>   → Placement.md
 GaxiaServer.Visit.Start(visitor: Player, hostUserId: number): boolean   → Visit.md
 GaxiaServer.Visit.End(visitor: Player): ()   → Visit.md
 GaxiaServer.Visit.IsVisiting(visitor: Player): boolean   → Visit.md
@@ -412,6 +446,7 @@ GaxiaServer.Pet.RemovePet(player: Player, id: string): (boolean, RemoveResult)  
 GaxiaServer.Pet.BuyEgg(player: Player, eggId: string?): (boolean, string)   → Pet.md
 GaxiaServer.Pet.Equip(player: Player, uid: string): (boolean, EquipResult)   → Pet.md
 GaxiaServer.Pet.Unequip(player: Player, uid: string): (boolean, UnequipResult)   → Pet.md
+GaxiaServer.Pet.GetOddsText(eggId: string?, player: Player?): string   → Pet.md
 GaxiaServer.Pet.Snapshot(player: Player): PetSnapshot   → Pet.md
 GaxiaServer.Pet.RegisterPet(def: PetRegistration): (boolean, string?)   → Pet.md
 GaxiaServer.Pet.RegisterEgg(def: EggRegistration): (boolean, string?)   → Pet.md
@@ -520,7 +555,7 @@ GaxiaServer.Party.Join(player: any, partyId: string): (boolean, string)   → Pa
 GaxiaServer.Party.Leave(player: any): ()   → Party.md
 GaxiaServer.Party.Disband(leader: any): boolean   → Party.md
 GaxiaServer.Party.QueueForMatch(partyId: string, matchType: string, placeId: number): (boolean, string)   → Party.md
-GaxiaServer.Party.Unqueue(partyId: string, matchType: string): ()   → Party.md
+GaxiaServer.Party.Unqueue(partyId: string, matchType: string): (boolean, string?)   → Party.md
 GaxiaServer.Party.PollMatch(matchType: string, neededPlayers: number): MatchResult?   → Party.md
 GaxiaServer.Party.StartMatch(partyId: string, placeId: number): (boolean, any)   → Party.md
 GaxiaServer.Party.Invite(leader: any, targetUserId: number): (boolean, string?)   → Party.md
@@ -549,7 +584,6 @@ GaxiaServer.AntiCheat.OnFlag : Signal<Player, string, Types.Severity | string, n
 GaxiaServer.AntiCheat.OnAction : Signal<Player, string, Types.ActionKind, number, Types.EvidenceSource>   → AntiCheat.md
 GaxiaServer.AntiCheat.Animation.Allow(id: string)   → AntiCheat.md
 GaxiaServer.AntiCheat.Combat.RegisterDamage(victim: Player | Humanoid, amount: number): ()   → AntiCheat.md
-GaxiaServer.AntiCheat.RemoteRate.Wrap(remote: RemoteEvent): RemoteEvent   → AntiCheat.md
 GaxiaServer.AntiCheat.Stat.Expect(player: Player, statName: string, newValue: number)   → AntiCheat.md
 GaxiaServer.Journal.WarnSink(entry: Entry): ()   → Journal.md
 GaxiaServer.Journal.SetSink(fn: (entry: Entry) -> ()): ()   → Journal.md
@@ -599,6 +633,26 @@ GaxiaServer.Webhook.Embed(opts: EmbedOpts): Embed   → Webhook.md
 GaxiaServer.Webhook.Discord(channel: string, opts: DiscordOpts): boolean   → Webhook.md
 GaxiaServer.Webhook.OnSend : Signal<string, boolean>   → Webhook.md
 GaxiaServer.Webhook.OnError : Signal<string, string>   → Webhook.md
+RoundClass.Start(self: Round): ()   → Round.md
+RoundClass.NextPhase(self: Round): ()   → Round.md
+RoundClass.GoTo(self: Round, phase: string, wave: number?): ()   → Round.md
+RoundClass.End(self: Round, result: any?): ()   → Round.md
+RoundClass.TimeLeft(self: Round): number   → Round.md
+RoundClass.IsRunning(self: Round): boolean   → Round.md
+RoundClass.AddPlayer(self: Round, player: Player): ()   → Round.md
+RoundClass.RemovePlayer(self: Round, player: Player): ()   → Round.md
+RoundClass.GetPlayers(self: Round): { Player }   → Round.md
+GaxiaServer.Round.new(def: RoundDef): Round   → Round.md
+GaxiaServer.Round.Get(name: string): Round?   → Round.md
+GaxiaServer.Round.All(): { Round }   → Round.md
+Debug.Skip(name: string): boolean   → Round.md
+Debug.GoTo(name: string, phase: string, wave: number?): boolean   → Round.md
+Debug.Freeze(name: string, on: boolean): boolean   → Round.md
+Debug.SetLengths(name: string, lengths: { [string]: number }): boolean   → Round.md
+GaxiaServer.Round.Created : Signal<Round>   → Round.md
+Gaxia.Round.Watch(name: string): View?   → Round.md
+Gaxia.Round.Mine(): { View }   → Round.md
+Gaxia.Round.Added : Signal<string>   → Round.md
 Gaxia.Input.Bind(name : string, keys : { InputKey }, callback : (name: string, state: ActionState) -> ()): ()   → Input.md
 Gaxia.Input.Unbind(name: string): ()   → Input.md
 Gaxia.Input.Rebind(name: string, newKeys: { InputKey }): boolean   → Input.md
@@ -608,6 +662,33 @@ Gaxia.Camera.GetCamera(): Camera   → Camera.md
 Gaxia.Camera.Shake(intensity: number, duration: number): ()   → Camera.md
 Gaxia.Camera.SetFOV(fov: number, duration: number?): ()   → Camera.md
 Gaxia.Camera.ResetFOV(duration: number?): ()   → Camera.md
+Gaxia.Camera.StartRig(config: RigConfig): ()   → Camera.md
+Gaxia.Camera.StopRig(): ()   → Camera.md
+Gaxia.Camera.IsRigRunning(): boolean   → Camera.md
+Gaxia.Camera.Pan(screenDelta: Vector2): ()   → Camera.md
+Gaxia.Camera.SetFocus(v: Vector3): ()   → Camera.md
+Gaxia.Camera.GetFocus(): Vector3   → Camera.md
+Gaxia.Camera.SetZoom(z: number): ()   → Camera.md
+Gaxia.Camera.GetZoom(): number   → Camera.md
+Gaxia.CameraRigMath.BaseDistance(viewWidth: number, fovDeg: number, aspect: number): number   → Camera.md
+Gaxia.CameraRigMath.PanStuds(screenDelta: Vector2, distance: number, fovDeg: number, viewportY: number, pitchDeg: number): Vector2   → Camera.md
+Gaxia.CameraRigMath.Clamp(focus: Vector3, bounds: Bounds): Vector3   → Camera.md
+Gaxia.CameraRigMath.CameraCFrame(focus: Vector3, pitchDeg: number, yawDeg: number, distance: number): CFrame   → Camera.md
+Gaxia.Pointer.AddGrabber(name: string, fn: (Vector2) -> boolean, priority: number?): () -> ()   → Pointer.md
+Gaxia.Pointer.Claim(name: string): ()   → Pointer.md
+Gaxia.Pointer.Configure(opts: PointerOptions): ()   → Pointer.md
+Gaxia.Pointer.SetEnabled(on: boolean): ()   → Pointer.md
+Gaxia.Pointer.IsEnabled(): boolean   → Pointer.md
+Gaxia.Pointer.ToWorldPlane(screenPos: Vector2, y: number): Vector3?   → Pointer.md
+Gaxia.Pointer.Raycast(screenPos: Vector2, params: RaycastParams?): RaycastResult?   → Pointer.md
+Gaxia.PointerGestures.new(dragPixels: number, tapSeconds: number): Tracker   → Pointer.md
+Tracker.SetLimits(self: Tracker, dragPixels: number, tapSeconds: number): ()   → Pointer.md
+Tracker.Begin(self: Tracker, pos: Vector2, t: number, owner: string?): { GestureEvent }   → Pointer.md
+Tracker.Move(self: Tracker, pos: Vector2, t: number): { GestureEvent }   → Pointer.md
+Tracker.End(self: Tracker, pos: Vector2, t: number): { GestureEvent }   → Pointer.md
+Tracker.Claim(self: Tracker, owner: string, pos: Vector2): { GestureEvent }   → Pointer.md
+Tracker.CancelForPinch(self: Tracker): { GestureEvent }   → Pointer.md
+Tracker.SetFingers(self: Tracker, n: number): ()   → Pointer.md
 Gaxia.Sound.Preload(soundIds: { string }): ()   → Sound.md
 Gaxia.Sound.Play(soundId: string, props: SoundProps?): Sound   → Sound.md
 Gaxia.Sound.PlayOnce(soundId: string, props: SoundProps?): ()   → Sound.md
@@ -920,20 +1001,4 @@ Gaxia.TestRunner.Expect(actual: any): Expectation   → TestRunner.md
 Gaxia.TestRunner.Suite(name: string, build: (suite: Suite) -> ()): Result   → TestRunner.md
 Gaxia.TestRunner.RunAll(suites: { (suite: Suite) -> () }): { Result }   → TestRunner.md
 Gaxia.MockPlayer.new(opts: MockPlayerOpts?): MockPlayerObj   → MockPlayer.md
-Gaxia.Maid.new(): Maid   → Maid.md
-Gaxia.Maid:GiveTask(task: Task): Task   → Maid.md
-Gaxia.Maid:GiveBindToRenderStep(name: string, priority: number, fn: (dt: number) -> ()): ()   → Maid.md
-Gaxia.Maid:DoCleaning(): ()   → Maid.md
-Gaxia.Maid:Destroy(): ()   → Maid.md
-Gaxia.Janitor.new(): Janitor   → Janitor.md
-Gaxia.Janitor.Is(object: any): boolean   → Janitor.md
-Gaxia.Janitor:AddObject<T, A...>(constructor: {new: (A...) -> T}, methodName: BooleanOrString?, index: any?, ...: A...): T   → Janitor.md
-Gaxia.Janitor:AddPromise<T...>(promiseObject: Promise<T...>, index: unknown?): Promise<T...>   → Janitor.md
-Private:RemoveNoClean(index: any): Janitor   → Janitor.md
-Gaxia.Janitor:RemoveList(...: any): Janitor   → Janitor.md
-Gaxia.Janitor:RemoveListNoClean(...: any): Janitor   → Janitor.md
-Gaxia.Janitor:GetAll(): {[any]: any}   → Janitor.md
-Gaxia.Janitor:Destroy(): ()   → Janitor.md
-Gaxia.Janitor:LinkToInstances(...: Instance): Janitor   → Janitor.md
-Gaxia.ComponentLegacy.Bind(tag: string, handlers: Handlers): Binding   → ComponentLegacy.md
 ```

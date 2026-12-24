@@ -9,7 +9,7 @@
 bl_info = {
     "name": "Gaxia RBX Tools Blender Bridge",
     "author": "Gaxia RBX Tools",
-    "version": (8, 4, 1),
+    "version": (8, 14, 1),
     "blender": (4, 5, 0),
     "location": "View3D > Sidebar > Gaxia RBX Tools",
     "description": "Bridge Blender to the Gaxia RBX Tools Blender server (port 8766).",
@@ -26,6 +26,7 @@ import math
 import os
 import queue
 import random
+import re
 import threading
 import time
 import urllib.error
@@ -34,17 +35,25 @@ import urllib.request
 import bpy  # first: outside Blender's own interpreter, bmesh only exists after bpy loads
 import bmesh
 import mathutils
+import numpy as np
 from mathutils import Euler, Matrix, Quaternion, Vector
 
-ADDON_VERSION = "8.4.1"
+ADDON_VERSION = "8.14.1"
 
 # -- Config ------------------------------------------------------------------
 PORT = int(os.environ.get("BLENDER_MCP_PORT", "8766"))
 SERVER_URL = f"http://127.0.0.1:{PORT}"
 AUTH_TOKEN = os.environ.get("BLENDER_MCP_TOKEN", "").strip()
+BACKGROUND = bpy.app.background  # read here: the poll thread never touches bpy
 POLL_INTERVAL = 0.5
 ROBLOX_TRIANGLE_LIMIT = 20000
 ROBLOX_TEXTURE_LIMIT = 1024
+# create.roblox.com/docs/art/modeling/texture-specifications: "Resolution" says 4096, "UV mapping" and the PBR budget 1024
+TEXTURE_LIMIT_NOTE = "Roblox takes images up to 4096x4096, but its docs give 1024x1024 as the most for a mesh's texture map"
+ROBLOX_INFLUENCE_LIMIT = 4  # bones per vertex
+EDITABLE_MESH_VERTEX_LIMIT = 60000  # what the import without Open Cloud builds; no limit is documented for files
+MIN_WEIGHT = 0.001  # what counts as moved by a bone, in bind and check
+HEAVY_BONES = 64  # used by one mesh: our advice, Roblox documents no limit
 
 _work = queue.Queue()  # (request_id, command_dict) from the poll thread
 _running = False
@@ -54,7 +63,8 @@ _last_poll_ok = 0.0
 
 # -- HTTP helpers (daemon thread only - never touch bpy here) -----------------
 def _headers():
-    h = {"Content-Type": "application/json"}
+    # The mode tells the server a window from a Blender it started without one.
+    h = {"Content-Type": "application/json", "x-blender-mode": "background" if BACKGROUND else "window"}
     if AUTH_TOKEN:
         h["x-mcp-token"] = AUTH_TOKEN
     return h
@@ -84,10 +94,15 @@ def _encode(result):
 def _post_result(rid, result):
     data = _encode(result).encode("utf-8")
     req = urllib.request.Request(SERVER_URL + "/result/" + rid, data=data, headers=_headers(), method="POST")
-    try:
-        urllib.request.urlopen(req, timeout=15).read()
-    except Exception as e:
-        print(f"[Gaxia RBX Tools Blender] post failed: {e}")
+    for wait in (0.5, 1, 2, None):  # the server drops a result it already has
+        try:
+            urllib.request.urlopen(req, timeout=15).read()
+            return
+        except Exception as e:
+            print(f"[Gaxia RBX Tools Blender] post failed: {e}")
+            if wait is None or isinstance(e, urllib.error.HTTPError):  # it answered: no use to repeat
+                return
+            time.sleep(wait)
 
 
 def _post_result_async(rid, result):
@@ -120,10 +135,16 @@ class UserError(Exception):
     """A problem with the request; reported to the caller as {error}."""
 
 
+def _is_scale_ref(o):
+    return bool(o.get("gaxia_scale_ref"))
+
+
 def _obj(name):
     o = bpy.data.objects.get(name) if isinstance(name, str) else None
     if o is None:
         raise UserError(f"object not found: {name}")
+    if _is_scale_ref(o):
+        raise UserError(f"{name} is the scale reference: show or hide it with blender_view dummy")
     return o
 
 
@@ -220,6 +241,8 @@ def _world_bounds(objs):
             continue
         for c in o.bound_box:
             w = o.matrix_world @ Vector(c)
+            if not all(map(math.isfinite, w)):
+                continue
             lo = Vector((min(lo.x, w.x), min(lo.y, w.y), min(lo.z, w.z)))
             hi = Vector((max(hi.x, w.x), max(hi.y, w.y), max(hi.z, w.z)))
             found = True
@@ -367,9 +390,11 @@ def _obj_summary(o):
 
 
 def scene_list(p):
-    objs = list(bpy.context.scene.objects)
+    objs = [o for o in bpy.context.scene.objects if not _is_scale_ref(o)]
+    ref = _scale_ref()
     return {"objects": [_obj_summary(o) for o in objs[:200]], "count": len(objs),
-            "truncated": len(objs) > 200 or None}
+            "truncated": len(objs) > 200 or None,
+            "scale_reference": None if ref is None else "hidden" if ref.users_collection[0].hide_render else "shown"}
 
 
 def scene_inspect(p):
@@ -511,8 +536,9 @@ def scene_delete(p):
 def scene_clear(p):
     if p.get("confirm") is not True:
         raise UserError("pass confirm: true")
-    n = len(bpy.data.objects)
-    for o in list(bpy.data.objects):
+    objs = [o for o in bpy.data.objects if not _is_scale_ref(o)]
+    n = len(objs)
+    for o in objs:
         bpy.data.objects.remove(o, do_unlink=True)
     for block in (bpy.data.meshes, bpy.data.materials, bpy.data.armatures, bpy.data.actions):
         for item in list(block):
@@ -523,13 +549,18 @@ def scene_clear(p):
 
 def scene_undo(p):
     steps = max(1, min(50, int(p.get("steps", 1))))
-    done = 0
-    for _ in range(steps):
+    # Blender can crash in an undo when a collection was added since the newest step. The dummy's
+    # has its own step; for anything else without one, the scene as it is goes on top, and off
+    # again first.
+    _undo_push("MCP before undo")
+    done = -1
+    for _ in range(steps + 1):
         try:
             bpy.ops.ed.undo()
             done += 1
         except Exception:
             break
+    done = max(0, done)
     return {"ok": done > 0, "undone": done}
 
 
@@ -567,6 +598,8 @@ def _make_torus(bm, segments):
 def model_primitive(p):
     kind = p["kind"]
     seg = max(3, int(p.get("segments", 16)))
+    if seg > MAX_SEGMENTS:
+        raise UserError(f"segments is {MAX_SEGMENTS} at most")
     size = _vec(p.get("size"), default=Vector((2, 2, 0)) if kind == "plane" else Vector((2, 2, 2)))
     bm = bmesh.new()
     if kind == "cube":
@@ -896,6 +929,8 @@ def material_set(p):
     o = _mesh(p["name"])
     faces = _select_faces(o, p.get("faces", "all"))
     mname = p.get("material") or f"{o.name}_Mat"
+    if mname in [name for name, _ in SCALE_REF_MATERIALS]:
+        raise UserError(f"{mname} belongs to the scale reference: show or hide it with blender_view dummy")
     mat = bpy.data.materials.get(mname) or bpy.data.materials.new(mname)
     bsdf = _principled(mat)
     if p.get("color") is not None:
@@ -1025,7 +1060,7 @@ def material_texture(p):
         poly.material_index = 0
     out = {"ok": True, "material": mat.name, "image": img.name, "size": list(img.size)}
     if max(img.size) > ROBLOX_TEXTURE_LIMIT:
-        out["warning"] = f"Roblox downsizes textures above {ROBLOX_TEXTURE_LIMIT}px"
+        out["warning"] = TEXTURE_LIMIT_NOTE
     if unwrap_note:
         out["note"] = unwrap_note
     return out
@@ -1142,7 +1177,7 @@ def anim_bind(p):
         groups = {g.index: g.name for g in m.vertex_groups}
         for v in m.data.vertices:
             for g in v.groups:
-                if g.weight > 0.001:
+                if g.weight > MIN_WEIGHT:
                     weighted.add(groups.get(g.group))
         unweighted = sorted(n for n in bone_names if n not in weighted)
         report.append({"mesh": m.name, "bones_without_weights": unweighted[:30] or None})
@@ -1249,10 +1284,35 @@ VIEW_EULERS = {
 }
 
 
+MAX_VIEWS_RESOLUTION = 1024  # of each image when a render takes several views
+MAX_IMAGE_CHARS = 7 * 1024 * 1024  # base64 in one reply: the bridge takes 8 MB
+MAX_FRAME = 1048574  # Blender's own limit
+MAX_SEGMENTS = 128  # 512 on a sphere takes Blender 20 s
+
+
 def _targets(p):
     if p.get("names"):
         return [_obj(n) for n in p["names"]]
     return [o for o in bpy.context.scene.objects if o.type == "MESH" and o.visible_get()]
+
+
+def _frame_box(p, objs):
+    """World bounds of what a view shows: `objs`, and without `names` also what the model instances."""
+    lo, hi = _world_bounds(objs)
+    if p.get("names"):
+        return lo, hi
+    more_lo, more_hi = _model_bounds(instances_only=True)
+    if more_lo is None:
+        return lo, hi
+    if lo is None:
+        return Vector(more_lo), Vector(more_hi)
+    return Vector(np.minimum(lo, more_lo)), Vector(np.maximum(hi, more_hi))
+
+
+def _textured(objs, instances=True):
+    def has(o):
+        return o.type == "MESH" and any(_material_images(s.material) for s in o.material_slots)
+    return any(map(has, objs)) or (instances and any(has(inst.object) for inst in _instances()))
 
 
 def _find_view3d():
@@ -1271,100 +1331,255 @@ def _read_png(path):
         return base64.b64encode(f.read()).decode("ascii")
 
 
+@contextlib.contextmanager
+def _picture(render):
+    """Settings for writing PNGs and nothing else, put back after. The owner's compositor may have
+    File Output nodes, and a stamp puts the path of the open .blend in the image's metadata."""
+    off = ["use_compositing", "use_sequencer", *(n for n in render.bl_rna.properties.keys() if n.startswith("use_stamp"))]
+    out = render.image_settings
+    with _put_back((render, ["filepath", *off]), (out, ["media_type", "file_format", "color_mode", "color_depth"])):
+        for name in off:
+            setattr(render, name, False)
+        if hasattr(out, "media_type"):  # Blender 5: PNG isn't offered while it is VIDEO
+            out.media_type = "IMAGE"
+        out.file_format = "PNG"
+        out.color_depth = "8"
+        yield
+
+
+def _write_to(render, path):
+    """Where the next picture goes; an old one there must not pass for it."""
+    if os.path.exists(path):
+        os.remove(path)
+    render.filepath = path
+
+
+def _shot(p, objs, view):
+    """The box a picture frames, and whether the scale dummy is left out of it: it stands between
+    the model and the `left` camera, and isn't one of the `names`."""
+    out = view == "left" or bool(p.get("names"))
+    lo, hi = _frame_box(p, [o for o in objs if not _is_scale_ref(o)] if out else objs)
+    if lo is None and out and not p.get("names"):  # there is nothing but the dummy
+        return *_frame_box(p, objs), False
+    return lo, hi, out
+
+
+def _draw_viewport(win, area, region):
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.render.opengl(write_still=True, view_context=True)
+
+
 def view_screenshot(p):
     win, area, region = _find_view3d()
-    if area is None:
+    if area is None or BACKGROUND:
         raise UserError("no 3D viewport window (Blender is running without a UI); use blender_view render")
     r3d = area.spaces.active.region_3d
     objs = _targets(p)
+    _place_scale_ref()
     view = p.get("view", "iso")
     if view in VIEW_EULERS:
         r3d.view_rotation = Euler([math.radians(a) for a in VIEW_EULERS[view]], "XYZ").to_quaternion()
-    lo, hi = _world_bounds(objs)
+    lo, hi, no_dummy = _shot(p, objs, view)
     if lo is not None:
         r3d.view_location = (lo + hi) / 2
         r3d.view_distance = max((hi - lo).length, 1.0) * 1.4
     path = os.path.join(bpy.app.tempdir, "mcp_shot.png")
-    scene = bpy.context.scene
-    prev = scene.render.filepath
-    try:
-        scene.render.filepath = path
-        with bpy.context.temp_override(window=win, area=area, region=region):
-            bpy.ops.render.opengl(write_still=True, view_context=True)
+    render, ref = bpy.context.scene.render, _scale_ref()
+    dummy = ref.users_collection[:1] if ref and no_dummy else ()
+    with _put_back(*((coll, ["hide_viewport"]) for coll in dummy)), _picture(render):
+        for coll in dummy:
+            coll.hide_viewport = True
+        bpy.context.view_layer.update()
+        _write_to(render, path)
+        _draw_viewport(win, area, region)
         data = _read_png(path)
-    finally:
-        scene.render.filepath = prev
     return {"ok": True, "view": view, "image_base64": data, "mime": "image/png"}
 
 
-def view_render(p):
-    objs = _targets(p)
-    lo, hi = _world_bounds(objs)
-    if lo is None:
-        raise UserError("nothing to render")
-    scene = bpy.context.scene
-    view = p.get("view", "iso")
-    rot = Euler([math.radians(a) for a in VIEW_EULERS.get(view, VIEW_EULERS["iso"])], "XYZ")
-    center = (lo + hi) / 2
-    radius = max((hi - lo).length / 2, 0.1)
-    res = max(64, min(2048, int(p.get("resolution", 768))))
+@contextlib.contextmanager
+def _put_back(*kept):
+    """Sets each (owner, names of its properties) back as it was, in this order."""
+    kept = [(owner, name, getattr(owner, name)) for owner, names in kept for name in names if hasattr(owner, name)]
+    try:
+        yield
+    finally:
+        for owner, name, value in kept:
+            with contextlib.suppress(Exception):
+                setattr(owner, name, value)
 
+
+def _animated_values():
+    """(owner, name, value) of every animated property as it is now, also when that isn't keyed."""
+    out = []
+    for data in bpy.data.user_map():
+        for block in (data, getattr(data, "node_tree", None)):
+            anim = getattr(block, "animation_data", None)
+            if anim is None:
+                continue
+            actions = {anim.action, *(strip.action for track in anim.nla_tracks for strip in track.strips)} - {None}
+            for path in {fc.data_path for action in actions for fc in _action_fcurves(action)}:
+                with contextlib.suppress(Exception):  # a path this block doesn't have
+                    if path.endswith('"]'):  # a custom property
+                        owner, name = path[:path.rindex('["')], path[path.rindex('["'):]
+                    else:
+                        owner, _, name = path.rpartition(".")
+                    owner = block.path_resolve(owner) if owner else block
+                    out.append((owner, name, _plain(owner.path_resolve(name))))
+    return out
+
+
+def _plain(value):
+    return value if isinstance(value, (bool, int, float, str)) else tuple(value)
+
+
+@contextlib.contextmanager
+def _at_frame(scene, frame):
+    """The scene posed at `frame`; then the frame, the dummy and what wasn't keyed yet go back.
+
+    Without a frame, as it is now: a render applies the keys again, so they are muted for it and a pose
+    that has no key yet is drawn and kept."""
+    current, subframe = scene.frame_current, scene.frame_subframe
+    ref = _scale_ref() if frame is not None else None
+    stood = ref and ref.matrix_world.copy()
+    values = _animated_values()
+    muted = [] if frame is not None else [fc for action in bpy.data.actions for fc in _action_fcurves(action) if not fc.mute]
+    try:
+        if frame is not None:
+            scene.frame_set(frame)
+        for fc in muted:
+            with contextlib.suppress(Exception):  # a linked action
+                fc.mute = True
+        yield
+    finally:
+        for fc in muted:
+            with contextlib.suppress(Exception):
+                fc.mute = False
+        if frame is not None:
+            scene.frame_set(current, subframe=subframe)
+        elif muted:
+            bpy.context.view_layer.update()  # applies the keys, before the values below go back
+        for owner, name, value in values:
+            with contextlib.suppress(Exception):
+                if _plain(owner.path_resolve(name)) == value:
+                    continue
+                if name.startswith("["):
+                    owner[name[2:-2]] = value
+                else:
+                    setattr(owner, name, value)
+        if ref:
+            ref.matrix_world = stood
+        bpy.context.view_layer.update()
+
+
+def _reply_images(paths):
+    """The base64 of the PNGs, or of JPEGs of them when the bridge wouldn't take the PNGs. And the MIME type."""
+    data = [_read_png(path) for path in paths]
+    if sum(map(len, data)) <= MAX_IMAGE_CHARS:
+        return data, "image/png"
+    data = []
+    for path in paths:
+        img = bpy.data.images.load(path)
+        try:
+            img.pixels[0]  # reads the file, which sets file_format
+            img.file_format = "JPEG"
+            img.save(filepath=path + ".jpg", quality=80)
+        finally:
+            bpy.data.images.remove(img)
+        data.append(_read_png(path + ".jpg"))
+    if sum(map(len, data)) > MAX_IMAGE_CHARS:
+        raise UserError("the images are too large to send: use a lower resolution or fewer views")
+    return data, "image/jpeg"
+
+
+def _resolution(p, default):
+    res = p.get("resolution", default)
+    if type(res) not in (int, float) or not math.isfinite(res):
+        raise UserError("resolution must be a number of pixels")
+    return max(64, int(res))
+
+
+def view_render(p):
+    views, frame = p.get("views"), p.get("frame")
+    if views is None:
+        shots = [p.get("view", "iso")]
+        res = min(2048, _resolution(p, 768))
+    else:
+        if not isinstance(views, list) or not 1 <= len(views) <= 4 or any(v not in VIEW_EULERS for v in views):
+            raise UserError(f"views must be a list of 1 to 4 of {', '.join(VIEW_EULERS)}")
+        if p.get("view") is not None:
+            raise UserError("give view or views, not both")
+        shots = views
+        res = _resolution(p, 512)
+        if res > MAX_VIEWS_RESOLUTION:
+            raise UserError(f"with views, resolution is {MAX_VIEWS_RESOLUTION} at most; render one `view` for a larger image")
+    if frame is not None and (type(frame) is not int or abs(frame) > MAX_FRAME):
+        raise UserError(f"frame must be a whole number, {-MAX_FRAME} to {MAX_FRAME}")
+    scene = bpy.context.scene
+    render, shading = scene.render, scene.display.shading
+    paths = [os.path.join(bpy.app.tempdir, f"mcp_render_{i}.png") for i in range(len(shots))]
+    ref = _scale_ref()
+    dummy = [coll for coll in ref.users_collection[:1] if not coll.hide_render] if ref else []
     cam_data = bpy.data.cameras.new("MCP_RenderCam")
     cam = bpy.data.objects.new("MCP_RenderCam", cam_data)
-    _link(cam)
-    forward = rot.to_matrix() @ Vector((0, 0, -1))
-    if p.get("ortho"):
-        cam_data.type = "ORTHO"
-        cam_data.ortho_scale = radius * 2.2
-        dist = radius * 4
-    else:
-        cam_data.lens = 50
-        fov = cam_data.angle
-        dist = radius / math.sin(fov / 2) * 1.1
-    cam_data.clip_end = max(1000.0, dist * 4)
-    cam.location = center - forward * dist
-    cam.rotation_euler = rot
-
-    saved = {
-        "camera": scene.camera, "engine": scene.render.engine, "x": scene.render.resolution_x,
-        "y": scene.render.resolution_y, "pct": scene.render.resolution_percentage, "path": scene.render.filepath,
-    }
-    path = os.path.join(bpy.app.tempdir, "mcp_render.png")
     try:
-        scene.camera = cam
-        scene.render.resolution_x = res
-        scene.render.resolution_y = res
-        scene.render.resolution_percentage = 100
-        scene.render.filepath = path
-        scene.render.image_settings.file_format = "PNG"
-        scene.render.engine = "BLENDER_WORKBENCH"
-        shading = scene.display.shading
-        has_tex = any(_material_images(s.material) for o in objs if o.type == "MESH" for s in o.material_slots)
-        shading.color_type = "TEXTURE" if has_tex else "MATERIAL"
-        shading.light = "STUDIO"
-        if bpy.app.background:
+        with _put_back(
+            *((marker, ["camera"]) for marker in scene.timeline_markers),  # sets scene.camera too: first
+            (scene, ["camera"]),
+            (render, ["engine", "resolution_x", "resolution_y", "resolution_percentage"]),
+            (shading, ["light", "color_type"]),
+            *((coll, ["hide_render"]) for coll in dummy),
+        ), _picture(render), _at_frame(scene, frame):
+            objs = _targets(p)
+            _place_scale_ref()
+            boxes = [_shot(p, objs, view) for view in shots]
+            if boxes[0][0] is None:
+                raise UserError("nothing to render")
+            _link(cam)
+            scene.camera = cam
+            for marker in scene.timeline_markers:  # a camera bound to one goes before scene.camera
+                marker.camera = None
+            render.resolution_x = render.resolution_y = res
+            render.resolution_percentage = 100
+            render.engine = "BLENDER_WORKBENCH"
+            shading.color_type = "TEXTURE" if _textured(objs, instances=not p.get("names")) else "MATERIAL"
+            shading.light = "STUDIO"
             # Headless Blender has no GPU context for Workbench: render on the CPU.
-            engine = "cycles"
-            _render_cycles(scene)
-        else:
-            engine = "workbench"
-            bpy.ops.render.render(write_still=True)
-        data = _read_png(path)
+            engine = "cycles" if bpy.app.background else "workbench"
+            with _cycles(scene) if engine == "cycles" else contextlib.nullcontext():
+                for view, (lo, hi, no_dummy), path in zip(shots, boxes, paths):
+                    center = (lo + hi) / 2
+                    radius = max((hi - lo).length / 2, 0.1)
+                    if p.get("ortho"):
+                        cam_data.type = "ORTHO"
+                        cam_data.ortho_scale = radius * 2.2
+                        dist = radius * 4
+                    else:
+                        cam_data.lens = 50
+                        dist = radius / math.sin(cam_data.angle / 2) * 1.1
+                    cam_data.clip_end = max(1000.0, dist * 4)
+                    for coll in dummy:
+                        coll.hide_render = no_dummy
+                    rot = Euler([math.radians(a) for a in VIEW_EULERS.get(view, VIEW_EULERS["iso"])], "XYZ")
+                    cam.location = center - rot.to_matrix() @ Vector((0, 0, -1)) * dist
+                    cam.rotation_euler = rot
+                    _write_to(render, path)
+                    bpy.ops.render.render(write_still=True)
+            images, mime = _reply_images(paths)
     finally:
-        scene.camera = saved["camera"]
-        scene.render.engine = saved["engine"]
-        scene.render.resolution_x, scene.render.resolution_y = saved["x"], saved["y"]
-        scene.render.resolution_percentage = saved["pct"]
-        scene.render.filepath = saved["path"]
         bpy.data.objects.remove(cam, do_unlink=True)
         bpy.data.cameras.remove(cam_data)
-    return {"ok": True, "view": view, "ortho": bool(p.get("ortho")), "resolution": res, "engine": engine,
-            "image_base64": data, "mime": "image/png"}
+    out = {"ok": True, "ortho": bool(p.get("ortho")), "resolution": res, "engine": engine}
+    if frame is not None:
+        out["frame"] = frame
+    if views is None:
+        return {**out, "view": shots[0], "image_base64": images[0], "mime": mime}
+    return {**out, "views": shots,
+            "images": [{"view": view, "image_base64": data, "mime": mime} for view, data in zip(shots, images)]}
 
 
-def _render_cycles(scene):
-    """Low-sample CPU render with a temporary sun and a gray world."""
-    saved = {"engine": scene.render.engine, "world": scene.world}
+@contextlib.contextmanager
+def _cycles(scene):
+    """Low-sample CPU renders with a temporary sun and a gray world."""
     sun_data = bpy.data.lights.new("MCP_Sun", type="SUN")
     sun_data.energy = 3.0
     sun = bpy.data.objects.new("MCP_Sun", sun_data)
@@ -1373,16 +1588,15 @@ def _render_cycles(scene):
     world = bpy.data.worlds.new("MCP_World")
     world.color = (0.18, 0.18, 0.2)
     try:
-        scene.world = world
-        scene.render.engine = "CYCLES"
-        scene.cycles.device = "CPU"
-        scene.cycles.samples = 16
-        with contextlib.suppress(Exception):
-            scene.cycles.use_denoising = False
-        bpy.ops.render.render(write_still=True)
+        with _put_back((scene, ["world"]), (scene.render, ["engine"]), (scene.cycles, ["device", "samples", "use_denoising"])):
+            scene.world = world
+            scene.render.engine = "CYCLES"
+            scene.cycles.device = "CPU"
+            scene.cycles.samples = 16
+            with contextlib.suppress(Exception):
+                scene.cycles.use_denoising = False
+            yield
     finally:
-        scene.render.engine = saved["engine"]
-        scene.world = saved["world"]
         bpy.data.objects.remove(sun, do_unlink=True)
         bpy.data.lights.remove(sun_data)
         bpy.data.worlds.remove(world)
@@ -1400,9 +1614,8 @@ def view_reference(p):
     if view not in REFERENCE_EULERS:
         raise UserError("reference view must be front, back, left, right, or top")
     name = p.get("name") or f"Ref_{view}"
-    old = bpy.data.objects.get(name)
-    if old is not None:
-        bpy.data.objects.remove(old, do_unlink=True)
+    if bpy.data.objects.get(name) is not None:
+        bpy.data.objects.remove(_obj(name), do_unlink=True)
     empty = bpy.data.objects.new(name, None)
     empty.empty_display_type = "IMAGE"
     empty.data = img
@@ -1422,10 +1635,268 @@ def view_reference(p):
             "note": "drawn behind the geometry; excluded from renders and exports"}
 
 
+# The scale dummy: a blocky R15 figure, 5 studs tall, facing -Y, its origin between its feet.
+SCALE_REF_LOCATION = (-4, 0, 0)  # with no model to stand beside; SCALE_REF_BOXES are built there
+SCALE_REF_OFFSET = 3  # from the model's left edge to the dummy's middle: half its width + 1 stud
+SCALE_REF_MATERIALS = [("ScaleRef_Grey", "#A3A2A5"), ("ScaleRef_Face", "#1B2A35")]
+SCALE_REF_BOXES = [
+    # size, center in the world, material
+    ((1, 1, 2), (-4.5, 0, 1), 0), ((1, 1, 2), (-3.5, 0, 1), 0),  # legs
+    ((2, 1, 2), (-4, 0, 3), 0),  # torso
+    ((1, 1, 2), (-5.5, 0, 3), 0), ((1, 1, 2), (-2.5, 0, 3), 0),  # arms
+    ((1.2, 1.2, 1), (-4, 0, 4.5), 0),  # head
+    ((0.6, 0.05, 0.3), (-4, -0.625, 4.6), 1),  # face plate
+]
+
+
+def _scale_ref():
+    return next((o for o in bpy.context.scene.objects if _is_scale_ref(o)), None)
+
+
+def _rendered_objects():
+    """The scene's objects a render draws, instances left out, without the scale dummy."""
+    def walk(layer):
+        if layer.collection.hide_render:
+            return
+        if not layer.exclude:  # its own objects only: a child has its own switch
+            yield from layer.collection.objects
+        for child in layer.children:
+            yield from walk(child)
+    objs = dict.fromkeys(walk(bpy.context.view_layer.layer_collection))
+    return [o for o in objs if not o.hide_render and not _is_scale_ref(o)]
+
+
+def _instanced(collection, drawn=True):
+    """(object, whether a render draws it) for all that an instance of the collection holds."""
+    drawn = drawn and not collection.hide_render
+    for o in collection.objects:
+        shown = drawn and not o.hide_render
+        yield o, shown
+        if o.instance_type == "COLLECTION" and o.instance_collection:
+            yield from _instanced(o.instance_collection, shown)
+    for child in collection.children:
+        yield from _instanced(child, drawn)
+
+
+def _points(mesh):
+    co = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.vertices.foreach_get("co", co)
+    return co.reshape(-1, 3)
+
+
+def _instances():
+    """Each mesh the model instances, as a depsgraph instance: read it before the next one."""
+    hidden = {}  # what draws instances -> the objects in its collection that a render leaves out
+    for o in _rendered_objects():
+        held = {}
+        if o.instance_type == "COLLECTION" and o.instance_collection:
+            for source, shown in _instanced(o.instance_collection):
+                held[source] = held.get(source, False) or shown
+        hidden[o] = {source for source, shown in held.items() if not shown}
+    for inst in bpy.context.evaluated_depsgraph_get().object_instances:
+        if not inst.is_instance or inst.object.type != "MESH":
+            continue
+        source, instancer = inst.object.original, inst.parent.original
+        # Geometry nodes draw an object they instance also when it is left out of renders itself.
+        if instancer not in hidden or source in hidden[instancer] or _is_scale_ref(source):
+            continue
+        yield inst
+
+
+def _model_bounds(instances_only=False):
+    """World bounds of every rendered mesh as it looks now: modifiers, pose, current frame, instances."""
+    placed = {}  # mesh -> its points and the matrix of each place it stands: many instances share one
+    if not instances_only:
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        for o in _rendered_objects():
+            if o.type == "MESH":
+                ev = o.evaluated_get(depsgraph)
+                try:
+                    placed[o] = _points(ev.to_mesh()), [np.array(ev.matrix_world)]
+                finally:
+                    ev.to_mesh_clear()
+    for inst in _instances():
+        mesh = inst.object.data
+        key = mesh.as_pointer()
+        if key not in placed:
+            placed[key] = _points(mesh), []
+        placed[key][1].append(np.array(inst.matrix_world))
+
+    lowest = np.full((2, 3), np.inf)  # of x, y, z and of -x, -y, -z
+    for co, matrices in placed.values():
+        co = co[np.isfinite(co).all(axis=1)].astype(np.float64)
+        world = np.array(matrices)
+        world = world[np.isfinite(world).all(axis=(1, 2))]
+        if not len(co) or not len(world):
+            continue
+        middle, half = (co.max(axis=0) + co.min(axis=0)) / 2, (co.max(axis=0) - co.min(axis=0)) / 2
+        step = max(1, 4_000_000 // len(co))
+        for side, axis in np.ndindex(2, 3):
+            row = world[:, axis] * (1, -1)[side]
+            # No point is below its instance's box, so the instances with the lowest boxes decide.
+            box = row[:, :3] @ middle + row[:, 3] - np.abs(row[:, :3]) @ half
+            order = np.argsort(box)
+            for i in range(0, len(order), step):
+                part = order[i:i + step]
+                if box[part[0]] >= lowest[side, axis]:
+                    break
+                found = ((row[part, :3] @ co.T).min(axis=1) + row[part, 3]).min()
+                lowest[side, axis] = min(lowest[side, axis], found)
+    return (lowest[0], -lowest[1]) if np.isfinite(lowest).all() else (None, None)
+
+
+def _place_scale_ref():
+    """Stand the dummy, while shown, beside the left edge of what a render draws."""
+    ref = _scale_ref()
+    if ref is None or ref.users_collection[0].hide_render:
+        return
+    lo, hi = _model_bounds()
+    where = SCALE_REF_LOCATION if lo is None else (
+        float(lo[0]) - SCALE_REF_OFFSET, float(lo[1] + hi[1]) / 2, min(0.0, float(lo[2])))
+    ref.matrix_world = Matrix.Translation(where)
+    bpy.context.view_layer.update()
+
+
+def _make_scale_ref():
+    bm = bmesh.new()
+    for size, center, material in SCALE_REF_BOXES:
+        matrix = Matrix.Translation(Vector(center) - Vector(SCALE_REF_LOCATION)) @ Matrix.Diagonal((*size, 1))
+        verts = bmesh.ops.create_cube(bm, size=1.0, matrix=matrix)["verts"]
+        for f in {f for v in verts for f in v.link_faces}:
+            f.material_index = material
+    mesh = bpy.data.meshes.new("Scale reference")
+    bm.to_mesh(mesh)
+    bm.free()
+    for name, color in SCALE_REF_MATERIALS:
+        mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+        rgba = (*(_srgb_to_linear(c) for c in _hex_srgb(color)[:3]), 1.0)
+        _principled(mat).inputs["Base Color"].default_value = rgba
+        mat.diffuse_color = rgba
+        mesh.materials.append(mat)
+    o = bpy.data.objects.new("Scale reference", mesh)
+    o.location = SCALE_REF_LOCATION
+    o["gaxia_scale_ref"] = True
+    coll = bpy.data.collections.new("Scale reference")
+    bpy.context.scene.collection.children.link(coll)
+    coll.objects.link(o)
+    return o
+
+
+def view_dummy(p):
+    show = p["show"]
+    if not isinstance(show, bool):
+        raise UserError("show must be true or false")
+    ref = _scale_ref()
+    made = ref is None and show
+    if made:
+        ref = _make_scale_ref()
+    if ref is not None:
+        coll = ref.users_collection[0]
+        coll.hide_render = coll.hide_viewport = not show
+        bpy.context.view_layer.update()
+        _place_scale_ref()
+    if made:  # a new collection without a step crashes Blender at a later Ctrl+Z
+        _undo_push("MCP scale dummy")
+    return {"ok": True, "shown": show, "height": 5, "location": None if ref is None else _vlist(ref.matrix_world.translation)}
+
+
 # -- blender_export ------------------------------------------------------------------
+def _used_images(mat):
+    """The images that feed the material's active output, also through node groups."""
+    out = mat.node_tree and mat.node_tree.get_output_node("ALL")
+    if not out:
+        return []
+    images, seen, todo = {}, set(), [(socket, ()) for socket in out.inputs]  # an input, and the group nodes it is in
+    while todo:
+        socket, groups = todo.pop()
+        if (socket.as_pointer(), groups) in seen:
+            continue
+        seen.add((socket.as_pointer(), groups))
+        for link in socket.links:
+            node, name = link.from_node, link.from_socket.identifier
+            if link.is_muted:
+                continue
+            if node.type == "GROUP" and node.node_tree and not node.mute:
+                inside = [n for n in node.node_tree.nodes if n.type == "GROUP_OUTPUT" and n.is_active_output]
+                todo += [(i, (*groups, node)) for n in inside for i in n.inputs if i.identifier == name]
+            elif node.type == "GROUP_INPUT":
+                if groups:
+                    todo += [(i, groups[:-1]) for i in groups[-1].inputs if i.identifier == name]
+            else:
+                if node.type == "TEX_IMAGE" and node.image and not node.mute:
+                    images[node.image] = True
+                todo += [(i, groups) for i in node.inputs]
+    return list(images)
+
+
+def _split_vertices(me, uv):
+    """Vertices in the file: one for each vertex, UV and normal that occur together."""
+    corners = len(me.loops)
+    vertex, normal = np.empty(corners, np.int32), np.empty(corners * 3, np.float32)
+    me.loops.foreach_get("vertex_index", vertex)
+    me.corner_normals.foreach_get("vector", normal)
+    columns = list((normal.reshape(-1, 3) * 1e4).T)
+    if uv is not None:
+        columns += list((uv.astype(np.float64) * 1e6).T)
+    key = vertex.astype(np.uint64)  # a hash of the row: far faster than comparing rows
+    for column in columns:
+        key = key * np.uint64(0x9E3779B97F4A7C15) + np.rint(np.nan_to_num(column)).astype(np.int64).astype(np.uint64)
+    return len(np.unique(key))
+
+
+def _mesh_facts(o, bones):
+    """Counts from the evaluated mesh (modifiers applied), as the exporters write it. `bones`: names, or None."""
+    if bones is not None:
+        o.update_tag(refresh={"DATA"})  # Blender 5.0 doesn't notice a vertex group that Python removed
+    ev = o.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    me = ev.to_mesh()
+    try:
+        me.calc_loop_triangles()
+        facts = {"triangles": len(me.loop_triangles), "vertices": 0, "uvs_outside": 0, "over": 0, "unweighted": 0, "bones": 0}
+        slot = np.empty(len(me.polygons), np.int32)
+        me.polygons.foreach_get("material_index", slot)
+        mats = [ev.material_slots[i].material for i in np.unique(slot) if i < len(ev.material_slots)]
+        textured = facts["images"] = list(dict.fromkeys(img for mat in mats if mat for img in _used_images(mat.original)))
+        many = len(me.loops) > EDITABLE_MESH_VERTEX_LIMIT  # there are no more vertices than corners
+        layer = next((la for la in me.uv_layers if la.active_render), None) if textured or many else None
+        uv = None
+        if layer is not None:
+            uv = np.empty(len(me.loops) * 2, np.float32)
+            layer.uv.foreach_get("vector", uv)
+            uv = uv.reshape(-1, 2)
+            if textured:
+                facts["uvs_outside"] = int((~((uv >= -1e-4) & (uv <= 1 + 1e-4)).all(axis=1)).sum())
+        if many:
+            facts["vertices"] = _split_vertices(me, uv)
+        if bones is not None:
+            groups = {g.index for g in ev.vertex_groups if g.name in bones}
+            used = set()
+            for v in me.vertices:
+                on = [g.group for g in v.groups if g.weight > MIN_WEIGHT and g.group in groups]
+                used.update(on)
+                if not on:
+                    facts["unweighted"] += 1
+                elif len(on) > ROBLOX_INFLUENCE_LIMIT:
+                    facts["over"] += 1
+            facts["bones"] = len(used)
+        return facts
+    finally:
+        ev.to_mesh_clear()
+
+
+def _bad_scale(matrix):
+    size = [abs(c) for c in matrix.to_scale()]
+    if matrix.is_negative:
+        return "a mirrored"
+    return "an uneven" if min(size) <= 0 or max(size) - min(size) > 1e-3 * max(size) else None
+
+
 def _readiness(o):
     issues, notes = [], []
-    tris = _tri_count(o)
+    mats = [s.material for s in o.material_slots if s.material]
+    arm = o.find_armature()
+    facts = _mesh_facts(o, {b.name for b in arm.data.bones} if arm else None)
+    tris = facts["triangles"]
     dims = o.dimensions
     if tris > ROBLOX_TRIANGLE_LIMIT:
         issues.append(f"{tris} triangles: over Roblox's {ROBLOX_TRIANGLE_LIMIT} limit (blender_model lowpoly, or split it)")
@@ -1437,15 +1908,41 @@ def _readiness(o):
         issues.append(f"{_r(max(dims))} studs is larger than Roblox's 2048-stud part limit")
     if min(dims) < 0.01:
         notes.append("flat in one axis; fine for a plane, otherwise check the scale")
-    mats = [s.material for s in o.material_slots if s.material]
     if len(mats) > 1:
         notes.append(f"{len(mats)} materials: each becomes its own MeshPart in Roblox; blender_material palette merges flat colors into one")
     imgs = [img for m in mats for img in _material_images(m)]
     for img in imgs:
         if max(img.size) > ROBLOX_TEXTURE_LIMIT:
-            notes.append(f"texture {img.name} is {img.size[0]}x{img.size[1]}; Roblox downsizes above {ROBLOX_TEXTURE_LIMIT}")
+            notes.append(f"texture {img.name} is {img.size[0]}x{img.size[1]}; {TEXTURE_LIMIT_NOTE}")
     if imgs and not o.data.uv_layers:
         issues.append("has a texture but no UV map")
+    for img in facts["images"]:
+        w, h = img.size
+        if not w or not h:
+            issues.append(f"texture {img.name} has no pixels: its file is missing; load it again (blender_material texture)")
+        elif w != h or w & (w - 1):
+            notes.append(f"texture {img.name} is {w}x{h}, not a square power of two; Roblox may resize it (a flat-color palette looks the same)")
+    if facts["uvs_outside"]:
+        notes.append(f"{facts['uvs_outside']} UVs are outside 0-1: Roblox's docs ask for UVs within 0-1, though a texture that repeats works; otherwise fit them in")
+    if facts["vertices"] > EDITABLE_MESH_VERTEX_LIMIT:
+        notes.append(f"{facts['vertices']} vertices once seams and hard edges are split: over the 60,000 an EditableMesh holds, which the import without Open Cloud builds")
+    if facts["over"]:
+        issues.append(
+            f"{facts['over']} vertices have more than {ROBLOX_INFLUENCE_LIMIT} bones, which Studio doesn't support. "
+            f"A glb export with animation: true keeps the {ROBLOX_INFLUENCE_LIMIT} strongest itself; fbx keeps them all. To fix the mesh: "
+            "apply modifiers that blend weights, make it the active, selected object and run in blender_python "
+            f"bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit={ROBLOX_INFLUENCE_LIMIT}); "
+            "a cloud session can't, that needs a session on the PC")
+    if facts["unweighted"]:
+        notes.append(f"{facts['unweighted']} vertices have no bone weight, so no bone moves them")
+    if facts["bones"] > HEAVY_BONES:
+        notes.append(f"{facts['bones']} bones move this mesh, which is heavy; aim for {HEAVY_BONES} or fewer")
+    if arm:
+        kind = _bad_scale(arm.matrix_world)
+        if kind and arm.parent and not _bad_scale(arm.matrix_basis):
+            issues.append(f"armature {arm.name} has {kind} scale {_vlist(arm.matrix_world.to_scale())} from its parent {arm.parent.name}, which bends the skin wrongly: give {arm.parent.name} an even scale, or clear the parent and run blender_scene apply_transform on {arm.name}")
+        elif kind:
+            issues.append(f"armature {arm.name} has {kind} scale {_vlist(arm.scale)}, which bends the skin wrongly: blender_scene apply_transform on it")
     lo, hi = _world_bounds([o])
     origin = "other"
     if lo is not None:
@@ -1457,7 +1954,12 @@ def _readiness(o):
         elif (loc - center).length < 0.01 * max(1.0, max(dims)):
             origin = "center"
     if o.parent and o.parent.type == "ARMATURE":
-        notes.append("skinned to an armature: export fbx with animation and import it with Studio's 3D Importer")
+        if arm:
+            notes.append("skinned to an armature: export fbx with animation and import it with Studio's 3D Importer")
+        elif o.parent_type == "BONE":
+            notes.append(f"not skinned: it follows bone {o.parent_bone} of {o.parent.name} as one rigid piece")
+        else:
+            notes.append(f"parented to armature {o.parent.name} but not skinned, so no bone moves it (blender_animation bind)")
     ngons = sum(1 for poly in o.data.polygons if len(poly.vertices) > 4)
     return {
         "name": o.name, "triangles": tris, "size": _vlist(dims), "origin": origin, "materials": len(mats),
@@ -1466,11 +1968,21 @@ def _readiness(o):
 
 
 def export_check(p):
-    objs = [_mesh(n) for n in p["names"]] if p.get("names") else [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    objs = [_mesh(n) for n in p["names"]] if p.get("names") else [
+        o for o in bpy.context.scene.objects if o.type == "MESH" and not _is_scale_ref(o)]
     if not objs:
         raise UserError("no meshes to check")
     report = [_readiness(o) for o in objs]
-    return {"ready": all(r["ready"] for r in report), "objects": report}
+    counted = report
+    if not p.get("names"):
+        shown = {*_rendered_objects(), *(inst.object.original for inst in _instances())}
+        hidden = [not o.visible_get() and o not in shown for o in objs]
+        if not all(hidden):  # with nothing to see, the hidden ones are all there is to judge
+            counted = [r for r, out in zip(report, hidden) if not out]
+            for r, out in zip(report, hidden):
+                if out:
+                    r["hidden"] = True
+    return {"ready": all(r["ready"] for r in counted), "objects": report}
 
 
 def export_export(p):
@@ -1588,16 +2100,16 @@ def run_python(p):
     try:
         with contextlib.redirect_stdout(buf):
             exec(compile(code, "<blender_python>", "exec"), namespace)
-    except Exception as e:
+        out = {"ok": True, "output": buf.getvalue()[-20000:]}
+        if "result" in namespace:
+            try:
+                json.dumps(namespace["result"], default=_json_default)
+                out["result"] = namespace["result"]
+            except Exception:
+                out["result"] = str(namespace["result"])
+        return out
+    except BaseException as e:  # SystemExit would close Blender, a window without asking
         return {"ok": False, "error": f"{type(e).__name__}: {e}", "output": buf.getvalue()[-20000:]}
-    out = {"ok": True, "output": buf.getvalue()[-20000:]}
-    if "result" in namespace:
-        try:
-            json.dumps(namespace["result"], default=_json_default)
-            out["result"] = namespace["result"]
-        except Exception:
-            out["result"] = str(namespace["result"])
-    return out
 
 
 # -- Dispatch ------------------------------------------------------------------------
@@ -1615,16 +2127,76 @@ HANDLERS = {
     "blender_material": {"set": material_set, "palette": material_palette, "texture": material_texture, "list": material_list},
     "blender_animation": {"armature": anim_armature, "bind": anim_bind, "keyframe": anim_keyframe,
                           "timeline": anim_timeline, "info": anim_info},
-    "blender_view": {"screenshot": view_screenshot, "render": view_render, "reference": view_reference},
+    "blender_view": {"screenshot": view_screenshot, "render": view_render, "reference": view_reference,
+                     "dummy": view_dummy},
     "blender_export": {"check": export_check, "export": export_export},
 }
 
-# Calls that don't change the scene get no undo step.
+# Calls that don't change the scene get no undo step. The dummy pushes its own when it is made.
 READ_ONLY = {
     ("blender_scene", "list"), ("blender_scene", "inspect"), ("blender_scene", "undo"), ("blender_scene", "save"),
     ("blender_material", "list"), ("blender_animation", "info"), ("blender_view", "screenshot"),
-    ("blender_view", "render"), ("blender_export", "check"), ("blender_export", "export"),
+    ("blender_view", "render"), ("blender_view", "dummy"), ("blender_export", "check"), ("blender_export", "export"),
 }
+
+
+left_halfway = False  # the last changing command failed after it changed something
+
+
+def _undo_push(message):
+    with contextlib.suppress(Exception):
+        bpy.ops.ed.undo_push(message=message)
+
+
+def _start_undo_history():
+    """Without a window Blender keeps no history until the first push: put the scene as it
+    is there once. A window's history starts by itself when a file loads."""
+    if bpy.app.background and not bpy.ops.ed.undo.poll():
+        try:
+            bpy.ops.ed.undo()  # can't run: its text tells no history from nothing to undo
+        except RuntimeError as e:
+            if "Undo disabled" in str(e):
+                _undo_push("MCP start")
+
+
+def _with_undo_step(message, handler, payload):
+    """Run a handler. The scene it leaves is one undo step, as after any operator in Blender;
+    one that fails gets a step only when it changed something first."""
+    global left_halfway
+    _start_undo_history()
+    changed = []
+
+    def seen(*_):
+        changed.append(True)
+
+    updated = bpy.app.handlers.depsgraph_update_post
+    bpy.context.view_layer.update()  # what changed before isn't this command's
+    updated.append(seen)
+    good = False
+    try:
+        result = handler(payload)
+        good = "error" not in result and result.get("ok") is not False  # a modifier with a bad setting
+        return result
+    finally:
+        bpy.context.view_layer.update()
+        if seen in updated:
+            updated.remove(seen)
+        else:  # a script cleared the handlers: what it changed after that went unseen
+            changed.append(True)
+        left_halfway = bool(changed) and not good
+        if good or changed:
+            _undo_push(message)
+
+
+def _said(e):
+    """An exception's text for a result, which may go to a cloud session: no file name, no home folder."""
+    if isinstance(e, OSError) and e.strerror:
+        return f"{type(e).__name__}: {e.strerror}"
+    home = os.path.expanduser("~")
+    text = str(e)
+    for form in (home, home.replace("\\", "\\\\"), home.replace("\\", "/")):
+        text = re.sub(re.escape(form), "~", text, flags=re.IGNORECASE)
+    return f"{type(e).__name__}: {text}"
 
 
 def dispatch(ctype, payload):
@@ -1643,24 +2215,28 @@ def dispatch(ctype, payload):
             return {"error": f"unknown command: {ctype} {action}"}
     try:
         if (ctype, action) not in READ_ONLY:
-            with contextlib.suppress(Exception):
-                bpy.ops.ed.undo_push(message=f"MCP {ctype} {action or ''}".strip())
+            return _with_undo_step(f"MCP {ctype} {action or ''}".strip(), handler, payload)
+        if action == "dummy":
+            _start_undo_history()
         return handler(payload)
     except UserError as e:
         return {"error": str(e)}
     except KeyError as e:
         return {"error": f"missing parameter {e}"}
     except Exception as e:
-        return {"error": f"{type(e).__name__}: {e}"}
+        return {"error": _said(e)}
 
 
 # -- Main-thread drain (timer) ----------------------------------------------------------
+run_command = dispatch  # headless_runner.py puts its own around it, to keep the scene on disk
+
+
 def _drain():
     try:
         rid, cmd = _work.get_nowait()
     except queue.Empty:
         return POLL_INTERVAL
-    result = dispatch(cmd.get("type"), cmd.get("payload", {}) or {})
+    result = run_command(cmd.get("type"), cmd.get("payload", {}) or {})
     _post_result_async(rid, result)  # POST off the main thread so the UI never blocks
     return 0.02  # check again quickly while busy
 

@@ -68,11 +68,51 @@ local ScriptEditorService = {
     UpdateSourceAsync = function(_, s: any, cb: (string) -> string?)
         studio.calls += 1
         studio.lastCallback = cb
-        if studio.update then
-            studio.update(s, cb)
-        else
-            storeVia(s, cb)
+        studio.editing = true
+        local ok, err = pcall(function()
+            if studio.update then
+                studio.update(s, cb)
+            else
+                storeVia(s, cb)
+            end
+        end)
+        studio.editing = false
+        if not ok then
+            error(err, 0)
         end
+    end,
+}
+
+-- Instance.new for the scripts script write creates. As in Studio, a plugin
+-- can't set .Source to 200000 characters or more; UpdateSourceAsync can.
+-- Parenting one files it under its full name, so resolvePath finds it.
+local Instance = {
+    new = function(className: string): any
+        local raw: any = { ClassName = className, Name = className, Source = "", open = false }
+        local proxy: any = nil
+        function raw.IsA(_, class: string): boolean
+            return class == "LuaSourceContainer" or class == className
+        end
+        function raw.GetFullName(): string
+            return raw.fullName or raw.Name
+        end
+        function raw.Destroy()
+            raw.destroyed = true
+        end
+        proxy = setmetatable({}, {
+            __index = raw,
+            __newindex = function(_, k: string, v: any)
+                if k == "Source" and #v >= 200000 and not studio.editing then
+                    error(`Unable to assign property Source. Provided string length ({#v}) is greater than or equal to max length (200000)`)
+                end
+                if k == "Parent" then
+                    raw.fullName = v:GetFullName() .. "." .. raw.Name
+                    scripts[raw.fullName] = proxy
+                end
+                raw[k] = v
+            end,
+        })
+        return proxy
     end,
 }
 

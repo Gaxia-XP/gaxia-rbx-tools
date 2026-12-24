@@ -78,6 +78,7 @@ const SAMPLES = {
     sync_status: {},
     sync_release: { project: "C:/dev/game" },
     run: { code: "print(1)" },
+    test: { code: "assert(true)" },
   },
   ui: {
     build: { tree: { class: "ScreenGui", name: "HUD", children: [] } },

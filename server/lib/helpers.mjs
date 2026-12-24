@@ -96,6 +96,14 @@ export function toolTimeoutMs(name, args) {
     case "profile_play_mode":
       budget = secs(args.duration, 10) * 1000 + SLACK_MS;
       break;
+    case "virtual_input": {
+      // The plugin stops itself at 120 s: each step's duration plus a little for clicks and drags.
+      const steps = Array.isArray(args.actions) ? args.actions : [];
+      const total = steps.reduce((sum, a) => sum + (Number(a?.duration) > 0 ? Number(a.duration) : 0) + 0.2
+        + (a?.type === "scroll" ? Math.min(50, Math.abs(Number(a.amount) || 1)) * 0.05 : 0), 0);
+      budget = Math.min(120, total) * 1000 + SLACK_MS;
+      break;
+    }
     case "humanoid_move":
       // The plugin may wait up to wait_for_character TWICE (player join, then
       // character/Humanoid/HRP spawn) before driving for `duration`. Budget all three.

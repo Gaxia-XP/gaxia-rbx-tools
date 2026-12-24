@@ -16,6 +16,7 @@ Never work around anti-cheat loosening or edits to AntiCheat.Config: report them
 | Obby / AFK / UGC-reward economy, redeem lock, anti-cheat | `gaxia-rbx-tools:scripting` | `obby-ugc-patterns.md` |
 | Base-building + raid: placement rules, home island, fleet, battle loot, ProfileStore release hooks | `gaxia-rbx-tools:scripting` | `base-raid-games.md` |
 | Developer products and receipts | `scripting/references/receipts.md` | `roblox-official-skills.md` (receipts) |
+| Any attack (weapons, towers, NPC claws, spells, potions): damage at the contact | `audio-vfx/references/projectile-hits.md` part 1 (shots), part 3 (melee) | — |
 | Streaming-safe client code | `scripting/references/streaming.md` | `roblox-official-skills.md` (streaming) |
 | Input bindings | `scripting/references/input-actions.md` | — |
 | Analytics events or remote configs | `scripting/references/live-config-and-analytics.md` | `roblox-official-skills.md` (analytics) |
