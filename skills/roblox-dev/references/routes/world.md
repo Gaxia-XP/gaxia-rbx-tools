@@ -12,6 +12,7 @@ Don't ask, just follow: approved physics, gap tables and platform tops are fixed
 ## Route deeper
 | The work is | Load | Read |
 |---|---|---|
+| The owner wants to see or approve a place before it is built | `gaxia-rbx-tools:previewing-game-scenes` | — |
 | New map, level or zone | `gaxia-rbx-tools:building` | `production-flow.md`, `race-level-design.md`, `templates/MAP-Design.md` |
 | Obby stages, gaps, pads, water stages | `gaxia-rbx-tools:building` | `obby-ugc-patterns.md` (gap table), `race-level-design.md` |
 | Islands, lobby hubs, cloud rings, boardwalks | `gaxia-rbx-tools:building` | `islands-and-hubs.md` |
