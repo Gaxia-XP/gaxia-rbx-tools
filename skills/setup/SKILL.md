@@ -26,7 +26,7 @@ The server and the Studio plugin share a per-machine token stored in
 `%LOCALAPPDATA%\Roblox-MCP\broker-token`. Create it if it doesn't exist yet:
 
 ```bash
-node --input-type=module -e "import { pathToFileURL } from 'node:url'; const m = await import(pathToFileURL(process.argv[1]).href); m.loadOrMintMachineToken();" "PLUGIN_ROOT/server/lib/broker-client.mjs"
+node --input-type=module -e "import { pathToFileURL } from 'node:url'; const m = await import(pathToFileURL(process.argv[1]).href); m.loadOrMintMachineToken();" "PLUGIN_ROOT/server/lib/broker/broker-client.mjs"
 ```
 
 ## 3. Install the Studio plugin

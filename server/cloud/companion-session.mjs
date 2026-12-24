@@ -17,8 +17,8 @@ import { CallToolResultSchema, ElicitRequestSchema } from "@modelcontextprotocol
 import { TOOLS } from "../tools.mjs";
 import { BLENDER_TOOLS, BLENDER_TOOL_NAMES } from "../../blender/tools.mjs";
 import { SHELL_TOOLS } from "../shell-tool.mjs";
-import { allowedTools, checkCall } from "../lib/companion-policy.mjs";
-import { ELICIT_TIMEOUT_MS } from "../lib/script-guard.mjs";
+import { allowedTools, checkCall } from "../lib/cloud/companion-policy.mjs";
+import { ELICIT_TIMEOUT_MS } from "../lib/luau/script-guard.mjs";
 import { compareRelease, versionHint } from "../lib/version.mjs";
 import { SERVER_VERSION } from "./cloud-tools.mjs";
 

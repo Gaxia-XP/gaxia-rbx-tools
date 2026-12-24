@@ -15357,7 +15357,7 @@ end
 -- ---------------------------------------------------------------------------
 -- Studio sync (script sync / sync_pull / sync_status / sync_release): the
 -- server works out what differs between a Rojo-layout checkout, its base in
--- git and the place (server/lib/studio-sync.mjs); these handlers report what
+-- git and the place (server/lib/luau/studio-sync.mjs); these handlers report what
 -- the place has (sync_scan, sync_read) and apply the changes (sync_apply).
 -- Every write first checks that Studio still holds what the server planned
 -- against, and skips the item when it doesn't: a sync never replaces or
@@ -22870,7 +22870,7 @@ end
 -- -- Vetting (security-01): collect, plan, insert, release, scan --
 -- The plugin holds no rules. It collects plain data (classes, names,
 -- attributes, a few properties, script sources) and the server judges it
--- (server/lib/vet.mjs). Collection fails closed: what a cap or the byte budget
+-- (server/lib/luau/vet.mjs). Collection fails closed: what a cap or the byte budget
 -- cuts is marked, and an error fails the whole command.
 
 local VET_BUDGET = 6 * 1024 * 1024 -- encoded JSON bytes per collect; the bridge takes 8 MB
@@ -23173,7 +23173,7 @@ end
 -- otherwise), stamps its provenance, and parents it in one recording. uploaded
 -- and retry wait out moderation (~10 s). The server judges `collect`, then
 -- stamps the verdict or releases the asset from quarantine with asset_release
--- (server/lib/asset-vet.mjs). An error before anything is placed carries
+-- (server/lib/assets/asset-vet.mjs). An error before anything is placed carries
 -- placed = "none". Paths are escaped (vetPath) so the result always encodes.
 handlers.asset_insert = function(payload)
     local parent = resolvePath(payload.parent or "Workspace")
@@ -23402,7 +23402,7 @@ end
 
 -- -- script lint's feed (gameplay-01): asset_collect with scripts_only --
 -- Every script under the roots (path, class, where it runs, its text) and every
--- remote, for the server's rules (server/lib/luau-lint.mjs), with a collect's
+-- remote, for the server's rules (server/lib/luau/luau-lint.mjs), with a collect's
 -- budget, node cap, string escaping and paging. Nothing here judges the code.
 local collectScriptsOnly: (any) -> any
 do

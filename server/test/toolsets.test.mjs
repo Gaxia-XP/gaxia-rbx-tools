@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { TOOLS } from "../tools.mjs";
 import { TOOLSETS, PRESETS, ALWAYS_ON, selectTools } from "../lib/toolsets.mjs";
-import { freePort } from "./free-port.mjs";
+import { freePort } from "./helpers/free-port.mjs";
 
 const names = (r) => r.tools.map((t) => t.name).sort();
 

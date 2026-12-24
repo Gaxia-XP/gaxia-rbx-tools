@@ -15,7 +15,7 @@ Claude ──MCP──▶ cloud server ◀──HTTPS long-poll── companion 
 ```
 
 The companion opens no port to the network. For each cloud session it starts the local
-server, with the tools a cloud session may use (`server/lib/companion-policy.mjs`), and
+server, with the tools a cloud session may use (`server/lib/cloud/companion-policy.mjs`), and
 passes MCP messages both ways. A Studio paired straight with the cloud before the
 companion keeps working as before, unless the account has a companion: then the cloud
 sends that account's sessions to the companion only.
@@ -41,7 +41,7 @@ Rules and limits: `docs/superpowers/specs/2026-12-22-companion-shell-design.md`.
 
 ## What works through the companion
 
-From `server/lib/companion-policy.mjs`. Everything else runs as on the local server,
+From `server/lib/cloud/companion-policy.mjs`. Everything else runs as on the local server,
 including `studio` join, name, lease, release and who, `script typecheck`,
 `playtest input` and `view screenshot`/`diff`. The Blender tools run in the PC's
 Blender, `blender_view` screenshot and render included; `blender_model modifier` takes
@@ -172,5 +172,5 @@ Without `DATABASE_URL` it keeps everything in memory (lost on restart).
 
 ## Tests
 
-`cd server && node --test test/cloud.test.mjs` runs the sign-in, pairing,
+`cd server && node --test test/cloud/cloud.test.mjs` runs the sign-in, pairing,
 OAuth and MCP flows against a fake Roblox and a fake Studio.

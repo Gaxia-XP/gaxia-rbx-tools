@@ -44,7 +44,7 @@ jobs:
 
       - name: Test the new server
         if: steps.update.outputs.new == 'true'
-        run: node --test server/test/luau-typecheck.test.mjs
+        run: node --test server/test/luau/luau-typecheck.test.mjs
 
       - name: Push the branch and open an issue
         if: steps.update.outputs.new == 'true'

@@ -13,9 +13,9 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { loadOrMintMachineToken } from "../server/lib/broker-client.mjs";
+import { loadOrMintMachineToken } from "../server/lib/broker/broker-client.mjs";
 import { versionHint } from "../server/lib/version.mjs";
-import { modelName, modelFile, modelFolder, readModel } from "../server/lib/cloud-models.mjs";
+import { modelName, modelFile, modelFolder, readModel } from "../server/lib/cloud/cloud-models.mjs";
 import { randomUUID } from "node:crypto";
 import { readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";

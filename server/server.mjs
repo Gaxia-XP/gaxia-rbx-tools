@@ -12,45 +12,45 @@
  * and posts results to /result/<id>.
  */
 
-import { runHeadlessTest } from "./lib/headless-test.mjs";
+import { runHeadlessTest } from "./lib/luau/headless-test.mjs";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { createBridge } from "./lib/http-bridge.mjs";
-import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId, appendNotices, createNoticeCollector, mergeBrokerNotice } from "./lib/broker-client.mjs";
-import { routeCall, normTarget } from "./lib/dispatch-routing.mjs";
-import { credsForPlace, uploadAsset, pollOperation, openCloudCreds, fillOpenCloudEnv, takeImportCreds } from "./lib/open-cloud.mjs";
-import { modelName, modelFile, readModel } from "./lib/cloud-models.mjs";
+import { createBridge } from "./lib/broker/http-bridge.mjs";
+import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId, appendNotices, createNoticeCollector, mergeBrokerNotice } from "./lib/broker/broker-client.mjs";
+import { routeCall, normTarget } from "./lib/broker/dispatch-routing.mjs";
+import { credsForPlace, uploadAsset, pollOperation, openCloudCreds, fillOpenCloudEnv, takeImportCreds } from "./lib/assets/open-cloud.mjs";
+import { modelName, modelFile, readModel } from "./lib/cloud/cloud-models.mjs";
 import { tmpdir } from "node:os";
 import { writeFileSync, unlinkSync, mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { parseGlb } from "./lib/glb.mjs";
+import { parseGlb } from "./lib/assets/glb.mjs";
 import { toInt, sanitizeRegion, coerceMcpValue, toolTimeoutMs } from "./lib/helpers.mjs";
 import { TOOLS, TOOL_NAMES } from "./tools.mjs";
 import { translate } from "./lib/actions.mjs";
-import { createScriptHashes, scriptScope, SCRIPT_HASH_COMMANDS } from "./lib/script-hashes.mjs";
-import { elicitorFor, runGuardedCall, guardCall, withGuard, GUARDED_COMMANDS } from "./lib/script-guard.mjs";
+import { createScriptHashes, scriptScope, SCRIPT_HASH_COMMANDS } from "./lib/luau/script-hashes.mjs";
+import { elicitorFor, runGuardedCall, guardCall, withGuard, GUARDED_COMMANDS } from "./lib/luau/script-guard.mjs";
 import { selectTools } from "./lib/toolsets.mjs";
 import { compareRelease, versionHint } from "./lib/version.mjs";
 import { screenshotDiff, captureStudioWindow } from "./os-tools.mjs";
-import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/design.mjs";
-import { searchCreatorStore } from "./lib/creator-store.mjs";
-import { runMonetize, openCloudKey, missingKey } from "./lib/monetize.mjs";
+import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/assets/design.mjs";
+import { searchCreatorStore } from "./lib/assets/creator-store.mjs";
+import { runMonetize, openCloudKey, missingKey } from "./lib/assets/monetize.mjs";
 import { runUikit } from "./lib/uikit/index.mjs";
-import { runAssetInsert, runAssetScan } from "./lib/asset-vet.mjs";
-import { labelUntrusted } from "./lib/lures.mjs";
-import { runKitAudit } from "./lib/kit-audit.mjs";
-import { runScriptLint } from "./lib/luau-lint.mjs";
-import { burstGifSaver, captureViewport, diffViewport } from "./lib/viewport-capture.mjs";
-import { runScriptTypecheck } from "./lib/luau-typecheck.mjs";
-import { runGaxiaInstall } from "./lib/gaxia.mjs";
-import { runSync, runSyncPull, runSyncRelease, runSyncStatus } from "./lib/studio-sync.mjs";
-import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
+import { runAssetInsert, runAssetScan } from "./lib/assets/asset-vet.mjs";
+import { labelUntrusted } from "./lib/luau/lures.mjs";
+import { runKitAudit } from "./lib/assets/kit-audit.mjs";
+import { runScriptLint } from "./lib/luau/luau-lint.mjs";
+import { burstGifSaver, captureViewport, diffViewport } from "./lib/studio/viewport-capture.mjs";
+import { runScriptTypecheck } from "./lib/luau/luau-typecheck.mjs";
+import { runGaxiaInstall } from "./lib/luau/gaxia.mjs";
+import { runSync, runSyncPull, runSyncRelease, runSyncStatus } from "./lib/luau/studio-sync.mjs";
+import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/studio/screenshot-target.mjs";
 
 const SERVER_VERSION = "8.15.1";
 
@@ -295,7 +295,7 @@ async function captureTarget(studioTarget) {
 }
 
 // view screenshot / diff: the plugin's own capture of the routed Studio's 3D view
-// (lib/viewport-capture.mjs). The OS window capture below stays for `source: "window"`
+// (lib/studio/viewport-capture.mjs). The OS window capture below stays for `source: "window"`
 // (the whole window, with screen coordinates for playtest input) and for an older
 // plugin or Studio that can't capture.
 async function pluginCapture(kind, a, studioTarget) {
@@ -456,7 +456,7 @@ const cloudImportCreds = cloudSession ? takeImportCreds() : null;
 fillOpenCloudEnv();
 const NO_IMPORT_KEY = `${cloudSession ? "The PC has" : "This server found"} no Open Cloud key and creator id, so only part of the model came in: the faces of the first mesh's first material, without colors, textures or other objects. For the whole model, the user sets ROBLOX_OPEN_CLOUD_API_KEY and ROBLOX_OPEN_CLOUD_CREATOR_ID ${cloudSession ? "in the Windows user environment, then signs out and in" : "in the Windows user environment (on another system, where this server is started), then restarts the app that runs it"}.`;
 
-// A cloud session names a model it exported (lib/cloud-models.mjs), never a file.
+// A cloud session names a model it exported (lib/cloud/cloud-models.mjs), never a file.
 async function opAssetImport(a, studioTarget) {
   if (cloudSession) {
     const model = modelName(a.local_path);
@@ -524,7 +524,7 @@ async function opAnimPublish(a, studioTarget) {
   }
 }
 
-// Open Cloud products, passes, and place settings (lib/monetize.mjs). `send`
+// Open Cloud products, passes, and place settings (lib/assets/monetize.mjs). `send`
 // reaches the routed Studio, which names the universe when the call doesn't;
 // check pins it so the place and its scripts come from the same window.
 async function opMonetize(action, a, studioTarget) {
@@ -539,8 +539,8 @@ async function opMonetize(action, a, studioTarget) {
   return jsonResult(await runMonetize(action, a, { send }));
 }
 
-// asset insert, scan and kit_audit (lib/asset-vet.mjs, lib/kit-audit.mjs): the
-// plugin collects, the judge in lib/vet.mjs decides, and an insert's release
+// asset insert, scan and kit_audit (lib/assets/asset-vet.mjs, lib/assets/kit-audit.mjs): the
+// plugin collects, the judge in lib/luau/vet.mjs decides, and an insert's release
 // (or a kit audit's pages and lookups) lands on the same Studio.
 async function opAssetVet(op, a, studioTarget) {
   const pin = await pinnedSubmitter(studioTarget);
@@ -550,7 +550,7 @@ async function opAssetVet(op, a, studioTarget) {
   return jsonResult(op === "asset_scan" ? await runAssetScan(a, { send }) : await runAssetInsert(a, { send }));
 }
 
-// script lint (lib/luau-lint.mjs): every page of the place's scripts comes
+// script lint (lib/luau/luau-lint.mjs): every page of the place's scripts comes
 // from the same Studio, and the rules run here, in a worker.
 async function opScriptLint(a, studioTarget) {
   const pin = await pinnedSubmitter(studioTarget);
@@ -559,7 +559,7 @@ async function opScriptLint(a, studioTarget) {
   return jsonResult(await runScriptLint(a, { send }));
 }
 
-// script typecheck (lib/luau-typecheck.mjs): the same feed from one Studio,
+// script typecheck (lib/luau/luau-typecheck.mjs): the same feed from one Studio,
 // checked here by luau-lsp.
 async function opScriptTypecheck(a, studioTarget) {
   const pin = await pinnedSubmitter(studioTarget);
@@ -652,7 +652,7 @@ async function runLocal(op, a, rawArgs) {
 // ---------------------------------------------------------------------------
 
 // The last script hash this session saw per Studio and path: script writes the
-// agent sends without expected_hash are guarded with it (lib/script-hashes.mjs).
+// agent sends without expected_hash are guarded with it (lib/luau/script-hashes.mjs).
 // It is keyed by the Studio a call resolves to, however the call names it.
 const scriptHashes = createScriptHashes();
 
@@ -662,7 +662,7 @@ async function runScriptAware(command, payload, studioTarget) {
   return scriptHashes.run(command, payload, scope, (sent) => runPlugin(command, sent, studioTarget));
 }
 
-// The capability tripwire (lib/script-guard.mjs). With elicitation the user
+// The capability tripwire (lib/luau/script-guard.mjs). With elicitation the user
 // approves in their MCP client; ROBLOX_MCP_ELICIT=0 turns that off, leaving
 // the call's `approve` list. The Studio is resolved once, so script edit's
 // preview, the ProcessReceipt grep and the call itself land on the same one
@@ -714,7 +714,7 @@ async function callTool(req) {
       : await runScriptAware(d.command, d.payload, args.studio_target);
     // Third-party and Output text is labelled after the result returns (and
     // after the script hashes learned from it): untrusted, notice and lures
-    // are added beside it, and nothing in it changes (lib/lures.mjs).
+    // are added beside it, and nothing in it changes (lib/luau/lures.mjs).
     return jsonResult(await labelUntrusted(d.command, result));
   } catch (err) {
     return errorText(`${name} ${args.action} failed: ${err && err.message ? err.message : String(err)}`);
