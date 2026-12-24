@@ -1,7 +1,7 @@
 {
   "name": "gaxia-rbx-tools",
   "displayName": "Gaxia RBX Tools",
-  "version": "8.3.0",
+  "version": "8.16.0",
   "description": "18 action-based Roblox Studio tools and a 7-tool Blender bridge that cover every discipline — UI, building, modeling (pixel, voxel, low-poly), animation, audio/VFX, scripting, playtesting, monetization — plus a design-first team of subagents that agree on references or concepts with you before they build.",
   "author": {
     "name": "Gaxia",

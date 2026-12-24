@@ -15,7 +15,7 @@ If something is not on these pages, it does not exist — do not guess names.
 |---|---|
 | [Loaders — GaxiaServer and Gaxia themselves](Core.Loaders.md) | GaxiaServer.Boot, GaxiaServer.IsInstalled, GaxiaServer.IsEnabled, Gaxia.IsInstalled, … |
 | [Types — shared type definitions (server)](Core.Types.md) | Types |
-| [Config — every config section (server)](Core.Config.md) | GaxiaServer.Config.Admin, GaxiaServer.Config.AntiCheat, GaxiaServer.Config.Cooldown, GaxiaServer.Config.CrossServer, GaxiaServer.Config.Daily, GaxiaServer.Config.Data, GaxiaServer.Config.Economy, GaxiaServer.Config.Event, GaxiaServer.Config.Features, GaxiaServer.Config.Idle, GaxiaServer.Config.Interaction, GaxiaServer.Config.Inventory, GaxiaServer.Config.Leaderboard, GaxiaServer.Config.Level, GaxiaServer.Config.Mail, GaxiaServer.Config.Party, GaxiaServer.Config.Pets, GaxiaServer.Config.Player, GaxiaServer.Config.Raid, GaxiaServer.Config.Runtime, GaxiaServer.Config.Social, GaxiaServer.Config.Teleport, GaxiaServer.Config.Vault, GaxiaServer.Config.Webhook |
+| [Config — every config section (server)](Core.Config.md) | GaxiaServer.Config.Admin, GaxiaServer.Config.AntiCheat, GaxiaServer.Config.Cooldown, GaxiaServer.Config.CrossServer, GaxiaServer.Config.Daily, GaxiaServer.Config.Data, GaxiaServer.Config.Economy, GaxiaServer.Config.Event, GaxiaServer.Config.Features, GaxiaServer.Config.Idle, GaxiaServer.Config.Interaction, GaxiaServer.Config.Inventory, GaxiaServer.Config.Leaderboard, GaxiaServer.Config.Level, GaxiaServer.Config.Mail, GaxiaServer.Config.Party, GaxiaServer.Config.Pets, GaxiaServer.Config.Player, GaxiaServer.Config.Raid, GaxiaServer.Config.Round, GaxiaServer.Config.Runtime, GaxiaServer.Config.Social, GaxiaServer.Config.Teleport, GaxiaServer.Config.Vault, GaxiaServer.Config.Webhook |
 | [Lifecycle — service start-up and soft dependencies (server)](Core.ServiceLifecycle.md) | GaxiaServer.Lifecycle |
 | [EConfig — config with runtime overrides (server)](Core.EffectiveConfig.md) | GaxiaServer.EConfig |
 | [Features — client modules loaded at spawn](Core.Features.md) | Features |
@@ -28,6 +28,7 @@ If something is not on these pages, it does not exist — do not guess names.
 | [Signal — events](Core.Signal.md) | Gaxia.Signal |
 | [Trove — cleanup](Core.Trove.md) | Gaxia.Trove |
 | [Shared/NetProtocol](Core.NetProtocol.md) | Gaxia.NetProtocol |
+| [Shared/NetCodec](Core.NetCodec.md) | Gaxia.NetCodec |
 | [Shared/RemoteObfuscator](Core.RemoteObfuscator.md) | Gaxia.RemoteObfuscator |
 
 ## Packages
@@ -75,6 +76,7 @@ If something is not on these pages, it does not exist — do not guess names.
 | [Event](Event.md) | yes | Timed live-ops events (start / end windows) with a scheduler loop. |
 | [Analytics](Analytics.md) | yes | Typed event funnel: Economy / Level / Quest events routed to one sink. |
 | [Idle](Idle.md) | yes | Passive and offline earnings (idle / tycoon loop). |
+| [Round](Round.md) |  | Rounds and waves: ordered phases with timers, several rounds per server, synced to clients. |
 
 ### Gameplay & world
 
@@ -128,7 +130,8 @@ If something is not on these pages, it does not exist — do not guess names.
 | Package | Boot | What it is |
 |---|---|---|
 | [Input](Input.md) |  | Keybinds for keyboard, mouse and gamepad, with rebinding. |
-| [Camera](Camera.md) |  | Camera shake and FOV tweens. |
+| [Camera](Camera.md) |  | Camera shake, FOV tweens and a fixed-angle camera rig with pan and zoom. |
+| [Pointer](Pointer.md) |  | Tap, drag and pinch/wheel zoom for mouse and touch, with grabbers. |
 | [Sound](Sound.md) |  | Pooled sound playback with a 3-bus mixer. |
 | [Effects](Effects.md) |  | Pooled particle / beam / trail bursts. |
 | [Dialog](Dialog.md) |  | Branching NPC dialog with typewriter text and choices. |
@@ -179,6 +182,7 @@ If something is not on these pages, it does not exist — do not guess names.
 | [Symbol](Symbol.md) |  | Unique reference-comparable identifiers. |
 | [Component](Component.md) |  | Bind behaviour classes to CollectionService tags. |
 | [Command](Command.md) |  | Command pattern over NetService remotes. |
+| [Jecs](Jecs.md) |  | Fast entity component system (jecs v1.0.15). |
 | [Theme](Theme.md) |  | UI design tokens (colour, font, spacing, radius). |
 | [Localization](Localization.md) |  | One place every user-facing string goes through (i18n). |
 | [GuiCodec](GuiCodec.md) |  | Convert GUI instances to code and back. |
@@ -186,11 +190,3 @@ If something is not on these pages, it does not exist — do not guess names.
 | [Bench](Bench.md) |  | Microbenchmarks. |
 | [TestRunner](TestRunner.md) |  | Minimal in-game test framework. |
 | [MockPlayer](MockPlayer.md) |  | Fake Player objects for tests. |
-
-### Deprecated
-
-| Package | Boot | What it is |
-|---|---|---|
-| [Maid](Maid.md) |  | Deprecated: use Trove (always installed). |
-| [Janitor](Janitor.md) |  | Deprecated: use Trove (always installed). |
-| [ComponentLegacy](ComponentLegacy.md) |  | Deprecated: use Component. |

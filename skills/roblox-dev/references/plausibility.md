@@ -52,6 +52,7 @@ If any answer is "nothing" or "no", fix it before reporting. Tell the owner what
 - **Floating or buried:** measure first (`map-fixes.md`). Prefer re-sloping or adding a berm or base over just lifting, so connections hold.
 - **Wrong scale:** scale about the base point, so the object keeps its ground contact.
 - **Opens but is solid inside** (Cooking Battle rice cooker, 2026-10-18): a lid that opens needs a real cavity sized to what goes in (pot 2.52 studs, cavity 2.62), with the station's drop point lowered to the cavity floor. Hinge the lid Model at the back (PrimaryPart as the hinge, swung client-side with `PivotTo(hinge * CFrame.Angles(math.rad(105), 0, 0))`) and set the whole model's `ModelStreamingMode = Atomic` so the lid streams in with the body. Server-side geometry tests ignore the lid, which is closed in the place data.
+- **Stored means hidden** (Cooking Battle owner rule, 2026-10-17): an item stored inside an appliance (the rice cooker's inner pot and its rice) is out of sight until a player lifts it out; nothing sits on or sticks out of the appliance. Hide the stored parts (Transparency 1, old value in an attribute), hide them again after every model swap, show them on pickup, and let a progress bar carry the state.
 
 ## Checks you can script
 Run these after a build. Report anything flagged, then confirm it with a screenshot before fixing: a uniform result (every chair "wrong") usually means the calibration is wrong, not the map. Don't auto-fix decor the owner placed by hand.

@@ -12,44 +12,47 @@
  * and posts results to /result/<id>.
  */
 
+import { runHeadlessTest } from "./lib/luau/headless-test.mjs";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { createBridge } from "./lib/http-bridge.mjs";
-import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId, appendNotices, createNoticeCollector, mergeBrokerNotice } from "./lib/broker-client.mjs";
-import { routeCall, normTarget } from "./lib/dispatch-routing.mjs";
-import { uploadAsset, pollOperation, openCloudCreds } from "./lib/open-cloud.mjs";
+import { createBridge } from "./lib/broker/http-bridge.mjs";
+import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId, appendNotices, createNoticeCollector, mergeBrokerNotice } from "./lib/broker/broker-client.mjs";
+import { routeCall, normTarget } from "./lib/broker/dispatch-routing.mjs";
+import { credsForPlace, uploadAsset, pollOperation, openCloudCreds, fillOpenCloudEnv, takeImportCreds } from "./lib/assets/open-cloud.mjs";
+import { modelName, modelFile, readModel } from "./lib/cloud/cloud-models.mjs";
 import { tmpdir } from "node:os";
-import { writeFileSync, unlinkSync } from "node:fs";
+import { writeFileSync, unlinkSync, mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { parseGlb } from "./lib/glb.mjs";
+import { parseGlb } from "./lib/assets/glb.mjs";
 import { toInt, sanitizeRegion, coerceMcpValue, toolTimeoutMs } from "./lib/helpers.mjs";
 import { TOOLS, TOOL_NAMES } from "./tools.mjs";
 import { translate } from "./lib/actions.mjs";
-import { createScriptHashes, scriptScope, SCRIPT_HASH_COMMANDS } from "./lib/script-hashes.mjs";
-import { elicitorFor, runGuardedCall, GUARDED_COMMANDS } from "./lib/script-guard.mjs";
+import { createScriptHashes, scriptScope, SCRIPT_HASH_COMMANDS } from "./lib/luau/script-hashes.mjs";
+import { elicitorFor, runGuardedCall, guardCall, withGuard, GUARDED_COMMANDS } from "./lib/luau/script-guard.mjs";
 import { selectTools } from "./lib/toolsets.mjs";
-import { versionHint } from "./lib/version.mjs";
-import { simulateInputOS, screenshotDiff, captureStudioWindow } from "./os-tools.mjs";
-import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/design.mjs";
-import { searchCreatorStore } from "./lib/creator-store.mjs";
-import { runMonetize, openCloudKey, missingKey } from "./lib/monetize.mjs";
+import { compareRelease, versionHint } from "./lib/version.mjs";
+import { screenshotDiff, captureStudioWindow } from "./os-tools.mjs";
+import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/assets/design.mjs";
+import { searchCreatorStore } from "./lib/assets/creator-store.mjs";
+import { runMonetize, openCloudKey, missingKey } from "./lib/assets/monetize.mjs";
 import { runUikit } from "./lib/uikit/index.mjs";
-import { runAssetInsert, runAssetScan } from "./lib/asset-vet.mjs";
-import { labelUntrusted } from "./lib/lures.mjs";
-import { runKitAudit } from "./lib/kit-audit.mjs";
-import { runScriptLint } from "./lib/luau-lint.mjs";
-import { runScriptTypecheck } from "./lib/luau-typecheck.mjs";
-import { runGaxiaInstall } from "./lib/gaxia.mjs";
-import { runSync, runSyncPull, runSyncRelease, runSyncStatus } from "./lib/studio-sync.mjs";
-import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
+import { runAssetInsert, runAssetScan } from "./lib/assets/asset-vet.mjs";
+import { labelUntrusted } from "./lib/luau/lures.mjs";
+import { runKitAudit } from "./lib/assets/kit-audit.mjs";
+import { runScriptLint } from "./lib/luau/luau-lint.mjs";
+import { burstGifSaver, captureViewport, diffViewport } from "./lib/studio/viewport-capture.mjs";
+import { runScriptTypecheck } from "./lib/luau/luau-typecheck.mjs";
+import { runGaxiaInstall } from "./lib/luau/gaxia.mjs";
+import { runSync, runSyncPull, runSyncRelease, runSyncStatus } from "./lib/luau/studio-sync.mjs";
+import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/studio/screenshot-target.mjs";
 
-const SERVER_VERSION = "8.3.0";
+const SERVER_VERSION = "8.16.0";
 
 // ---------------------------------------------------------------------------
 // HTTP bridge (Roblox plugin talks to this)
@@ -262,7 +265,25 @@ async function opStatus(args) {
   } else if (status.pluginConnected) {
     out.note = `Studio is busy (${status.queued || 0} queued, ${status.inFlight || 0} running); plugin not queried. studio who shows what is running.`;
   }
+  const companion = BROKER_MODE ? await companionHint() : null;
+  if (companion) out.hint = [out.hint, companion].filter(Boolean).join(" ");
   return jsonResult(out);
+}
+
+// The hint for a companion on this PC older than this server, from its last report
+// to the broker; null when it is current, not running, or the broker can't say.
+async function companionHint() {
+  try {
+    const res = await fetch(`http://127.0.0.1:${HTTP_PORT}/studio/companion`, {
+      headers: { "x-mcp-token": OUTER_TOKEN },
+      signal: AbortSignal.timeout(2_000),
+    });
+    const report = await res.json();
+    if (!report?.running || typeof report.version !== "string" || compareRelease(report.version, SERVER_VERSION) >= 0) return null;
+    return versionHint("companion", report.version, SERVER_VERSION);
+  } catch {
+    return null;
+  }
 }
 
 // The Studio a capture targets: the one this call is routed to (see
@@ -273,7 +294,50 @@ async function captureTarget(studioTarget) {
   return t.error ? t : { ...t, place: studioPlaceName(t.label) };
 }
 
+// view screenshot / diff: the plugin's own capture of the routed Studio's 3D view
+// (lib/studio/viewport-capture.mjs). The OS window capture below stays for `source: "window"`
+// (the whole window, with screen coordinates for playtest input) and for an older
+// plugin or Studio that can't capture.
+async function pluginCapture(kind, a, studioTarget) {
+  const pin = await pinnedSubmitter(studioTarget);
+  if (pin.error) return { unsupported: true, error: pin.error.error || "no Studio to capture" };
+  const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+  return kind === "diff" ? diffViewport(send, a) : captureViewport(send, a, { saveGif: burstGifSaver(saveBurstGif) });
+}
+
+// A burst's GIF goes to a file the person can open or share.
+function saveBurstGif(buf) {
+  const dir = join(tmpdir(), "gaxia-rbx-tools-bursts");
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `burst-${new Date().toISOString().replace(/[:.]/g, "-")}.gif`);
+  writeFileSync(file, buf);
+  return { file };
+}
+
+const withFallbackNote = (result, why) => {
+  const note = { type: "text", text: `Used the window capture: the plugin couldn't capture (${why}). Update the plugin (sync-plugin.ps1) and Studio for the plugin's own capture.` };
+  return { ...result, content: [note, ...(result.content || [])] };
+};
+
 async function opScreenshot(a, studioTarget) {
+  if (a.source !== "window") {
+    const r = await pluginCapture("screenshot", a, studioTarget);
+    if (!r.unsupported) return r;
+    return withFallbackNote(await opWindowScreenshot(a, studioTarget), r.error);
+  }
+  return opWindowScreenshot(a, studioTarget);
+}
+
+async function opScreenshotDiff(a, studioTarget) {
+  if (a.source !== "window") {
+    const r = await pluginCapture("diff", a, studioTarget);
+    if (!r.unsupported) return r;
+    return withFallbackNote(await opWindowScreenshotDiff(a, studioTarget), r.error);
+  }
+  return opWindowScreenshotDiff(a, studioTarget);
+}
+
+async function opWindowScreenshot(a, studioTarget) {
   const maxWidth = toInt(a.max_width, 1280, { max: 4096 });
   const format = a.format === "png" ? "png" : "jpeg";
   // Only the Studio window, never the screen, so windows on top don't show.
@@ -296,7 +360,7 @@ async function opScreenshot(a, studioTarget) {
   };
 }
 
-async function opScreenshotDiff(a, studioTarget) {
+async function opWindowScreenshotDiff(a, studioTarget) {
   const threshold = toInt(a.threshold, 10, { min: 0, max: 765 });
   const delayMs = Math.round(Math.min(60, Math.max(0, Number(a.delay_seconds ?? 1) || 0)) * 1000);
   const t = await captureTarget(studioTarget);
@@ -322,7 +386,7 @@ async function opAssetUpload(a, studioTarget) {
   if (!creds) {
     return jsonResult({
       ok: false,
-      error: "Open Cloud isn't configured: set ROBLOX_OPEN_CLOUD_API_KEY and ROBLOX_OPEN_CLOUD_CREATOR_ID (and ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group for a group) in the environment that launches Claude Code.",
+      error: "Open Cloud isn't configured: set ROBLOX_OPEN_CLOUD_API_KEY and ROBLOX_OPEN_CLOUD_CREATOR_ID (and ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group for a group) in the Windows user environment (on another system, where this server is started), then restart the app that runs it.",
     });
   }
   const { operationId, assetType } = await uploadAsset({
@@ -354,7 +418,7 @@ const EM_VERT_BATCH = 4000; // triangles ride the final vertex batch; no separat
 async function importViaEditableMesh(args, send) {
   let mesh;
   try {
-    mesh = parseGlb(await readFile(args.local_path));
+    mesh = parseGlb(args.bytes ?? await readFile(args.local_path));
   } catch (e) {
     return { ok: false, via: "editable_mesh", error: `glb parse failed: ${e.message}` };
   }
@@ -387,22 +451,47 @@ async function importViaEditableMesh(args, send) {
   return { ok: true, via: "editable_mesh", ...last };
 }
 
+const cloudSession = process.env.ROBLOX_MCP_SESSION_KIND === "cloud";
+const cloudImportCreds = cloudSession ? takeImportCreds() : null;
+fillOpenCloudEnv();
+const NO_IMPORT_KEY = `${cloudSession ? "The PC has" : "This server found"} no Open Cloud key and creator id, so only part of the model came in: the faces of the first mesh's first material, without colors, textures or other objects. For the whole model, the user sets ROBLOX_OPEN_CLOUD_API_KEY and ROBLOX_OPEN_CLOUD_CREATOR_ID ${cloudSession ? "in the Windows user environment, then signs out and in" : "in the Windows user environment (on another system, where this server is started), then restarts the app that runs it"}.`;
+
+// A cloud session names a model it exported (lib/cloud/cloud-models.mjs), never a file.
 async function opAssetImport(a, studioTarget) {
-  const creds = openCloudCreds();
-  if (creds) {
-    const { operationId } = await uploadAsset({ ...creds, filePath: a.local_path, displayName: a.name || "BlenderModel", assetType: "Model" });
-    const { assetId } = await pollOperation({ apiKey: creds.apiKey, operationId });
-    // the upload goes through the same vetted insert as asset insert (keep: it's the user's own)
+  if (cloudSession) {
+    const model = modelName(a.local_path);
+    const { problem, bytes } = model === null ? { problem: "is not a plain model name" } : readModel(modelFile(model));
+    if (problem) return jsonResult({ ok: false, error: `The model ${JSON.stringify(String(a.local_path).slice(0, 80))} ${problem}. Export it with blender_export export first, and give the same name here.` });
+    a = { ...a, local_path: modelFile(model), bytes, name: a.name || model };
+  }
+  const configured = cloudSession ? cloudImportCreds : openCloudCreds();
+  if (configured) {
+    // The place says who must own the asset, so nothing is uploaded until its Studio answers.
     const pin = await pinnedSubmitter(studioTarget);
-    if (pin.error) return jsonResult({ ok: false, via: "open_cloud", asset_id: assetId, ...pin.error });
+    if (pin.error) return jsonResult({ ok: false, via: "open_cloud", ...pin.error });
     const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+    const place = await send("plugin_info", {}, 8_000);
+    if (!place || place.error || place.fanout) return jsonResult({ ...place, ok: false, via: "open_cloud", error: `Nothing was uploaded: Studio didn't say who owns the open place (${place?.error ?? "no single Studio answered"}).` });
+    if (typeof place.creator_type !== "string") return jsonResult({ ok: false, via: "open_cloud", error: "Nothing was uploaded: the Studio plugin is too old to say who owns the open place. Run the gaxia-rbx-tools:setup skill (or sync-plugin.ps1), then reload the plugin in Studio." });
+    const creds = credsForPlace(configured, place);
+    let assetId;
+    try {
+      const { operationId } = await uploadAsset({ ...creds, filePath: a.local_path, bytes: a.bytes, displayName: a.name || "BlenderModel", assetType: "Model" });
+      ({ assetId } = await pollOperation({ apiKey: creds.apiKey, operationId }));
+    } catch (e) {
+      if (creds === configured || !/HTTP 40[0-4]/.test(e.message)) throw e;
+      throw new Error(`${e.message}. The open place belongs to group ${creds.creatorId}, so the upload goes to that group: the Open Cloud key must be allowed to create assets for it.`);
+    }
+    // the upload goes through the same vetted insert as asset insert (keep: it's the user's own)
     const result = await runAssetInsert({ asset_id: Number(assetId), parent: a.parent_path || "Workspace", name: a.name, uploaded: true }, { send });
     return jsonResult({ ...result, via: "open_cloud", asset_id: assetId });
   }
   // All EditableMesh batches must land on one Studio: resolve it once, then pin.
   const pin = await pinnedSubmitter(studioTarget);
   if (pin.error) return jsonResult({ ok: false, via: "editable_mesh", ...pin.error });
-  return jsonResult(await importViaEditableMesh(a, pin.submit));
+  const result = await importViaEditableMesh(a, pin.submit);
+  if (result.ok) result.note = [result.note, NO_IMPORT_KEY].filter(Boolean).join(" ");
+  return jsonResult(result);
 }
 
 // Publish a KeyframeSequence: the plugin serializes it to .rbxm bytes, then Open
@@ -435,7 +524,7 @@ async function opAnimPublish(a, studioTarget) {
   }
 }
 
-// Open Cloud products, passes, and place settings (lib/monetize.mjs). `send`
+// Open Cloud products, passes, and place settings (lib/assets/monetize.mjs). `send`
 // reaches the routed Studio, which names the universe when the call doesn't;
 // check pins it so the place and its scripts come from the same window.
 async function opMonetize(action, a, studioTarget) {
@@ -450,8 +539,8 @@ async function opMonetize(action, a, studioTarget) {
   return jsonResult(await runMonetize(action, a, { send }));
 }
 
-// asset insert, scan and kit_audit (lib/asset-vet.mjs, lib/kit-audit.mjs): the
-// plugin collects, the judge in lib/vet.mjs decides, and an insert's release
+// asset insert, scan and kit_audit (lib/assets/asset-vet.mjs, lib/assets/kit-audit.mjs): the
+// plugin collects, the judge in lib/luau/vet.mjs decides, and an insert's release
 // (or a kit audit's pages and lookups) lands on the same Studio.
 async function opAssetVet(op, a, studioTarget) {
   const pin = await pinnedSubmitter(studioTarget);
@@ -461,7 +550,7 @@ async function opAssetVet(op, a, studioTarget) {
   return jsonResult(op === "asset_scan" ? await runAssetScan(a, { send }) : await runAssetInsert(a, { send }));
 }
 
-// script lint (lib/luau-lint.mjs): every page of the place's scripts comes
+// script lint (lib/luau/luau-lint.mjs): every page of the place's scripts comes
 // from the same Studio, and the rules run here, in a worker.
 async function opScriptLint(a, studioTarget) {
   const pin = await pinnedSubmitter(studioTarget);
@@ -470,7 +559,7 @@ async function opScriptLint(a, studioTarget) {
   return jsonResult(await runScriptLint(a, { send }));
 }
 
-// script typecheck (lib/luau-typecheck.mjs): the same feed from one Studio,
+// script typecheck (lib/luau/luau-typecheck.mjs): the same feed from one Studio,
 // checked here by luau-lsp.
 async function opScriptTypecheck(a, studioTarget) {
   const pin = await pinnedSubmitter(studioTarget);
@@ -522,7 +611,6 @@ async function runLocal(op, a, rawArgs) {
     case "studio_who": return jsonResult(await who(sessionTarget(studioTarget)));
     case "screenshot": return opScreenshot(a, studioTarget);
     case "screenshot_diff": return opScreenshotDiff(a, studioTarget);
-    case "input": return jsonResult(simulateInputOS(a.actions ?? []));
     case "asset_search": return jsonResult(await searchCreatorStore(a));
     case "asset_insert":
     case "asset_scan":
@@ -564,7 +652,7 @@ async function runLocal(op, a, rawArgs) {
 // ---------------------------------------------------------------------------
 
 // The last script hash this session saw per Studio and path: script writes the
-// agent sends without expected_hash are guarded with it (lib/script-hashes.mjs).
+// agent sends without expected_hash are guarded with it (lib/luau/script-hashes.mjs).
 // It is keyed by the Studio a call resolves to, however the call names it.
 const scriptHashes = createScriptHashes();
 
@@ -574,7 +662,7 @@ async function runScriptAware(command, payload, studioTarget) {
   return scriptHashes.run(command, payload, scope, (sent) => runPlugin(command, sent, studioTarget));
 }
 
-// The capability tripwire (lib/script-guard.mjs). With elicitation the user
+// The capability tripwire (lib/luau/script-guard.mjs). With elicitation the user
 // approves in their MCP client; ROBLOX_MCP_ELICIT=0 turns that off, leaving
 // the call's `approve` list. The Studio is resolved once, so script edit's
 // preview, the ProcessReceipt grep and the call itself land on the same one
@@ -587,6 +675,18 @@ async function runGuarded(name, args, d) {
     elicit: elicitorFor(server),
     label: `${name} ${args.action}`,
   });
+}
+
+// script test runs agent code in a Studio of its own: the same tripwire as
+// script run checks it first (a `file` is read here so its text is checked).
+async function runScriptTest(name, args, d) {
+  let a = d.args;
+  if (a.file !== undefined) {
+    try { a = { ...a, code: await readFile(a.file, "utf8"), file: undefined }; } catch (e) { return errorText(`script test: can't read ${a.file}: ${e.message}`); }
+  }
+  const g = await guardCall("run_luau", { code: a.code }, d.approve, { elicit: elicitorFor(server), label: `${name} ${args.action}` });
+  if (g.refuse) return jsonResult(g.refuse);
+  return jsonResult(withGuard(await runHeadlessTest(a), g));
 }
 
 // Notices the broker queued for this session (other sessions' changes, lost
@@ -607,13 +707,14 @@ async function callTool(req) {
   const d = translate(name, args);
   if (d.kind === "error") return errorText(d.error);
   try {
+    if (d.kind === "local" && d.op === "script_test") return await runScriptTest(name, args, d);
     if (d.kind === "local") return await runLocal(d.op, d.args, args);
     const result = GUARDED_COMMANDS.has(d.command)
       ? await runGuarded(name, args, d)
       : await runScriptAware(d.command, d.payload, args.studio_target);
     // Third-party and Output text is labelled after the result returns (and
     // after the script hashes learned from it): untrusted, notice and lures
-    // are added beside it, and nothing in it changes (lib/lures.mjs).
+    // are added beside it, and nothing in it changes (lib/luau/lures.mjs).
     return jsonResult(await labelUntrusted(d.command, result));
   } catch (err) {
     return errorText(`${name} ${args.action} failed: ${err && err.message ? err.message : String(err)}`);

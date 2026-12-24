@@ -5,7 +5,7 @@
  * mapping is unit-testable.
  *
  *   { kind: "plugin", command, payload, approve? }   send `command` to the Studio plugin
- *                                          (`approve`: capability names for lib/script-guard.mjs, never in the payload)
+ *                                          (`approve`: capability names for lib/luau/script-guard.mjs, never in the payload)
  *   { kind: "local",  op, args }           handled in this process (OS, files, network, broker)
  *   { kind: "error",  error }              invalid call; the message says what's missing
  *
@@ -14,8 +14,9 @@
  * (dispatch-routing.mjs) and the per-command timeouts key on them.
  */
 
+import { testArgError } from "./luau/headless-test.mjs";
 import { actionsOf, APPROVE_CAPABILITIES, TOOLS } from "../tools.mjs";
-import { withVirtualPointer } from "./virtual-pointer.mjs";
+import { withVirtualPointer } from "./studio/virtual-pointer.mjs";
 
 const has = (v) => v !== undefined && v !== null && !(typeof v === "string" && v.trim() === "");
 const isList = (v) => Array.isArray(v) && v.length > 0;
@@ -378,6 +379,11 @@ function script(a) {
     case "run":
       if (!has(a.code)) return missing("script", "run", "`code`");
       return plugin("run_luau", { code: a.code });
+    case "test": {
+      const bad = testArgError(a);
+      if (bad) return { kind: "error", error: `script test: ${bad}` };
+      return local("script_test", clean({ code: a.code, file: a.file, place: a.place, timeout: a.timeout }));
+    }
   }
 }
 
@@ -397,7 +403,7 @@ function ui(a) {
     case "lint": return plugin("ui_lint", clean({ path: a.path, screens: a.screens }));
     case "inspect":
       if (!has(a.path)) return missing("ui", "inspect", "`path`");
-      // scan: the full texts for the lure scan (lib/lures.mjs), which drops them after
+      // scan: the full texts for the lure scan (lib/luau/lures.mjs), which drops them after
       return plugin("ui_inspect", { path: a.path, scan: true });
     case "export":
       if (!has(a.path)) return missing("ui", "export", "`path`", "a ScreenGui, e.g. StarterGui.Shop");
@@ -486,10 +492,10 @@ function asset(a) {
       }));
     case "info":
       if (!has(a.asset_id)) return missing("asset", "info", "`asset_id`");
-      // scan: the whole description for the lure scan (lib/lures.mjs), which cuts it to 300 bytes after
+      // scan: the whole description for the lure scan (lib/luau/lures.mjs), which cuts it to 300 bytes after
       return plugin("get_asset_info", clean({ asset_id: a.asset_id, info_type: a.info_type, scan: true }));
     case "insert":
-      // lib/asset-vet.mjs: the plugin collects and applies `scripts`, the server judges
+      // lib/assets/asset-vet.mjs: the plugin collects and applies `scripts`, the server judges
       if (!has(a.asset_id)) return missing("asset", "insert", "`asset_id`");
       if (a.scripts !== undefined && !SCRIPT_MODES.includes(a.scripts)) {
         return { kind: "error", error: `asset insert: scripts must be one of ${SCRIPT_MODES.join(", ")}.` };
@@ -502,7 +508,7 @@ function asset(a) {
       if (!has(a.path)) return missing("asset", "scan", "`path` (the subtree to collect and judge)");
       return badIntent("scan", a.intent) ?? local("asset_scan", clean({ path: a.path, cursor: a.cursor, intent: a.intent }));
     case "kit_audit":
-      // lib/kit-audit.mjs: read-only; the plugin collects, the server judges and plans
+      // lib/assets/kit-audit.mjs: read-only; the plugin collects, the server judges and plans
       if (!has(a.path)) return missing("asset", "kit_audit", "`path` (the kit's root, already in the place)");
       return badIntent("kit_audit", a.intent) ?? local("asset_kit_audit", clean({ path: a.path, cursor: a.cursor, intent: a.intent }));
     case "upload":
@@ -614,7 +620,7 @@ function playtest(a) {
       }));
     case "input":
       if (!isList(a.actions)) return missing("playtest", "input", "`actions`");
-      return local("input", { actions: a.actions });
+      return plugin("virtual_input", { actions: a.actions });
     case "player": return plugin("get_player_info", clean({ playerName: a.player }));
     case "move":
       if (!isList(a.direction)) return missing("playtest", "move", "`direction` [x,y,z]");
@@ -645,9 +651,9 @@ function playtest(a) {
 function view(a) {
   switch (a.action) {
     case "screenshot":
-      return local("screenshot", clean({ region: a.region, max_width: a.max_width ?? 1280, format: a.format ?? "jpeg" }));
+      return local("screenshot", clean({ region: a.region, max_width: a.max_width, format: a.format ?? "jpeg", source: a.source, frames: a.frames, interval: a.interval }));
     case "diff":
-      return local("screenshot_diff", clean({ delay_seconds: a.delay_seconds ?? 1, threshold: a.threshold ?? 10 }));
+      return local("screenshot_diff", clean({ delay_seconds: a.delay_seconds ?? 1, threshold: a.threshold ?? 10, source: a.source }));
     case "camera":
       if (has(a.save)) return plugin("snapshot_camera", { name: a.save });
       if (has(a.restore)) return plugin("restore_camera", { name: a.restore });
@@ -788,7 +794,7 @@ export function translate(tool, args = {}) {
   if (!out) return { kind: "error", error: `${tool}: unknown action \`${args.action}\` (${valid}).` };
   const approve = approveArg(tool, args);
   if (approve.error) return { kind: "error", error: approve.error };
-  if (approve.names && out.kind === "plugin") out.approve = approve.names;
+  if (approve.names && (out.kind === "plugin" || out.op === "script_test")) out.approve = approve.names;
   return out;
 }
 

@@ -26,6 +26,7 @@ Write down, and agree with the user when the request is open-ended:
 | Skinned mesh (one deforming mesh) | In Blender: `blender_animation armature template=r15` (or `bones`), then `bind`, check `bones_without_weights`, animate with `keyframe`, export FBX with `animation: true`, and import with Studio's 3D Importer (a manual step for the user). |
 | Player-like character keyed in Blender (better curves, IK and constraints) | `blender_animation armature template=r15` (bone names = the R15 part names), key it, export FBX with `animation: true`. The user imports it on the rig with the Animation Editor's ⋯ → Import → From FBX Animation (a manual step). Keys arrive baked on every frame, so finish the easing in Blender; then `animation publish`. |
 | Part rig keyed in Blender (splines, Cycles), no manual import | Export the rig's joints with `script run`, key it in Blender, sample to keyframes, then `animation create`: the blender-modeling skill's `references/blender-to-roblox-animation.md`. |
+| R6 character, whole clips from scratch, files in a Rojo project | Motion as code in headless Blender, `.rbxmx` clips through `script sync`: `references/scripted-r6-clips.md` (planted feet, walks matched to speed, held props, death poses that stay down, side-by-side checks). |
 
 Moving obstacles and platforms that players touch are code (TweenService or constraints), not animations: an animation moves the look, and the server must own the collision and the timing.
 
@@ -127,8 +128,15 @@ Keep the pelvis low enough that `|v| < L1 + L2`: a wider stance needs the pelvis
 1. **Block**: key poses only, `easing: "Constant"`. For each key time: `animation preview rig=… animation=… time=t`, `view camera preset=front target=<rig>`, `view screenshot`; also check `right` for depth. Fix poses until each reads on its own.
 2. **Spline**: switch to smooth easing, add breakdowns and overlap.
 3. **Watch**: `animation preview play_seconds=<length>`; screenshot at a few `time`s through the motion to confirm arcs.
-4. `animation stop` restores the rest pose. `animation info` confirms times, markers, loop, priority.
-5. **Publish**: `animation publish animation=<KeyframeSequence>` uploads through Open Cloud and returns `rbxassetid://…`. Without keys it opens Studio's publish dialog; ask the user for the id when they finish.
+4. **Generated keys** (from a script or an offline generator): the generator's own preview shares its sign assumptions, so check the real rig.
+   - In a `script run`: `KeyframeSequenceProvider:RegisterKeyframeSequence(ks)`, then `animator:LoadAnimation(anim)` and `track:Play(0, 1, 0)`.
+   - For each sample, set `track.TimePosition = t`, call `animator:StepAnimations(0)`, and read `hrp.CFrame:ToObjectSpace(part.CFrame)` for every part.
+   - A match with the generator's FK within about 0.001 stud means the signs, the rig and the sequence agree.
+   - After publishing, run the same read on the `rbxassetid://` id.
+5. `animation stop` restores the rest pose. `animation info` confirms times, markers, loop, priority.
+6. **Publish**: `animation publish animation=<KeyframeSequence>` uploads through Open Cloud and returns `rbxassetid://…`. Without keys it opens Studio's publish dialog; ask the user for the id when they finish.
+   - The upload belongs to the Open Cloud key's creator. A clip owned by someone other than the game's owner won't play there (for example a user key for a group game).
+   - For a group game, publish from a `script run` with `AssetService:CreateAssetAsync(ks, Enum.AssetType.Animation, {Name, Description, CreatorId = groupId, CreatorType = Enum.AssetCreatorType.Group})`. It returns the result and the id.
 
 Saved sequences live in `ServerStorage.RBX_ANIMSAVES.<rig>`, where Studio's Animation Editor opens them for hand-polishing.
 
@@ -195,10 +203,11 @@ track:GetMarkerReachedSignal("Hit"):Connect(function()
 	for _, emitter in emitters do
 		emitter:Emit(emitter:GetAttribute("EmitCount") :: number? or 10)
 	end
-	attackEvent:FireServer() -- the server checks range and cooldown, then deals damage
+	attackEvent:FireServer() -- damage starts at the contact; the server checks range and cooldown first
 end)
 ```
 
+- Attacks: damage never starts before the `Hit` (melee) or before the shot sent at `Release` has flown to its target. Against cheaters, let the server time the marker itself, and then send the request when the swing starts (next to `track:Play()`), not in the `Hit` handler, or the wind-up is waited twice: `audio-vfx/references/projectile-hits.md` parts 1 and 3.
 - Footsteps: markers `Footstep` with value `Left`/`Right` in the walk/run cycles; play a footstep sound at that foot and emit a `dust` puff.
 - Match speed to movement: `track:AdjustSpeed(humanoid.WalkSpeed / 16)` for walk/run cycles.
 - Fade between animations: `track:Play(0.1–0.2)`; stop with `track:Stop(0.15)`.

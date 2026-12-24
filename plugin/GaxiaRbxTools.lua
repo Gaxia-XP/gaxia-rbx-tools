@@ -1,4 +1,5 @@
 --!strict
+-- Built from plugin/src by plugin/build.mjs; do not edit. `node plugin/build.mjs --where <line>` finds the source.
 -- GaxiaRbxTools.lua
 -- Roblox Studio plugin that bridges Studio with the local MCP server.
 -- Install path (Windows): %LOCALAPPDATA%\Roblox\Plugins\GaxiaRbxTools.lua
@@ -6,7 +7,7 @@
 -- Requires: HTTP requests must be enabled in Studio
 --   File > Studio Settings > Security > Allow HTTP Requests = ON
 --
--- This plugin polls http://127.0.0.1:8765/poll for commands and executes them
+-- This plugin polls http://localhost:8765/poll for commands and executes them
 -- against the running Studio instance.
 --
 -- Layout: each tool's section (explore ... playtest) is a `do ... end` block, so
@@ -39,9 +40,9 @@ end)
 
 -- Must match the MCP server's version (server/server.mjs SERVER_VERSION); the
 -- server's studio status reports a mismatch as "plugin outdated".
-local PLUGIN_VERSION = "8.3.0"
+local PLUGIN_VERSION = "8.16.0"
 
-local SERVER_URL = "http://127.0.0.1:8765"
+local SERVER_URL = "http://localhost:8765" -- Studio refuses HttpService requests to private IPs such as 127.0.0.1 ("Request to private/reserved IP addresses is not allowed"); the name localhost still works
 local POLL_INTERVAL = 0.5
 local MCP_STOP_SIGNAL_KEY = "MultiAI_StopPlaySignal"
 local STUDIO_ID_KEY = "MultiAI_StudioId"
@@ -131,15 +132,58 @@ refreshStudioLabel()
 -- `x-mcp-token` header on every /poll and /result request.
 local AUTH_TOKEN = ""
 
+-- The servers this plugin polls, both at once: the local one (above), and a cloud
+-- server (server/cloud, optional) when the panel paired this PC with it before the
+-- companion (new pairings go through the companion, see buildCloudPairing). The
+-- cloud's https URL and this device's token are kept in the plugin's settings, so
+-- every copy of the plugin (play tests too) connects. Each server has its own
+-- token, which goes to that server only (x-mcp-token). `server` is replaced whole,
+-- never changed in place: a poll in flight can tell that its server is gone.
+type Server = { url: string, token: string }
+type Link = {
+    name: string,
+    server: Server?, -- nil: not set up
+    state: string, -- as in statusState below
+    reason: string?,
+    pollThread: thread?,
+    controlThread: thread?,
+}
+local LINKS: { here: Link, cloud: Link } = {
+    here = { name = "Local", server = { url = SERVER_URL, token = AUTH_TOKEN }, state = "connecting" },
+    cloud = { name = "Cloud", state = "connecting" },
+}
+do
+    local okUrl, savedUrl = pcall(function() return plugin:GetSetting("GaxiaRbxTools_CloudUrl") end)
+    local okToken, savedToken = pcall(function() return plugin:GetSetting("GaxiaRbxTools_CloudToken") end)
+    if okUrl and okToken and type(savedUrl) == "string" and type(savedToken) == "string"
+        and string.match(savedUrl, "^https?://[%w%.%-:]+$") and string.match(savedToken, "^rbp_[%w_%-]+$") then
+        LINKS.cloud.server = { url = savedUrl, token = savedToken }
+    end
+end
+
 -- Play tests that `playtest start` started from this copy of the plugin and
 -- that still run. This is the Edit copy, whose RunService:IsRunning() stays
 -- false during a test, so `playtest run` reads this to refuse a second test.
 local playTestsStartedHere = 0
 
--- Header table for every broker request. ALWAYS carries x-studio-id (re-reading
+-- Which copy of the plugin this is (edit, play_server, play_client or
+-- play_solo) and, in a play copy, the studioId of the edit window that started
+-- the test. Every request carries both (x-studio-side, x-studio-parent), so the
+-- broker can send play-only commands (input, screenshots in a test) to the
+-- copy that runs the game. The parent comes from the test args (gaxia_parent)
+-- on the server side, and from a ReplicatedStorage attribute on the client.
+local playLink: { side: string, parent: string? } = {
+    side = if not RunService:IsRunning() then "edit"
+        elseif RunService:IsServer() and RunService:IsClient() then "play_solo"
+        elseif RunService:IsServer() then "play_server"
+        else "play_client",
+    parent = nil,
+}
+
+-- Header table for every request to a server. ALWAYS carries x-studio-id (re-reading
 -- the LIVE studioId upvalue on each call - never a load-time capture, so an
 -- __assign_studio_id reassignment is reflected on the very next poll). Adds
--- x-mcp-token only when AUTH_TOKEN is configured. Command polls always carry the
+-- x-mcp-token only when `token` is set. Command polls always carry the
 -- label, so a restarted broker learns it on its first poll, and x-studio-play
 -- ("1" while a test runs), so the broker knows when play ends. A test the user
 -- started is seen through the "MultiAI_PlayRunning" time (and place) the play-mode
@@ -147,10 +191,13 @@ local playTestsStartedHere = 0
 -- test is over. HttpService refuses a
 -- header value with non-ASCII bytes or "%" (and the whole request with it), so a
 -- name outside a plain character set travels as hex-encoded UTF-8 instead.
-local function requestHeaders(includeLabel: boolean?): { [string]: string }
-    local headers: { [string]: string } = { ["x-studio-id"] = studioId }
-    if AUTH_TOKEN ~= "" then
-        headers["x-mcp-token"] = AUTH_TOKEN
+local function requestHeaders(token: string, includeLabel: boolean?): { [string]: string }
+    local headers: { [string]: string } = { ["x-studio-id"] = studioId, ["x-studio-side"] = playLink.side }
+    if playLink.parent then
+        headers["x-studio-parent"] = playLink.parent :: string
+    end
+    if token ~= "" then
+        headers["x-mcp-token"] = token
     end
     if includeLabel then
         local playing = playTestsStartedHere > 0 or RunService:IsRunning()
@@ -194,6 +241,30 @@ if RunService:IsRunning() and RunService:IsServer() then
     plugin.Unloading:Connect(function()
         pcall(function() plugin:SetSetting("MultiAI_PlayRunning", false) end)
     end)
+    -- the edit window that started this test, for the client copy too
+    task.spawn(function()
+        local ok, args = pcall(function() return StudioTestService:GetTestArgs() end)
+        local parent = if ok and type(args) == "table" then args.gaxia_parent else nil
+        if type(parent) == "string" and string.find(parent, "^[%w%-]+$") and #parent <= 64 then
+            playLink.parent = parent
+            pcall(function() game:GetService("ReplicatedStorage"):SetAttribute("GaxiaParentStudio", parent) end)
+        end
+    end)
+end
+if RunService:IsRunning() and not RunService:IsServer() then
+    task.spawn(function()
+        -- up to 60 tries, 0.5 s apart (about 30 s)
+        for _ = 1, 60 do
+            local ok, raw = pcall(function() return game:GetService("ReplicatedStorage"):GetAttribute("GaxiaParentStudio") end)
+            if ok and type(raw) == "string" and string.find(raw, "^[%w%-]+$") and #raw <= 64 then
+                playLink.parent = raw
+                return
+            end
+            task.wait(0.5)
+        end
+    end)
+end
+if RunService:IsRunning() and RunService:IsServer() then
     task.spawn(function()
         while task.wait(0.5) do
             local ok, val = pcall(function() return plugin:GetSetting(MCP_STOP_SIGNAL_KEY) end)
@@ -1714,6 +1785,22 @@ local function writeScriptSource(s: Instance, computeNew: (string) -> (string?, 
     return { before = before, after = after, warning = warning }
 end
 
+-- Give `s`, a script not yet in the place, its text: .Source while Studio
+-- takes it, else writeScriptSource (UpdateSourceAsync accepts a script with
+-- no parent; that yields). Studio refuses a plugin's .Source of 200000
+-- characters or more ("Provided string length ... max length (200000)").
+-- Returns nil, or an error result.
+local function setNewSource(s: Instance, text: string, deadline: number): any
+    if #text < 200000 then
+        (s :: any).Source = text
+        return nil
+    end
+    local r = writeScriptSource(s, function()
+        return text, nil
+    end, nil, deadline)
+    return if r.error then r else nil
+end
+
 -- What `playtest run` injects (gameplay-03): the server runner, and with
 -- client_code a client runner `__MCP_Client_<nonce>` in StarterPlayerScripts
 -- and its channel `__MCP_Chan_<nonce>` in ReplicatedStorage.
@@ -2482,7 +2569,7 @@ end -- explore
 -- pathfinder: explore route over the core in plugin/pathfinder (embedded below)
 -- ---------------------------------------------------------------------------
 do
--- BEGIN PATHFINDER SOURCES (generated by plugin/pathfinder/embed.mjs; do not edit)
+-- BEGIN PATHFINDER SOURCES (copied from plugin/pathfinder by plugin/build.mjs; do not edit)
 local PATHFINDER_SOURCES: { [string]: string } = {
     ["Arc"] = [[
 --!strict
@@ -6493,7 +6580,7 @@ return {}
 -- END PATHFINDER SOURCES
 
 -- The follower (plugin/follower): placed beside the core in a followed run's package (walkPackage).
--- BEGIN FOLLOWER SOURCES (generated by plugin/pathfinder/embed.mjs; do not edit)
+-- BEGIN FOLLOWER SOURCES (copied from plugin/follower by plugin/build.mjs; do not edit)
 local FOLLOWER_SOURCES: { [string]: string } = {
     ["Client"] = [[
 --!strict
@@ -10983,6 +11070,8 @@ handlers.build_group = function(payload)
     if not parent then
         return { error = "parent not found: " .. tostring(payload.parent) }
     end
+    -- Resolve primary by its old path first: the move below changes every path.
+    local primaryBefore: Instance? = if payload.primary then resolveRef(tostring(payload.primary), nil) else nil
     return withRecording("MCP build group", function()
         local container = Instance.new(className)
         container.Name = tostring(payload.name or className)
@@ -10992,7 +11081,10 @@ handlers.build_group = function(payload)
         container.Parent = parent
         local out: any = { path = pathOf(container), count = #found }
         if className == "Model" and payload.primary then
-            local primary = resolveRef(payload.primary, container)
+            local primary = primaryBefore
+            if not (primary and primary:IsDescendantOf(container)) then
+                primary = resolveRef(tostring(payload.primary), container)
+            end
             if primary and primary:IsA("BasePart") and primary:IsDescendantOf(container) then
                 (container :: any).PrimaryPart = primary
             else
@@ -14778,6 +14870,32 @@ handlers.script_write = function(payload)
             end
             return recordWrite(path, r, { path = path })
         end
+        -- Create a script with its text, then parent it; returns it and its entry, or nil and an error result.
+        local function create(className: string, name: string, parent: Instance, src: string): (Instance?, any)
+            if pending and #src >= 200000 then -- it would wait on the prompt (setNewSource)
+                return nil, table.clone(pending)
+            end
+            local s = Instance.new(className)
+            s.Name = name
+            local at, there = pathOf(parent), parent:FindFirstChild(name)
+            local bad = setNewSource(s, src, math.min(os.clock() + WRITE_SECONDS, callEnd))
+            if bad then
+                s:Destroy()
+                if bad.error == "permission_pending" or bad.error == "write_pending" then
+                    -- The script was never placed, so a late Allow has nothing to land on.
+                    pending = { error = "permission_pending", hint = PERMISSION_HINT }
+                    return nil, table.clone(pending)
+                end
+                return nil, bad
+            end
+            -- A long text yields while it is written, so the place may have changed.
+            if pathOf(parent) ~= at or parent:FindFirstChild(name) ~= there then
+                s:Destroy()
+                return nil, { path = `{at}.{name}`, error = "changed in Studio while the text was written (its parent moved, or something else is at this path now), so it wasn't created: check the path and write again" }
+            end
+            s.Parent = parent
+            return s, newScriptEntry(s, src)
+        end
         for i, item in ipairs(items) do
             if type(item) ~= "table" or type(item.source) ~= "string" then
                 table.insert(errors, { index = i, error = "needs source" })
@@ -14808,12 +14926,7 @@ handlers.script_write = function(payload)
                         table.insert(errors, { index = i, error = "type must be Script, LocalScript, or ModuleScript" })
                         continue
                     end
-                    local s = Instance.new(className)
-                    s.Name = name
-                    ;(s :: any).Source = src
-                    s.Parent = parent
-                    inst = s
-                    entry = newScriptEntry(s, src)
+                    inst, entry = create(className, name, parent, src)
                 elseif not inst:IsA("LuaSourceContainer") then
                     table.insert(errors, { index = i, path = item.path, error = inst.ClassName .. " is not a script" })
                     continue
@@ -14840,12 +14953,7 @@ handlers.script_write = function(payload)
                     inst = existing
                     entry = overwrite(existing, src, item)
                 else
-                    local s = Instance.new(className)
-                    s.Name = name
-                    ;(s :: any).Source = src
-                    s.Parent = parent
-                    inst = s
-                    entry = newScriptEntry(s, src)
+                    inst, entry = create(className, name, parent, src)
                 end
             end
             if entry.error then
@@ -15250,7 +15358,7 @@ end
 -- ---------------------------------------------------------------------------
 -- Studio sync (script sync / sync_pull / sync_status / sync_release): the
 -- server works out what differs between a Rojo-layout checkout, its base in
--- git and the place (server/lib/studio-sync.mjs); these handlers report what
+-- git and the place (server/lib/luau/studio-sync.mjs); these handlers report what
 -- the place has (sync_scan, sync_read) and apply the changes (sync_apply).
 -- Every write first checks that Studio still holds what the server planned
 -- against, and skips the item when it doesn't: a sync never replaces or
@@ -16223,6 +16331,11 @@ do
                 local names = op.path
                 local ok, err = pcall(function()
                     if op.op == "create" then
+                        local made = Instance.new(op.class) :: any
+                        made.Name = names[#names]
+                        -- A long text yields while it is written, so the checks come after it.
+                        local bad = setNewSource(made, op.source, deadline)
+                        assert(not bad, bad and (bad.hint or bad.error))
                         local existing, why = syncFind(names, #names)
                         if existing or why == "duplicate" then
                             moved(names, "something is already at this path in Studio")
@@ -16230,13 +16343,17 @@ do
                         end
                         local parent = syncFind(names, #names - 1, op.folders)
                         assert(parent, "its parent is missing and isn't a plain folder")
-                        local made = Instance.new(op.class) :: any
-                        made.Name = names[#names]
-                        made.Source = op.source
                         made.Parent = parent
                         return true
                     end
                     assert(op.expect ~= nil, "no expected hash for this script, so it wasn't touched")
+                    local fresh: any = nil
+                    if op.op == "replace" then
+                        -- The new script takes its text first: a long one yields, and nothing may yield from the checks to the swap.
+                        fresh = Instance.new(op.class)
+                        local bad = setNewSource(fresh, op.source, deadline)
+                        assert(not bad, bad and (bad.hint or bad.error))
+                    end
                     local found, why = syncFind(names, #names)
                     if not found then
                         moved(names, if why == "duplicate" then "more than one instance has this path" else "gone from Studio")
@@ -16285,9 +16402,8 @@ do
                     local made: any = nil
                     local carried: { Instance } = {}
                     local okSwap, swapErr = pcall(function()
-                        made = Instance.new(op.class)
+                        made = fresh
                         made.Name = names[#names]
-                        made.Source = op.source
                         syncCarry(target, made)
                         for _, child in target:GetChildren() do
                             child.Parent = made
@@ -22755,7 +22871,7 @@ end
 -- -- Vetting (security-01): collect, plan, insert, release, scan --
 -- The plugin holds no rules. It collects plain data (classes, names,
 -- attributes, a few properties, script sources) and the server judges it
--- (server/lib/vet.mjs). Collection fails closed: what a cap or the byte budget
+-- (server/lib/luau/vet.mjs). Collection fails closed: what a cap or the byte budget
 -- cuts is marked, and an error fails the whole command.
 
 local VET_BUDGET = 6 * 1024 * 1024 -- encoded JSON bytes per collect; the bridge takes 8 MB
@@ -23058,7 +23174,7 @@ end
 -- otherwise), stamps its provenance, and parents it in one recording. uploaded
 -- and retry wait out moderation (~10 s). The server judges `collect`, then
 -- stamps the verdict or releases the asset from quarantine with asset_release
--- (server/lib/asset-vet.mjs). An error before anything is placed carries
+-- (server/lib/assets/asset-vet.mjs). An error before anything is placed carries
 -- placed = "none". Paths are escaped (vetPath) so the result always encodes.
 handlers.asset_insert = function(payload)
     local parent = resolvePath(payload.parent or "Workspace")
@@ -23287,7 +23403,7 @@ end
 
 -- -- script lint's feed (gameplay-01): asset_collect with scripts_only --
 -- Every script under the roots (path, class, where it runs, its text) and every
--- remote, for the server's rules (server/lib/luau-lint.mjs), with a collect's
+-- remote, for the server's rules (server/lib/luau/luau-lint.mjs), with a collect's
 -- budget, node cap, string escaping and paging. Nothing here judges the code.
 local collectScriptsOnly: (any) -> any
 do
@@ -31113,7 +31229,643 @@ handlers.view_clear = function(_payload)
     end
     return { ok = true, removed = removed }
 end
+
+-- view screenshot / diff: the 3D view of THIS Studio, through StudioCaptureService,
+-- so the image always comes from the Studio the call was routed to (local or cloud).
+-- payload: format "png" | "rgba", max_width, region {x,y,width,height} in viewport
+-- pixels, frames 1 or 2, delay_seconds between frames. Returns base64 frames.
+local CAPTURE_WAIT_S = 15
+-- Untyped: older type definitions lack the capture enums and service.
+local CaptureEnum: any = Enum
+
+local function waitCapture(cap: any): (boolean, string?)
+    local deadline = os.clock() + CAPTURE_WAIT_S
+    while os.clock() < deadline do
+        local s = cap.BufferStatus
+        if s == CaptureEnum.StudioCaptureBufferStatus.Ready then return true, nil end
+        if s == CaptureEnum.StudioCaptureBufferStatus.Error then
+            local okE, errs = pcall(function() return cap:GetErrors() end)
+            return false, if okE and type(errs) == "table" and #errs > 0 then table.concat(errs, "; ") else "capture failed"
+        end
+        task.wait(0.03)
+    end
+    return false, "capture timed out"
+end
+
+local function captureOnce(svc: any, opts: any, maxWidth: number): (any, string?)
+    local okC, cap = pcall(function() return svc:CaptureScreenshot(opts) end)
+    if not okC then return nil, tostring(cap) end
+    local ready, err = waitCapture(cap)
+    if not ready then return nil, err end
+    local res = cap.Resolution
+    if maxWidth > 0 and res.X > maxWidth then
+        local h = math.max(1, math.floor(res.Y * maxWidth / res.X + 0.5))
+        local okS, scaled = pcall(function() return cap:ScaleAsync(CaptureEnum.ResamplerMode.Default, Vector2.new(maxWidth, h)) end)
+        if not okS then return nil, "scale failed: " .. tostring(scaled) end
+        local readyS, errS = waitCapture(scaled)
+        if not readyS then return nil, errS end
+        cap = scaled
+    end
+    return cap, nil
+end
+
+-- Studio refuses to post more than 1024 KB, so frames together stay under this
+-- many bytes of base64 (the rest is for the JSON around them).
+local FRAME_BUDGET = 960 * 1024
+
+-- The width that should bring `bytes` at `width` under the budget: an image's size
+-- goes with its area, and small images pack a little worse (hence the 0.95).
+local function fitWidth(width: number, bytes: number): number
+    return math.max(16, math.floor(width * math.sqrt(FRAME_BUDGET / bytes) * 0.95))
+end
+
+local function frameBytes(frames: { any }): number
+    local total = 0
+    for _, f in frames do total += #f.data end
+    return total
+end
+
+-- The older route, when StudioCaptureService can't be used (Studio 0.751 still
+-- answers "Feature not supported yet"): CaptureService takes the shot, an
+-- EditableImage reads it, and the plugin cuts, shrinks and zstd-packs the
+-- RGBA. It needs no permission. Studio doesn't hand plugins a shot while a
+-- play test runs, so then it times out with LEGACY_PLAY.
+local function legacyFrame(payload: any, maxWidth: number): (any, string?)
+    local id: any = nil
+    -- The plugin's own island (GaxiaRbxToolsIsland, below) stays out of the shot.
+    local island: any = game:GetService("CoreGui"):FindFirstChild("GaxiaRbxToolsIsland")
+    local hide = island ~= nil and island.Enabled
+    if hide then
+        island.Enabled = false
+        task.wait(0.05) -- a frame without it
+    end
+    local okStart, startErr = pcall(function()
+        game:GetService("CaptureService"):CaptureScreenshot(function(contentId: any) id = contentId end)
+    end)
+    local deadline = os.clock() + 10
+    while okStart and id == nil and os.clock() < deadline do task.wait(0.03) end
+    if hide and island.Parent then island.Enabled = true end
+    if not okStart then return nil, tostring(startErr) end
+    if id == nil then return nil, "LEGACY_PLAY" end
+    local okI, img: any = pcall(function(): any return AssetService:CreateEditableImageAsync(Content.fromUri(id)) end)
+    if not okI or not img then return nil, "couldn't read the shot: " .. tostring(img) end
+    local full: Vector2 = img.Size
+    local x, y, w, h = 0, 0, math.floor(full.X), math.floor(full.Y)
+    local r = payload.region
+    if type(r) == "table" and (tonumber(r.width) or 0) > 0 and (tonumber(r.height) or 0) > 0 then
+        x = math.clamp(math.floor(tonumber(r.x) or 0), 0, w - 1)
+        y = math.clamp(math.floor(tonumber(r.y) or 0), 0, h - 1)
+        w = math.min(math.floor(tonumber(r.width) :: number), w - x)
+        h = math.min(math.floor(tonumber(r.height) :: number), h - y)
+    end
+    local okR, src: any = pcall(function(): any return img:ReadPixelsBuffer(Vector2.new(x, y), Vector2.new(w, h)) end)
+    pcall(function() img:Destroy() end)
+    if not okR then return nil, "couldn't read the shot: " .. tostring(src) end
+    local ow, oh = w, h
+    if w > maxWidth then
+        ow = maxWidth
+        oh = math.max(1, math.floor(h * maxWidth / w + 0.5))
+    end
+    local out = src
+    if ow ~= w then
+        out = buffer.create(ow * oh * 4)
+        for oy = 0, oh - 1 do
+            local row = math.floor(oy * h / oh) * w
+            for ox = 0, ow - 1 do
+                buffer.writeu32(out, (oy * ow + ox) * 4, buffer.readu32(src, (row + math.floor(ox * w / ow)) * 4))
+            end
+        end
+    end
+    local enc: any = game:GetService("EncodingService")
+    local packed = enc:CompressBuffer(out, Enum.CompressionAlgorithm.Zstd, 3)
+    return { width = ow, height = oh, source = Vector2.new(full.X, full.Y), data = buffer.tostring(enc:Base64Encode(packed)) }, nil
+end
+
+local legacyCapture: (payload: any, why: string) -> any
+function legacyCapture(payload: any, why: string): any
+    local maxWidth = math.clamp(math.floor(tonumber(payload.max_width) or 1280), 16, 2048)
+    local frames = math.clamp(math.floor(tonumber(payload.frames) or 1), 1, 16)
+    local delay = math.clamp(tonumber(payload.interval) or tonumber(payload.delay_seconds) or 0, 0, 60)
+    local out, source = {}, nil
+    local t0 = os.clock()
+    for i = 1, frames do
+        local due = t0 + (i - 1) * delay
+        if i > 1 and os.clock() < due then task.wait(due - os.clock()) end
+        local started = os.clock()
+        local f, err = legacyFrame(payload, maxWidth)
+        if not f then
+            if err == "LEGACY_PLAY" then
+                return { error = "Studio gave the plugin no screenshot. While a play test runs, this Studio doesn't let plugins capture the view yet (" .. why .. "). Stop the test, or check the game with playtest player and console.", code = "CAPTURE_IN_PLAY" }
+            end
+            return { error = "screenshot failed: " .. tostring(err), code = "CAPTURE_FAILED" }
+        end
+        source = source or f.source
+        table.insert(out, {
+            width = f.width, height = f.height, encoding = "rgba-zstd", data = f.data,
+            t = math.floor((started - t0) * 1000 + 0.5) / 1000,
+            capture_ms = math.floor((os.clock() - started) * 1000 + 0.5),
+        })
+    end
+    -- Too big to send: take it again, smaller (this route only runs outside a play test).
+    local bytes = frameBytes(out)
+    if bytes > FRAME_BUDGET and out[1].width > 16 then
+        local smaller = table.clone(payload)
+        smaller.max_width = fitWidth(out[1].width, bytes)
+        smaller.fitted = true
+        return legacyCapture(smaller, why)
+    end
+    return { ok = true, format = "rgba-zstd", route = "capture_service", frames = out, fitted = payload.fitted,
+        source_width = source and source.X or nil, source_height = source and source.Y or nil,
+        place = game.Name, studio_label = studioLabel }
+end
+
+handlers.capture_viewport = function(payload)
+    local okSvc, svc: any = pcall(function(): any return game:GetService("StudioCaptureService" :: any) end)
+    if not okSvc or not svc then
+        return legacyCapture(payload, "no StudioCaptureService")
+    end
+    if not svc:CanCaptureScreenshot() then
+        local okP, granted = pcall(function() return svc:RequestScreenshotPermissionAsync() end)
+        if not okP then
+            return legacyCapture(payload, string.sub(tostring(granted), 1, 120))
+        end
+        if not granted or not svc:CanCaptureScreenshot() then
+            return legacyCapture(payload, "StudioCaptureService not allowed")
+        end
+    end
+    local rgba = payload.format == "rgba"
+    local maxWidth = math.clamp(math.floor(tonumber(payload.max_width) or 1280), 16, 4096)
+    -- frames > 1: a burst. Each frame starts on a fixed beat (`interval`
+    -- seconds apart from the first), so a slow capture doesn't stretch the
+    -- whole burst; a frame that runs late starts at once. `t` and
+    -- `capture_ms` show the real timing.
+    local frames = math.clamp(math.floor(tonumber(payload.frames) or 1), 1, 16)
+    local delay = math.clamp(tonumber(payload.interval) or tonumber(payload.delay_seconds) or 0, 0, 60)
+    local opts: any = {
+        Format = if rgba then CaptureEnum.StudioCaptureScreenshotFormat.RGBA8 else CaptureEnum.StudioCaptureScreenshotFormat.PNG,
+    }
+    local r = payload.region
+    if type(r) == "table" and (tonumber(r.width) or 0) > 0 and (tonumber(r.height) or 0) > 0 then
+        opts.Position = Vector2.new(math.max(0, math.floor(tonumber(r.x) or 0)), math.max(0, math.floor(tonumber(r.y) or 0)))
+        opts.CaptureSize = Vector2.new(math.floor(tonumber(r.width) :: number), math.floor(tonumber(r.height) :: number))
+    end
+    local EncodingService = game:GetService("EncodingService")
+    local out = {}
+    local caps = {}
+    local source: any = nil
+    local t0 = os.clock()
+    for i = 1, frames do
+        local due = t0 + (i - 1) * delay
+        if i > 1 and os.clock() < due then task.wait(due - os.clock()) end
+        local started = os.clock()
+        local cap, err = captureOnce(svc, opts, maxWidth)
+        if not cap and i == 1 and not opts.CaptureSize then
+            -- Some builds want an explicit size: use the 3D view's.
+            local cam = workspace.CurrentCamera
+            if cam then
+                opts.CaptureSize = Vector2.new(math.floor(cam.ViewportSize.X), math.floor(cam.ViewportSize.Y))
+                cap, err = captureOnce(svc, opts, maxWidth)
+            end
+        end
+        if not cap then return { error = "screenshot failed: " .. tostring(err), code = "CAPTURE_FAILED" } end
+        local okB, buf = pcall(function() return cap:GetBuffer() end)
+        if not okB then return { error = "screenshot failed: " .. tostring(buf), code = "CAPTURE_FAILED" } end
+        local res = cap.Resolution
+        source = source or cap.OriginalSize
+        caps[i] = cap
+        table.insert(out, {
+            width = res.X,
+            height = res.Y,
+            t = math.floor((started - t0) * 1000 + 0.5) / 1000,
+            capture_ms = math.floor((os.clock() - started) * 1000 + 0.5),
+            data = buffer.tostring(EncodingService:Base64Encode(buf)),
+        })
+    end
+    -- Too big to send: shrink what was taken, all frames alike, so a burst keeps its moment.
+    local fitted = nil
+    while frameBytes(out) > FRAME_BUDGET and out[1].width > 16 do
+        local w = fitWidth(out[1].width, frameBytes(out))
+        local h = math.max(1, math.floor(out[1].height * w / out[1].width + 0.5))
+        for i, cap in caps do
+            local okS, scaled = pcall(function() return cap:ScaleAsync(CaptureEnum.ResamplerMode.Default, Vector2.new(w, h)) end)
+            local ready: boolean, err: string? = false, tostring(scaled)
+            if okS then ready, err = waitCapture(scaled) end
+            if not ready then return { error = "screenshot failed: couldn't shrink it to what Studio can send: " .. tostring(err), code = "CAPTURE_FAILED" } end
+            out[i].width, out[i].height = w, h
+            out[i].data = buffer.tostring(EncodingService:Base64Encode(scaled:GetBuffer()))
+        end
+        fitted = true
+    end
+    return {
+        ok = true,
+        fitted = fitted,
+        format = if rgba then "rgba" else "png",
+        frames = out,
+        source_width = source and source.X or nil,
+        source_height = source and source.Y or nil,
+        place = game.Name,
+        studio_label = studioLabel,
+    }
+end
 end -- view
+
+-- ---------------------------------------------------------------------------
+-- virtual_input: `playtest input`, sent inside the test's client with
+-- VirtualInput (no OS mouse or keyboard). Runs in the play_client (or
+-- play_solo) copy; the broker routes it there. x/y are game-view pixels, the
+-- same as a full-size `view screenshot` of the test.
+-- ---------------------------------------------------------------------------
+do
+local DIGITS = { ["0"] = "Zero", ["1"] = "One", ["2"] = "Two", ["3"] = "Three", ["4"] = "Four",
+    ["5"] = "Five", ["6"] = "Six", ["7"] = "Seven", ["8"] = "Eight", ["9"] = "Nine" }
+local BUTTONS = { left = Enum.UserInputType.MouseButton1, right = Enum.UserInputType.MouseButton2, middle = Enum.UserInputType.MouseButton3 }
+
+local function keyCodeOf(name: any): EnumItem?
+    if type(name) ~= "string" or name == "" then return nil end
+    local n = DIGITS[name] or (if #name == 1 then string.upper(name) else name)
+    local ok, kc = pcall(function() return (Enum.KeyCode :: any)[n] end)
+    return if ok then kc else nil
+end
+
+-- On-screen marks for virtual_input, so whoever watches the game view sees each
+-- key and click: keycaps bottom-left (lit while held) and a cursor ring that
+-- moves to the point and pulses on a click. Drawn in the client's PlayerGui,
+-- never interactable, gone shortly after the last step.
+local function inputOverlay(player: Player): any
+    local okG, gui: any = pcall(function()
+        local g = Instance.new("ScreenGui")
+        g.Name = "GaxiaInputOverlay"
+        g.DisplayOrder = 10000
+        g.ResetOnSpawn = false
+        g.IgnoreGuiInset = true
+        g.ScreenInsets = Enum.ScreenInsets.None
+        g.Parent = player:WaitForChild("PlayerGui", 2)
+        return g
+    end)
+    if not okG or not gui or not gui.Parent then
+        return { key = function() end, point = function() end, click = function() end, flash = function() end, close = function() end }
+    end
+    local TweenService = game:GetService("TweenService")
+    local panel = Instance.new("Frame")
+    panel.Name = "Keys"
+    panel.BackgroundTransparency = 1
+    panel.Position = UDim2.new(0, 16, 1, -56)
+    panel.Size = UDim2.new(1, -32, 0, 36)
+    panel.Interactable = false
+    panel.Parent = gui
+    local layout = Instance.new("UIListLayout")
+    layout.FillDirection = Enum.FillDirection.Horizontal
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Padding = UDim.new(0, 5)
+    layout.Parent = panel
+    local ring = Instance.new("Frame")
+    ring.Name = "Cursor"
+    ring.AnchorPoint = Vector2.new(0.5, 0.5)
+    ring.Size = UDim2.fromOffset(18, 18)
+    ring.BackgroundColor3 = Color3.fromRGB(135, 232, 250)
+    ring.BackgroundTransparency = 0.35
+    ring.Interactable = false
+    ring.Visible = false
+    ring.Parent = gui
+    Instance.new("UICorner", ring).CornerRadius = UDim.new(1, 0)
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.new(1, 1, 1)
+    stroke.Thickness = 2
+    stroke.Parent = ring
+    local caps: { [EnumItem]: TextLabel } = {}
+    local function cap(kc: EnumItem): TextLabel
+        local have = caps[kc]
+        if have then return have end
+        local c = Instance.new("TextLabel")
+        c.Name = kc.Name
+        c.Text = kc.Name
+        c.Size = UDim2.fromOffset(math.max(36, 12 + #kc.Name * 9), 34)
+        c.BackgroundColor3 = Color3.fromRGB(31, 80, 85)
+        c.BackgroundTransparency = 0.8
+        c.TextColor3 = Color3.new(1, 1, 1)
+        c.TextTransparency = 0.8
+        c.TextSize = 16
+        c.Font = Enum.Font.GothamBold
+        c.LayoutOrder = #panel:GetChildren()
+        c.Interactable = false
+        Instance.new("UICorner", c).CornerRadius = UDim.new(0, 7)
+        c.Parent = panel
+        caps[kc] = c
+        return c
+    end
+    local api = {}
+    function api.key(kc: EnumItem, down: boolean)
+        pcall(function()
+            local c = cap(kc)
+            c.BackgroundColor3 = if down then Color3.fromRGB(24, 137, 151) else Color3.fromRGB(31, 80, 85)
+            TweenService:Create(c, TweenInfo.new(if down then 0 else 0.12), {
+                BackgroundTransparency = if down then 0 else 0.8,
+                TextTransparency = if down then 0 else 0.8,
+            }):Play()
+        end)
+    end
+    function api.point(pos: Vector2)
+        pcall(function()
+            ring.Position = UDim2.fromOffset(pos.X, pos.Y)
+            ring.Visible = true
+        end)
+    end
+    function api.click(pos: Vector2)
+        pcall(function()
+            api.point(pos)
+            local pulse = Instance.new("Frame")
+            pulse.AnchorPoint = Vector2.new(0.5, 0.5)
+            pulse.Position = UDim2.fromOffset(pos.X, pos.Y)
+            pulse.Size = UDim2.fromOffset(14, 14)
+            pulse.BackgroundTransparency = 1
+            pulse.Interactable = false
+            Instance.new("UICorner", pulse).CornerRadius = UDim.new(1, 0)
+            local s = Instance.new("UIStroke")
+            s.Color = Color3.fromRGB(135, 232, 250)
+            s.Thickness = 3
+            s.Parent = pulse
+            pulse.Parent = gui
+            TweenService:Create(pulse, TweenInfo.new(0.3), { Size = UDim2.fromOffset(44, 44) }):Play()
+            TweenService:Create(s, TweenInfo.new(0.3), { Transparency = 1 }):Play()
+            game:GetService("Debris"):AddItem(pulse, 0.35)
+        end)
+    end
+    -- a short-lived cap for steps that aren't one key (typed text, the wheel)
+    function api.flash(label: string)
+        pcall(function()
+            local c = Instance.new("TextLabel")
+            c.Name = "Note"
+            c.Text = label
+            c.Size = UDim2.fromOffset(math.max(36, 12 + ((utf8.len(label) or #label) :: number) * 9), 34)
+            c.BackgroundColor3 = Color3.fromRGB(24, 137, 151)
+            c.TextColor3 = Color3.new(1, 1, 1)
+            c.TextSize = 16
+            c.Font = Enum.Font.GothamBold
+            c.LayoutOrder = #panel:GetChildren()
+            c.Interactable = false
+            Instance.new("UICorner", c).CornerRadius = UDim.new(0, 7)
+            c.Parent = panel
+            TweenService:Create(c, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.6), {
+                BackgroundTransparency = 0.8, TextTransparency = 0.8,
+            }):Play()
+        end)
+    end
+    function api.close()
+        -- linger so the last key or click is still seen, then remove everything
+        task.delay(0.8, function() pcall(function() gui:Destroy() end) end)
+    end
+    return api
+end
+
+handlers.virtual_input = function(payload)
+    local UserInputService = game:GetService("UserInputService")
+    if not Players.LocalPlayer or not RunService:IsRunning() then
+        return { error = "input runs in a play test's client; start one with playtest start", code = "NOT_CLIENT" }
+    end
+    local cam = workspace.CurrentCamera
+    if not cam or cam.ViewportSize.X <= 1 then
+        return { error = "the game view has no size yet: click once inside the game view in Studio, then try again", code = "VIEW_NOT_READY" }
+    end
+    local okVi, vi: any = pcall(function(): any return (UserInputService :: any):CreateVirtualInput() end)
+    if not okVi or not vi then
+        return { error = "VirtualInput is not available here: " .. tostring(vi), code = "NO_VIRTUAL_INPUT" }
+    end
+    local actions = if type(payload.actions) == "table" then payload.actions else {}
+    if #actions == 0 or #actions > 200 then
+        return { error = "actions: give 1 to 200 steps" }
+    end
+    local view = cam.ViewportSize
+    local marks = inputOverlay(Players.LocalPlayer :: Player)
+    local function at(x: any, y: any): Vector2
+        local px, py = tonumber(x), tonumber(y)
+        if not px or not py then error("needs x and y", 0) end
+        return Vector2.new(math.clamp(px, 0, view.X - 1), math.clamp(py, 0, view.Y - 1))
+    end
+    -- A GUI element by name (searched anywhere under PlayerGui) or by a dotted path
+    -- from PlayerGui ("HUD.Shop.Buy"); returns the point at its centre in the same
+    -- pixels as x/y. The inset is added as measured on 2026-10-22 (references/virtual-input.md).
+    local playerGui = (Players.LocalPlayer :: Player):FindFirstChildOfClass("PlayerGui")
+    local function guiPoint(ref: any, i: number): Vector2
+        if type(ref) ~= "string" or ref == "" then error(`step {i}: gui needs a name or a path`, 0) end
+        if not playerGui then error(`step {i}: the player has no PlayerGui yet`, 0) end
+        local obj: Instance? = nil
+        local trimmed = string.gsub(ref, "^PlayerGui%.", "")
+        if string.find(trimmed, ".", 1, true) then
+            obj = playerGui
+            for part in string.gmatch(trimmed, "[^%.]+") do
+                obj = obj and (obj :: Instance):FindFirstChild(part)
+            end
+        else
+            obj = playerGui:FindFirstChild(trimmed, true)
+        end
+        if not obj or not obj:IsA("GuiObject") then error(`step {i}: no GUI element {ref} under PlayerGui`, 0) end
+        local g = obj :: GuiObject
+        if not g.Visible or g.AbsoluteSize.X <= 0 or g.AbsoluteSize.Y <= 0 then
+            error(`step {i}: {ref} is hidden or has no size`, 0)
+        end
+        local inset = game:GetService("GuiService"):GetGuiInset()
+        local c = g.AbsolutePosition + g.AbsoluteSize / 2 + inset
+        return Vector2.new(math.clamp(c.X, 0, view.X - 1), math.clamp(c.Y, 0, view.Y - 1))
+    end
+    local function pointOf(a: any, i: number): Vector2
+        if a.gui ~= nil then return guiPoint(a.gui, i) end
+        return at(a.x, a.y)
+    end
+    local keysDown: { [EnumItem]: boolean } = {}
+    local buttonDown: { [EnumItem]: Vector2 } = {}
+    local started = os.clock()
+    local deadline = started + 120
+    local function pause(sec: number)
+        local w = math.min(math.max(sec, 0), deadline - os.clock())
+        if w > 0 then task.wait(w) end
+    end
+    local done = 0
+    local ok, err = pcall(function()
+        for i, a in ipairs(actions) do
+            if os.clock() > deadline then error("stopped at 120 s", 0) end
+            if type(a) ~= "table" then error(`step {i}: not an object`, 0) end
+            local kind = a.type
+            if kind == "wait" then
+                pause(tonumber(a.duration) or 0.5)
+            elseif kind == "key_press" or kind == "key_hold" or kind == "key_down" or kind == "key_up" then
+                local kc = keyCodeOf(a.key)
+                if not kc then error(`step {i}: unknown key {tostring(a.key)}`, 0) end
+                if kind ~= "key_up" and not keysDown[kc] then
+                    vi:SendKey(true, kc)
+                    keysDown[kc] = true
+                    marks.key(kc, true)
+                end
+                if kind == "key_hold" then pause(tonumber(a.duration) or 0.5) elseif kind == "key_press" then task.wait(0.05) end
+                if kind ~= "key_down" and keysDown[kc] then
+                    vi:SendKey(false, kc)
+                    keysDown[kc] = nil
+                    marks.key(kc, false)
+                end
+            elseif kind == "mouse_move" then
+                local pos = pointOf(a, i)
+                vi:SendMousePosition(pos)
+                marks.point(pos)
+            elseif kind == "mouse_click" then
+                local btn = BUTTONS[a.button or "left"]
+                if not btn then error(`step {i}: button is left, right or middle`, 0) end
+                local pos = pointOf(a, i)
+                vi:SendMousePosition(pos)
+                marks.point(pos)
+                task.wait(0.03)
+                vi:SendMouseButton(pos, btn, true, 0)
+                marks.click(pos)
+                buttonDown[btn] = pos
+                task.wait(0.05)
+                vi:SendMouseButton(pos, btn, false, 0)
+                buttonDown[btn] = nil
+            elseif kind == "mouse_drag" then
+                local btn = BUTTONS[a.button or "left"]
+                if not btn then error(`step {i}: button is left, right or middle`, 0) end
+                local from, to = at(a.from_x, a.from_y), at(a.to_x, a.to_y)
+                local steps = 12
+                local each = math.clamp(tonumber(a.duration) or 0.3, 0, 10) / steps
+                vi:SendMousePosition(from)
+                marks.point(from)
+                vi:SendMouseButton(from, btn, true, 0)
+                marks.click(from)
+                buttonDown[btn] = from
+                for k = 1, steps do
+                    pause(each)
+                    vi:SendMousePosition(from:Lerp(to, k / steps))
+                    marks.point(from:Lerp(to, k / steps))
+                end
+                vi:SendMouseButton(to, btn, false, 0)
+                buttonDown[btn] = nil
+            elseif kind == "type_text" then
+                local text = a.text
+                if type(text) ~= "string" or text == "" then error(`step {i}: type_text needs text`, 0) end
+                if a.gui ~= nil or a.x ~= nil then
+                    -- click the box first so the text lands in it
+                    local pos = pointOf(a, i)
+                    vi:SendMousePosition(pos)
+                    marks.click(pos)
+                    vi:SendMouseButton(pos, Enum.UserInputType.MouseButton1, true, 0)
+                    task.wait(0.05)
+                    vi:SendMouseButton(pos, Enum.UserInputType.MouseButton1, false, 0)
+                    task.wait(0.1)
+                end
+                local cut = utf8.offset(text, 25)
+                marks.flash("Type: " .. (if cut and cut <= #text then string.sub(text, 1, cut - 1) .. "..." else text))
+                vi:SendTextInput(text)
+                task.wait(0.05)
+            elseif kind == "scroll" then
+                local n = math.clamp(math.floor(tonumber(a.amount) or 1), -50, 50)
+                if n == 0 then error(`step {i}: scroll amount can't be 0`, 0) end
+                local pos = if a.gui ~= nil or a.x ~= nil then pointOf(a, i) else Vector2.new(view.X / 2, view.Y / 2)
+                vi:SendMousePosition(pos)
+                marks.point(pos)
+                marks.flash(if n > 0 then `Wheel up {n}` else `Wheel down {-n}`)
+                for _ = 1, math.abs(n) do
+                    vi:SendPointerAction(pos, { Wheel = if n > 0 then 1 else -1, Pan = Vector2.zero, Pinch = 0 })
+                    pause(0.05)
+                end
+            else
+                error(`step {i}: unknown type {tostring(kind)}`, 0)
+            end
+            done = i
+        end
+    end)
+    -- never leave a key or button held, even after an error
+    for kc in pairs(keysDown) do pcall(function() vi:SendKey(false, kc) end) end
+    for btn, pos in pairs(buttonDown) do pcall(function() vi:SendMouseButton(pos, btn, false, 0) end) end
+    marks.close()
+    local result: { [string]: any } = {
+        ok = ok,
+        steps_done = done,
+        steps = #actions,
+        seconds = math.floor((os.clock() - started) * 100 + 0.5) / 100,
+        view = { width = view.X, height = view.Y },
+    }
+    if not ok then
+        result.error = string.sub(tostring(err), 1, 500)
+    end
+    return result
+end
+end -- virtual_input
+
+-- ---------------------------------------------------------------------------
+-- Client relay: a play test's client copy can't reach the broker over HTTP,
+-- so the server copy hands it client-only commands (virtual_input) through a
+-- plugin setting (settings are shared by every copy in the Studio process) and
+-- waits for the answer in another. Keyed by the edit window's id, so two
+-- Studio windows testing at once don't read each other's mail.
+-- ---------------------------------------------------------------------------
+do
+    local CLIENT_ONLY: { [string]: boolean } = { virtual_input = true }
+    local function mailKey(kind: string): string
+        return "GaxiaClientRelay_" .. kind .. "_" .. (playLink.parent or "solo")
+    end
+    if RunService:IsRunning() and RunService:IsServer() and not RunService:IsClient() then
+        for name in CLIENT_ONLY do
+            handlers[name] = function(payload)
+                local id = HttpService:GenerateGUID(false)
+                local okW, werr = pcall(function()
+                    plugin:SetSetting(mailKey("result"), nil)
+                    plugin:SetSetting(mailKey("cmd"), HttpService:JSONEncode({ id = id, type = name, payload = payload }))
+                end)
+                if not okW then
+                    return { error = "couldn't hand the command to the test's client: " .. string.sub(tostring(werr), 1, 300), code = "RELAY_FAILED" }
+                end
+                -- the client has 5 s to pick it up, then up to 125 s to finish
+                local pickBy, doneBy = os.clock() + 5, os.clock() + 130
+                local picked = false
+                while os.clock() < doneBy and (picked or os.clock() < pickBy) do
+                    task.wait(0.05)
+                    local okR, raw = pcall(function() return plugin:GetSetting(mailKey("result")) end)
+                    if okR and type(raw) == "string" then
+                        local okD, msg = pcall(function() return HttpService:JSONDecode(raw) end)
+                        if okD and type(msg) == "table" and msg.id == id then
+                            if msg.result ~= nil then
+                                pcall(function() plugin:SetSetting(mailKey("result"), nil) end)
+                                return msg.result
+                            end
+                            picked = msg.picked == true
+                        end
+                    end
+                end
+                pcall(function() plugin:SetSetting(mailKey("cmd"), nil) end)
+                if not picked then
+                    return { error = "the test's client didn't answer: click once inside the game view, then try again", code = "CLIENT_NOT_READY" }
+                end
+                return { error = "the test's client didn't finish in time", code = "TIMEOUT" }
+            end
+        end
+    elseif RunService:IsRunning() and not RunService:IsServer() then
+        local direct: { [string]: (any) -> any } = {}
+        for name in CLIENT_ONLY do
+            direct[name] = handlers[name]
+        end
+        task.spawn(function()
+            local lastId = nil
+            while true do
+                task.wait(0.05)
+                local okR, raw = pcall(function() return plugin:GetSetting(mailKey("cmd")) end)
+                if okR and type(raw) == "string" then
+                    local okD, msg = pcall(function() return HttpService:JSONDecode(raw) end)
+                    if okD and type(msg) == "table" and type(msg.id) == "string" and msg.id ~= lastId and direct[msg.type] then
+                        lastId = msg.id
+                        pcall(function()
+                            plugin:SetSetting(mailKey("cmd"), nil)
+                            plugin:SetSetting(mailKey("result"), HttpService:JSONEncode({ id = msg.id, picked = true }))
+                        end)
+                        local okH, result = pcall(direct[msg.type], msg.payload or {})
+                        if not okH then
+                            result = { error = string.sub(tostring(result), 1, 500), code = "CLIENT_ERROR" }
+                        end
+                        pcall(function()
+                            plugin:SetSetting(mailKey("result"), HttpService:JSONEncode({ id = msg.id, result = result }))
+                        end)
+                    end
+                end
+            end
+        end)
+    end
+end -- client relay
 
 -- ---------------------------------------------------------------------------
 -- playtest: play mode, players, NPCs, remotes, profiling
@@ -31514,7 +32266,7 @@ handlers.start_stop_play = function(payload)
         -- ExecutePlayModeAsync yields until play ends; we fire-and-check with a
         -- short timeout to distinguish "started" from "already in play mode".
         local _, timedOut = callWithTimeout(countedTest(function()
-            return StudioTestService:ExecutePlayModeAsync({})
+            return StudioTestService:ExecutePlayModeAsync({ gaxia_parent = studioId })
         end), 0.15, "Started play mode")
         if not timedOut then
             return checkpoint({ result = "Already in play mode (or failed to start)" })
@@ -31524,7 +32276,7 @@ handlers.start_stop_play = function(payload)
     elseif mode == "run_server" then
         local checkpoint = prePlaytestCheckpoint()
         local _, timedOut = callWithTimeout(countedTest(function()
-            return StudioTestService:ExecuteRunModeAsync({})
+            return StudioTestService:ExecuteRunModeAsync({ gaxia_parent = studioId })
         end), 0.15, "Started run server mode")
         if not timedOut then
             return checkpoint({ result = "Already in run server mode (or failed to start)" })
@@ -31730,8 +32482,8 @@ local function finish(ok, val)
     end
     StudioTestService:EndTest({
         success    = ok,
-        value      = ok and tostring(val) or nil,
-        error      = (not ok) and tostring(val) or nil,
+        value      = if ok then safeText(val, 4000) else nil,
+        error      = if ok then nil else safeText(val, 2000),
         logs       = logs,
         errors     = errors,
         duration   = os.clock() - startTime,
@@ -32414,7 +33166,7 @@ handlers.run_script_in_play_mode = function(payload)
 
     -- Start play; this yields until EndTest (or natural stop). A debug run's
     -- settings ride in the test args (armPlayDebugger reads them).
-    local testArgs: { [string]: any } = { mcp_run = nonce, mcp_debug = debugCfg }
+    local testArgs: { [string]: any } = { mcp_run = nonce, mcp_debug = debugCfg, gaxia_parent = studioId }
     local success, result = pcall(function()
         if runMode == "run_server" then
             return StudioTestService:ExecuteRunModeAsync(testArgs)
@@ -32504,36 +33256,36 @@ end
 end -- run_script_in_play_mode
 
 -- ---------------------------------------------------------------------------
--- Plugin UI: one toolbar button + the Gaxia RBX Tools dock panel
+-- Plugin UI: one toolbar button + the Gaxia RBX Tools island over the viewport
 -- The plugin starts polling on load. The toolbar button's icon shows the live
--- state; clicking it shows/hides the panel, which holds Pause/Resume, the AI
--- sessions this window can pair with, and recent commands.
--- The panel is Edit-mode only. A playtest loads the plugin again in its own
+-- state; clicking it shows/hides the island, whose panel holds Pause/Resume, the
+-- AI sessions this window can pair with, and recent commands.
+-- The island is Edit-mode only. A playtest loads the plugin again in its own
 -- DataModels (RunService:IsRunning() is true there from load; the Edit copy's
 -- stays false during a test). Those copies keep polling, since agents reach the
--- play session through them, but build no toolbar button and no panel. Studio
--- hides the Edit copy's panel while the test runs and shows it again on Stop.
+-- play session through them, but build no toolbar button and no island. The Edit
+-- copy's is out of view while the viewport shows the game, and back on Stop.
 -- ---------------------------------------------------------------------------
 
 local hasPanel = not RunService:IsRunning()
 
 local statusButton: PluginToolbarButton
 if hasPanel then
-    statusButton = plugin:CreateToolbar("Gaxia RBX Tools"):CreateButton(
+    local toolbar = plugin:CreateToolbar("Gaxia RBX Tools")
+    statusButton = toolbar:CreateButton(
         "Gaxia RBX Tools",
-        "Show or hide the Gaxia RBX Tools panel: connection, AI sessions and recent commands.",
+        "Show or hide the Gaxia RBX Tools island: connection, AI sessions and recent commands.",
         "rbxassetid://83497326633061"
     )
     statusButton.ClickableWhenViewportHidden = true
 end
 
 local running = false
-local connected = false
-local connectionThread: thread? = nil
 
 -- Connection state for the toolbar icon and the panel. `state` is one of
 -- "stopped" | "connecting" | "connected" | "waiting" (no MCP server yet) |
--- "disconnected" (polls failing); `reason` says why when not connected.
+-- "disconnected" (polls failing). With two servers it is the better one's; each
+-- one's own state, and why it is not connected, are in LINKS.
 local ICON_CONNECTED    = "rbxassetid://98593193319832" -- green check
 local ICON_DISCONNECTED = "rbxassetid://84462340885278" -- red X
 local ICON_STOPPED      = "rbxassetid://83497326633061" -- pause
@@ -32547,17 +33299,27 @@ local STATE_ICONS = {
 }
 
 local statusState = "stopped"
-local statusReason: string? = nil
 local statusVersion = 0 -- bumped on every change; the panel redraws when it moves
 
-local function setStatusVisual(state: string, reason: string?)
+local function setStatusVisual(state: string)
     statusState = state
-    statusReason = reason
     statusVersion += 1
     local icon = STATE_ICONS[state] or ICON_STOPPED
     if statusButton then
         pcall(function() statusButton.Icon = icon end)
     end
+end
+
+-- One server's state changed (or Pause/Resume): show the best of the two.
+local function setLinkState(link: Link, state: string, reason: string?)
+    local STATE_RANK = { connected = 4, connecting = 3, disconnected = 2, waiting = 1 }
+    link.state = state
+    link.reason = reason
+    local best: Link = LINKS.here
+    if LINKS.cloud.server and STATE_RANK[LINKS.cloud.state] > STATE_RANK[best.state] then
+        best = LINKS.cloud
+    end
+    if running then setStatusVisual(best.state) end
 end
 
 -- Recent commands for the panel's activity list, newest last.
@@ -32648,21 +33410,30 @@ end
 
 -- Why a poll failed, in words the user can act on. `isError` is false for "no
 -- server yet", the normal state before an AI session starts.
-local function describePollError(err: any): (string, boolean)
+local function describePollError(link: Link, server: Server, err: any): (string, boolean)
     local message = tostring(err)
+    if link == LINKS.cloud then
+        if string.find(message, "401", 1, true) then
+            return "This PC is no longer paired with the cloud server (it was disconnected on the website). Pair it again.", true
+        end
+        if string.find(message, "ConnectFail", 1, true) or string.find(message, "HttpError", 1, true) then
+            return `Can't reach {server.url}. It may be waking up; the plugin keeps trying.`, false
+        end
+        return message, true
+    end
     if string.find(message, "401", 1, true) then
         return "Auth token mismatch: the MCP server rejected this plugin's token. Re-run the gaxia-rbx-tools setup, then reload this plugin.", true
     end
     if string.find(message, "ConnectFail", 1, true) or string.find(string.lower(message), "refused", 1, true) then
-        return `No MCP server at {SERVER_URL} - it starts when an AI client with gaxia-rbx-tools opens a session.`, false
+        return `No MCP server at {server.url} - it starts when an AI client with gaxia-rbx-tools opens a session.`, false
     end
     return message, true
 end
 
 -- POST a command result. A result HttpService can't encode (invalid UTF-8, mixed
 -- tables...) is swapped for an error, so the caller gets an answer instead of
--- waiting out its timeout.
-local function postResult(path: string, id: string, result: any): (boolean, any)
+-- waiting out its timeout; so is one over Studio's limit for a post (1024 KB).
+local function postResult(server: Server, path: string, id: string, result: any): (boolean, any)
     local encodeOk, body = pcall(function() return HttpService:JSONEncode(result) end)
     if not encodeOk then
         local reason = string.gsub(tostring(body), "[\128-\255]", "?")
@@ -32671,41 +33442,121 @@ local function postResult(path: string, id: string, result: any): (boolean, any)
             code = "UNENCODABLE_RESULT",
         })
     end
-    return pcall(function()
-        HttpService:PostAsync(SERVER_URL .. path .. id, body, Enum.HttpContentType.ApplicationJson, false, requestHeaders(false))
-    end)
+    local function post(text: string): (boolean, any)
+        return pcall(function()
+            HttpService:PostAsync(server.url .. path .. id, text, Enum.HttpContentType.ApplicationJson, false, requestHeaders(server.token))
+        end)
+    end
+    local ok, err = post(body)
+    if not ok and string.find(string.lower(tostring(err)), "too large", 1, true) then
+        post(HttpService:JSONEncode({
+            error = `the command ran, but its result is {math.ceil(#body / 1024)} KB and Studio can send at most 1024 KB. Ask for less: fewer items, a narrower path or line range, or a smaller max_width.`,
+            code = "RESULT_TOO_LARGE",
+        }))
+    end
+    return ok, err
 end
 
--- The command loop runs for the plugin's lifetime and idles while paused, so
--- Pause/Resume never leaves two loops polling with one id (the broker would call
--- the window contested and reassign it).
-local function loop()
-    local lastProblem: string? = nil
-    local function markConnected()
-        lastProblem = nil
-        if running and not connected then
-            connected = true
-            setStatusVisual("connected")
-            print(`[Gaxia RBX Tools] Connected to {SERVER_URL}`)
-        end
+-- The servers don't know of each other, so the plugin keeps their commands apart:
+-- one runs at a time, whichever server sent it. `commandThread` is the loop whose
+-- command runs now; a loop that died holding the turn doesn't keep it.
+local commandThread: thread? = nil
+
+-- Waits up to `seconds` for the turn; false when another command still has it.
+local function takeTurn(seconds: number): boolean
+    local deadline = os.clock() + seconds
+    while commandThread and coroutine.status(commandThread) ~= "dead" do
+        if os.clock() >= deadline then return false end
+        task.wait(WATCHDOG_POLL_S)
     end
+    commandThread = coroutine.running()
+    return true
+end
+
+-- Run one command from `link` when its turn comes, and answer it.
+local function serveCommand(link: Link, server: Server, cmd: any)
+    local payload = if type(cmd.payload) == "table" then cmd.payload else {}
+    local budget = tonumber(payload.timeout_s) or 30
+    local askedAt = os.clock()
+    local result, seconds = nil, 0
+    local session = cmd.session
+    if link == LINKS.cloud then session = { label = "Cloud", tag = "cloud" } end
+    local who = if link == LINKS.cloud then "Cloud"
+        elseif type(session) == "table" and session.label ~= nil then `{session.label} #{session.tag}`
+        else nil
+    if takeTurn(budget / 2) then
+        if running and link.server == server then
+            -- What the wait took comes off the command's time, which the server counts too.
+            if payload.timeout_s ~= nil then payload.timeout_s = budget - (os.clock() - askedAt) end
+            -- With both servers connected the Studio is shared: undo steps back only
+            -- over the caller's own steps (see withRecording).
+            local other = if link == LINKS.cloud then LINKS.here else LINKS.cloud
+            if type(session) == "table" and other.server and other.state == "connected" then session.shared = true end
+            local ranAt = os.clock()
+            runningCommand = { tool = tostring(cmd.type), startedAt = ranAt, who = who }
+            result = executeCommand(cmd, session)
+            runningCommand = nil
+            seconds = os.clock() - ranAt
+        else
+            -- Paused (or this server was disconnected) while the poll was in flight: answer, don't act.
+            result = { error = "Paused in this Studio window - press Resume in the Gaxia RBX Tools panel, then retry.", code = "PAUSED" }
+        end
+        commandThread = nil
+    else
+        local current = runningCommand
+        result = {
+            error = `Studio is busy with a command from its other server ({if current then current.tool else "unknown"}). Nothing was run; retry when it is done.`,
+            code = "STUDIO_BUSY",
+        }
+    end
+    local postOk, postErr = postResult(server, "/result/", cmd.id, result)
+    local problem = if result.error ~= nil then tostring(result.error) else nil
+    if not postOk then
+        problem = `result not delivered: {tostring(postErr)}`
+        warn(`[Gaxia RBX Tools] {cmd.type}: {problem}`)
+    end
+    noteActivity(tostring(cmd.type), seconds, problem, who)
+end
+
+-- Each server's command loop runs for the plugin's lifetime and idles while paused,
+-- so Pause/Resume never leaves two loops polling one server with one id (the broker
+-- would call the window contested and reassign it).
+local function loop(link: Link)
+    local lastProblem: string? = nil
+    local lastServer: Server? = nil
     while true do
-        if not running then
+        -- `script test` runs scripts in a separate Studio started from the
+        -- command line; its harness sets this attribute so that copy of the
+        -- plugin stays off the server (it would show up as another window).
+        local server = link.server
+        if not running or not server or game:GetAttribute("GaxiaRbxToolsHeadless") then
             task.wait(PAUSED_INTERVAL)
             continue
         end
-        if not connected then
+        if server ~= lastServer then
+            lastServer = server
+            lastProblem = nil
+        end
+        -- A reply counts only while its server is still this link's.
+        local function markConnected()
+            lastProblem = nil
+            if running and link.server == server and link.state ~= "connected" then
+                setLinkState(link, "connected")
+                print(`[Gaxia RBX Tools] Connected to {server.url}`)
+            end
+        end
+        if link.state ~= "connected" then
             -- An idle long-poll only returns after ~10 s, so a quick token-checked
             -- request shows the connection first.
             local reachable = pcall(function()
-                return HttpService:GetAsync(SERVER_URL .. "/studio/sessions", true, requestHeaders(false))
+                return HttpService:GetAsync(server.url .. "/studio/sessions", true, requestHeaders(server.token))
             end)
             if reachable then markConnected() end
-            if not running then continue end
+            if not running or link.server ~= server then continue end
         end
         local startedAt = os.clock()
         local ok, response = pcall(function()
-            return HttpService:GetAsync(SERVER_URL .. "/poll", true, requestHeaders(true))
+            return HttpService:GetAsync(server.url .. "/poll", true, requestHeaders(server.token, true))
         end)
         if ok then
             markConnected()
@@ -32714,44 +33565,20 @@ local function loop()
                 pcall(function() cmd = HttpService:JSONDecode(response) end)
             end
             if type(cmd) == "table" and cmd.id then
-                local ranAt = os.clock()
-                local result
-                if running then
-                    local sender = cmd.session
-                    runningCommand = {
-                        tool = tostring(cmd.type),
-                        startedAt = ranAt,
-                        who = if type(sender) == "table" and sender.label ~= nil then `{sender.label} #{sender.tag}` else nil,
-                    }
-                    result = executeCommand(cmd, cmd.session)
-                    runningCommand = nil
-                else
-                    -- Paused while this poll was in flight: answer, don't act.
-                    result = { error = "Paused in this Studio window - press Resume in the Gaxia RBX Tools panel, then retry.", code = "PAUSED" }
-                end
-                local seconds = os.clock() - ranAt
-                local postOk, postErr = postResult("/result/", cmd.id, result)
-                local problem = if result.error ~= nil then tostring(result.error) else nil
-                if not postOk then
-                    problem = `result not delivered: {tostring(postErr)}`
-                    warn(`[Gaxia RBX Tools] {cmd.type}: {problem}`)
-                end
-                local session = cmd.session
-                local who = if type(session) == "table" and session.label ~= nil then `{session.label} #{session.tag}` else nil
-                noteActivity(tostring(cmd.type), seconds, problem, who)
+                serveCommand(link, server, cmd)
                 -- No wait: fetch the next queued command right away.
             elseif os.clock() - startedAt < 1 then
                 -- A quick empty reply rather than a long-poll timeout: don't spin.
                 task.wait(POLL_INTERVAL)
             end
         else
-            local problem, isError = describePollError(response)
-            if running and problem ~= lastProblem then
+            local problem, isError = describePollError(link, server, response)
+            if running and link.server == server and problem ~= lastProblem then
                 lastProblem = problem
-                local line = `[Gaxia RBX Tools] {connected and "Disconnected - " or ""}{problem}`
-                if isError or connected then warn(line) else print(line) end
-                connected = false
-                setStatusVisual(if isError then "disconnected" else "waiting", problem)
+                local wasConnected = link.state == "connected"
+                local line = `[Gaxia RBX Tools] {if wasConnected then "Disconnected - " else ""}{problem}`
+                if isError or wasConnected then warn(line) else print(line) end
+                setLinkState(link, if isError then "disconnected" else "waiting", problem)
             end
             task.wait(RETRY_INTERVAL)
         end
@@ -32765,21 +33592,20 @@ end
 -- / __stop_play - handlers that just SetSetting/mutate an upvalue and return - so
 -- it stays responsive during play mode. This is the channel that delivers
 -- cross-session play-stop and same-id collision reassignment. It never touches
--- the command loop's `connected` visual. In inline mode the broker 404s
+-- the link's state. In inline mode the broker 404s
 -- /studio/control-poll; the pcall swallows it and the loop idles harmlessly.
-local controlThread: thread? = nil
-
-local function controlLoop()
+local function controlLoop(link: Link)
     while true do
-        if running then
+        local server = link.server
+        if running and server and not game:GetAttribute("GaxiaRbxToolsHeadless") then
             local ok, response = pcall(function()
-                return HttpService:GetAsync(SERVER_URL .. "/studio/control-poll", true, requestHeaders(false))
+                return HttpService:GetAsync(server.url .. "/studio/control-poll", true, requestHeaders(server.token))
             end)
             if ok and response and response ~= "" and response ~= "{}" then
                 local decoded
                 local decodeOk = pcall(function() decoded = HttpService:JSONDecode(response) end)
-                if decodeOk and decoded and decoded.id then
-                    postResult("/studio/result/", decoded.id, executeCommand(decoded))
+                if decodeOk and decoded and decoded.id and link.server == server then
+                    postResult(server, "/studio/result/", decoded.id, executeCommand(decoded))
                 end
             end
             task.wait(CONTROL_POLL_INTERVAL)
@@ -32790,75 +33616,91 @@ local function controlLoop()
 end
 
 -- ---------------------------------------------------------------------------
--- Gaxia RBX Tools dock panel ("Run Console" design)
--- A header (status pill, Live dot, Pause/Resume, this window's label and why it
--- is not connected), a Running strip while a command runs, the AI sessions this
--- window can connect (several at once; connected ones are cards; click a session
--- to connect it via POST /studio/pair, click a card to disconnect that one), and
--- recent commands on a timeline rail (failed ones open into an error card). Colors follow the
--- Studio theme. While the panel is open and connected, GET /studio/sessions
--- refreshes the list every SESSIONS_POLL_INTERVAL; rows are updated in place.
+-- Gaxia RBX Tools island: Gaxia Crew's look (its plugin/src/Panel.luau)
+-- A pill over the viewport (logo, state dot, one line, chevron), in CoreGui. A
+-- press opens or closes the panel under it; a drag moves it, and its spot is
+-- kept. The panel has a head that stays (logo, name, Pause/Resume) and a
+-- scrolling part: the connections card (the local server and the cloud, both at
+-- once, and pairing the companion with the cloud), NOW (the command running), the AI sessions
+-- this window can connect (several at once; click a session to connect it via
+-- POST /studio/pair, click a connected one to disconnect it; the ones not
+-- connected are folded behind a button), and recent
+-- commands (failed ones open into an error card). Colors follow the Studio
+-- theme: Crew's "Night print" in the dark, "Paper" in the light. While the panel
+-- is open and connected, GET /studio/sessions refreshes the list every
+-- SESSIONS_POLL_INTERVAL; rows are updated in place.
 -- ---------------------------------------------------------------------------
 -- The panel is an `if hasPanel then ... end` block, scoped like the tool
 -- sections' do blocks (Luau's 200-local limit; the chunk can peak inside this
 -- block, so widgets live in the `ui` table); these are the names the code after
 -- it needs. A playtest's copies of the plugin skip the block, so panel,
 -- pauseButton and panelLoop stay nil there.
-local panel: DockWidgetPluginGui
+local panel: ScreenGui
 local pauseButton: TextButton
 local sessionsDueAt = 0 -- os.clock() time of the next /studio/sessions fetch
 local panelThread: thread? = nil
 local panelLoop: () -> ()
 if hasPanel then
-local SESSIONS_POLL_INTERVAL = 1.5
-local PANEL_TICK = 0.25
+-- Sizes in pixels: the island; the panel's width, padding, gap between parts, and head.
+local IW, IH = 300, 48
+local PW, PAD, GAP, HEAD = 340, 20, 12, 34
+local INNER = PW - 2 * PAD -- the width of every card and row
+-- A stroke is drawn outside its frame and a ScrollingFrame clips at its edge, so
+-- the scrolling part reaches this far past its slot and pads it back; on the
+-- right it also makes room for the scroll bar.
+local BLEED, BAR = 4, 12
 
--- selene: allow(deprecated) -- the Async variant yields; keep the synchronous call Studio still supports
--- The widget id stays "MultiAISessionPicker" so Studio keeps its saved dock
--- position. It opens on first use; after that Studio restores whether it was open.
-panel = plugin:CreateDockWidgetPluginGui(
-    "MultiAISessionPicker",
-    DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, true, false, 300, 480, 240, 320)
-)
-panel.Title = `Gaxia RBX Tools v{PLUGIN_VERSION}`
-panel.Name = "RobloxMCPPanel"
-
--- Theme colors, re-read when the Studio theme changes. Text colors come from
--- the Studio theme; surfaces are mixed from its background, and the status hues
--- are fixed per light/dark so they stay readable on both.
-local function themeColor(name: string, fallback: Color3): Color3
-    local ok, color = pcall(function()
-        return (settings() :: any).Studio.Theme:GetColor(
-            (Enum.StudioStyleGuideColor :: any)[name],
-            Enum.StudioStyleGuideModifier.Default
-        )
-    end)
-    return if ok and typeof(color) == "Color3" then color else fallback
+do
+    local coreGui = game:GetService("CoreGui")
+    local old = coreGui:FindFirstChild("GaxiaRbxToolsIsland")
+    if old then old:Destroy() end -- left by an earlier load of the plugin
+    panel = Instance.new("ScreenGui")
+    panel.Name = "GaxiaRbxToolsIsland" -- capture_viewport hides it by this name
+    panel.IgnoreGuiInset = true
+    panel.ResetOnSpawn = false
+    panel.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    panel.DisplayOrder = 10
+    panel.Archivable = false
+    local ok, hidden = pcall(function() return plugin:GetSetting("GaxiaRbxTools_IslandHidden") end)
+    panel.Enabled = not (ok and hidden == true)
+    panel.Parent = coreGui
+    plugin.Unloading:Connect(function() panel:Destroy() end)
 end
 
-local palette: { [string]: Color3 } = {}
+-- Colors, corners and line widths of the two looks, picked again when the Studio
+-- theme changes. Pink (primary) is for action and progress only.
+local palette: { [string]: any } = {}
 
 local function readPalette()
-    local bg = themeColor("MainBackground", Color3.fromRGB(46, 46, 46))
-    local dark = bg.R * 0.299 + bg.G * 0.587 + bg.B * 0.114 < 0.5
-    local white, black = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
-    local surface = if dark then bg else bg:Lerp(black, 0.03)
-    local blue = if dark then Color3.fromRGB(68, 147, 248) else Color3.fromRGB(9, 105, 218)
-    palette = {
-        surface = surface,
-        raised = if dark then bg:Lerp(white, 0.05) else bg,
-        hover = if dark then bg:Lerp(white, 0.08) else bg:Lerp(black, 0.06),
-        stroke = if dark then bg:Lerp(white, 0.13) else Color3.fromRGB(216, 222, 228),
-        text = themeColor("MainText", Color3.fromRGB(230, 230, 230)),
-        sub = themeColor("SubText", Color3.fromRGB(170, 170, 170)),
-        dim = themeColor("DimmedText", Color3.fromRGB(125, 125, 125)),
-        blue = blue,
-        green = if dark then Color3.fromRGB(63, 185, 80) else Color3.fromRGB(26, 127, 55),
-        amber = if dark then Color3.fromRGB(210, 153, 34) else Color3.fromRGB(154, 103, 0),
-        red = if dark then Color3.fromRGB(248, 81, 73) else Color3.fromRGB(207, 34, 46),
-        blueTint = surface:Lerp(blue, 0.12),
-        white = white,
-    }
+    local ok, bg = pcall(function()
+        return (settings() :: any).Studio.Theme:GetColor(Enum.StudioStyleGuideColor.MainBackground, Enum.StudioStyleGuideModifier.Default)
+    end)
+    local dark = not ok or typeof(bg) ~= "Color3" or bg.R * 0.299 + bg.G * 0.587 + bg.B * 0.114 < 0.5
+    local hex = Color3.fromHex
+    if dark then
+        palette = {
+            sheet = hex("070B14"), card = hex("080B13"), hover = hex("141A2B"), paper = hex("F6F1E7"),
+            text = hex("FFFFFF"), sub = hex("D5D9DF"), dim = hex("BCC2CB"), heading = hex("FFFFFF"),
+            edge = hex("454961"), line = hex("33364A"), mark = hex("96A0D3"),
+            red = hex("F85149"), amberText = hex("F4B860"),
+            dots = hex("96A0D3"), dotsClear = 0.7, dotRing = 0, stroke = 1.5, sticker = 0,
+            panelCorner = UDim.new(0, 22), cardCorner = UDim.new(0, 16), rowCorner = UDim.new(0, 12),
+        }
+    else
+        palette = {
+            sheet = hex("F6F1E7"), card = hex("FFFFFF"), hover = hex("E9ECF8"), paper = hex("FFFFFF"),
+            text = hex("111827"), sub = hex("1F2937"), dim = hex("3A4150"), heading = hex("2C40A7"),
+            edge = hex("2C40A7"), line = hex("2C40A7"), mark = hex("2C40A7"),
+            red = hex("CF222E"), amberText = hex("8A4B00"),
+            dots = hex("2C40A7"), dotsClear = 0.74, dotRing = 1.5, stroke = 2, sticker = 2,
+            panelCorner = UDim.new(0, 10), cardCorner = UDim.new(0, 8), rowCorner = UDim.new(0, 8),
+        }
+    end
+    palette.primary = hex("F237A1")
+    palette.onPrimary = hex("111827")
+    palette.blue = hex("2C40A7") -- the print shadow and the stickers' text
+    palette.green = hex("16A34A")
+    palette.amber = hex("D97706")
 end
 readPalette()
 
@@ -32871,11 +33713,25 @@ local function paint(instance: Instance, property: string, key: string)
     target[property] = palette[key]
 end
 
-local function newLabel(parent: Instance?, textSize: number, font: Enum.Font): TextLabel
+local function tween(instance: Instance, seconds: number, style: Enum.EasingStyle, direction: Enum.EasingDirection, goal: { [string]: any }, repeats: number?): Tween
+    local made = game:GetService("TweenService"):Create(instance, TweenInfo.new(seconds, style, direction, repeats or 0), goal)
+    made:Play()
+    return made
+end
+
+-- Montserrat and Roboto Mono, as in Gaxia Crew's plugin (Enum.Font lacks these weights).
+local FONT = {
+    bold = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold),
+    body = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Medium),
+    mono = Font.new("rbxasset://fonts/families/RobotoMono.json"),
+    monoBold = Font.new("rbxasset://fonts/families/RobotoMono.json", Enum.FontWeight.Bold),
+}
+
+local function newLabel(parent: Instance?, textSize: number, font: Font): TextLabel
     local label = Instance.new("TextLabel")
     label.BackgroundTransparency = 1
     label.BorderSizePixel = 0
-    label.Font = font
+    label.FontFace = font
     label.TextSize = textSize
     label.TextXAlignment = Enum.TextXAlignment.Left
     label.TextTruncate = Enum.TextTruncate.AtEnd
@@ -32893,16 +33749,23 @@ local function newFrame(parent: Instance?, size: UDim2): Frame
     return frame
 end
 
-local function newCorner(parent: Instance, radius: number)
+-- `radius` is pixels, or the palette key of a corner that follows the look.
+local function newCorner(parent: Instance, radius: number | string)
     local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, radius)
+    if type(radius) == "string" then
+        paint(corner, "CornerRadius", radius)
+    else
+        corner.CornerRadius = UDim.new(0, radius)
+    end
     corner.Parent = parent
 end
 
-local function newStroke(parent: Instance): UIStroke
+-- A border; `width` is the palette key of its thickness.
+local function newStroke(parent: Instance, color: string, width: string?): UIStroke
     local stroke = Instance.new("UIStroke")
     stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    stroke.Thickness = 1
+    paint(stroke, "Thickness", width or "stroke")
+    paint(stroke, "Color", color)
     stroke.Parent = parent
     return stroke
 end
@@ -32916,244 +33779,511 @@ local function newPadding(parent: Instance, top: number, right: number, bottom: 
     padding.Parent = parent
 end
 
--- A list layout: vertical unless `horizontal`, children in LayoutOrder.
-local function newList(parent: Instance, spacing: number, horizontal: boolean?): UIListLayout
+-- A vertical list, children in LayoutOrder.
+local function newList(parent: Instance, spacing: number): UIListLayout
     local layout = Instance.new("UIListLayout")
     layout.SortOrder = Enum.SortOrder.LayoutOrder
     layout.Padding = UDim.new(0, spacing)
-    if horizontal then
-        layout.FillDirection = Enum.FillDirection.Horizontal
-        layout.VerticalAlignment = Enum.VerticalAlignment.Center
-    end
     layout.Parent = parent
     return layout
 end
 
--- A small round dot.
-local function newDot(parent: Instance, size: number): Frame
-    local dot = newFrame(parent, UDim2.fromOffset(size, size))
+-- A round state dot. On paper it gets a blue ring: green alone is too faint there.
+local function newDot(parent: Instance): Frame
+    local dot = newFrame(parent, UDim2.fromOffset(10, 10))
     dot.BackgroundTransparency = 0
-    newCorner(dot, math.ceil(size / 2))
+    newCorner(dot, 5)
+    newStroke(dot, "blue", "dotRing")
     return dot
 end
 
--- Width in pixels of one line of `text`.
-local function textWidth(text: string, size: number, font: Enum.Font): number
-    return math.ceil(game:GetService("TextService"):GetTextSize(text, size, font, Vector2.new(4000, 100)).X)
+-- A pill button; "main" is filled pink (the one action).
+local function newPill(parent: Instance, text: string, main: boolean?): TextButton
+    local button = Instance.new("TextButton")
+    button.AutoButtonColor = false
+    button.BorderSizePixel = 0
+    button.Size = UDim2.fromOffset(0, 32)
+    button.AutomaticSize = Enum.AutomaticSize.X
+    button.FontFace = FONT.bold
+    button.TextSize = 13
+    button.Text = text
+    newPadding(button, 0, 16, 0, 16)
+    newCorner(button, 16)
+    paint(button, "BackgroundColor3", if main then "primary" else "card")
+    paint(button, "TextColor3", if main then "onPrimary" else "text")
+    if main then
+        button.MouseEnter:Connect(function() button.BackgroundTransparency = 0.15 end)
+        button.MouseLeave:Connect(function() button.BackgroundTransparency = 0 end)
+    else
+        local stroke = newStroke(button, "edge")
+        button.MouseEnter:Connect(function() stroke.Color = palette.primary end)
+        button.MouseLeave:Connect(function() stroke.Color = palette.edge end)
+    end
+    button.Parent = parent
+    return button
 end
 
--- RichText helpers: escape the markup characters; wrap text in a color.
-local function richEscape(text: string): string
-    return (string.gsub(text, "[&<>\"']", {
-        ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;", ["'"] = "&apos;",
-    }))
+-- A section's name: small mono capitals on paper.
+local function newSticker(parent: Instance, text: string): TextLabel
+    local label = newLabel(parent, 11, FONT.monoBold)
+    label.AutomaticSize = Enum.AutomaticSize.X
+    label.Size = UDim2.fromOffset(0, 20)
+    label.BackgroundTransparency = 0
+    label.TextTruncate = Enum.TextTruncate.None
+    label.Text = text
+    newPadding(label, 0, 8, 0, 8)
+    newCorner(label, 4)
+    newStroke(label, "blue", "sticker")
+    paint(label, "BackgroundColor3", "paper")
+    paint(label, "TextColor3", "blue")
+    return label
 end
 
-local function richColor(text: string, color: Color3): string
-    return `<font color="#{color:ToHex()}">{text}</font>`
+-- A card with a hard blue print shadow, 5 px down and right. The CanvasGroup cuts
+-- what is in it to the round corners. Returns the card and the frame that holds both.
+local function newShadowCard(parent: Instance, height: number): (CanvasGroup, Frame)
+    local holder = newFrame(parent, UDim2.new(1, 0, 0, height + 5))
+    local shadow = newFrame(holder, UDim2.new(1, -5, 1, -5))
+    shadow.Position = UDim2.fromOffset(5, 5)
+    shadow.BackgroundTransparency = 0
+    newCorner(shadow, "cardCorner")
+    paint(shadow, "BackgroundColor3", "blue")
+    local card = Instance.new("CanvasGroup")
+    card.Size = UDim2.new(1, -5, 1, -5)
+    card.BorderSizePixel = 0
+    card.ZIndex = 2
+    newCorner(card, "cardCorner")
+    newStroke(card, "edge")
+    paint(card, "BackgroundColor3", "card")
+    card.Parent = holder
+    return card, holder
 end
 
 -- Widgets the render functions update, by name.
-local ui: { [string]: any } = {}
+local ui: { [string]: any } = { open = false }
 
-ui.root = newFrame(panel, UDim2.fromScale(1, 1))
-ui.root.BackgroundTransparency = 0
-paint(ui.root, "BackgroundColor3", "surface")
-
--- -- Top: header, window label, reason, Running strip (fixed; the rest scrolls) --
-local top = newFrame(ui.root, UDim2.fromScale(1, 0))
-top.AutomaticSize = Enum.AutomaticSize.Y
-newPadding(top, 10, 10, 0, 10)
-newList(top, 6)
-
+-- -- Images drawn in code, so nothing is uploaded: the cube logo and one tile of
+-- the dot screen. Without them (Studio refused the image) their places stay plain --
 do
-    local header = newFrame(top, UDim2.new(1, 0, 0, 28))
-    header.LayoutOrder = 1
-
-    -- Status pill: a dot and the state in capitals, tinted with the state's hue.
-    local pill = newFrame(header, UDim2.fromOffset(0, 20))
-    pill.AnchorPoint = Vector2.new(0, 0.5)
-    pill.Position = UDim2.fromScale(0, 0.5)
-    pill.AutomaticSize = Enum.AutomaticSize.X
-    pill.BackgroundTransparency = 0
-    newCorner(pill, 4)
-    newPadding(pill, 0, 7, 0, 7)
-    newList(pill, 5, true)
-    ui.pill = pill
-    ui.pillStroke = newStroke(pill)
-    ui.pillDot = newDot(pill, 6)
-    ui.pillDotStroke = newStroke(ui.pillDot)
-    ui.pillText = newLabel(pill, 10, Enum.Font.BuilderSansBold)
-    ui.pillText.LayoutOrder = 1
-    ui.pillText.Size = UDim2.fromScale(0, 1)
-    ui.pillText.AutomaticSize = Enum.AutomaticSize.X
-    ui.pillText.TextTruncate = Enum.TextTruncate.None
-
-    -- Right side: the Live dot and Pause/Resume.
-    local right = newFrame(header, UDim2.fromScale(0, 1))
-    right.AnchorPoint = Vector2.new(1, 0)
-    right.Position = UDim2.fromScale(1, 0)
-    right.AutomaticSize = Enum.AutomaticSize.X
-    local rightLayout = newList(right, 8, true)
-    rightLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
-
-    local live = newFrame(right, UDim2.fromScale(0, 1))
-    live.AutomaticSize = Enum.AutomaticSize.X
-    newList(live, 5, true)
-    ui.liveDot = newDot(live, 6)
-    ui.livePulse = game:GetService("TweenService"):Create(
-        ui.liveDot,
-        TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-        { BackgroundTransparency = 0.65 }
-    )
-    ui.liveText = newLabel(live, 11, Enum.Font.BuilderSans)
-    ui.liveText.LayoutOrder = 1
-    ui.liveText.Size = UDim2.fromScale(0, 1)
-    ui.liveText.AutomaticSize = Enum.AutomaticSize.X
-    ui.liveText.TextTruncate = Enum.TextTruncate.None
-    paint(ui.liveText, "TextColor3", "sub")
-
-    -- Pause is a square icon button (two bars); Resume is a filled blue button.
-    pauseButton = Instance.new("TextButton")
-    pauseButton.LayoutOrder = 1
-    pauseButton.Size = UDim2.fromOffset(24, 24)
-    pauseButton.AutomaticSize = Enum.AutomaticSize.X
-    pauseButton.AutoButtonColor = false
-    pauseButton.BorderSizePixel = 0
-    pauseButton.Text = ""
-    pauseButton.Parent = right
-    newCorner(pauseButton, 6)
-    ui.pausePadding = Instance.new("UIPadding")
-    ui.pausePadding.Parent = pauseButton
-    ui.pauseStroke = newStroke(pauseButton)
-    local pauseLayout = newList(pauseButton, 0, true)
-    pauseLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-    ui.pauseBars = newFrame(pauseButton, UDim2.fromOffset(8, 10))
-    ui.pauseBarLeft = newFrame(ui.pauseBars, UDim2.fromOffset(3, 10))
-    ui.pauseBarLeft.BackgroundTransparency = 0
-    ui.pauseBarRight = newFrame(ui.pauseBars, UDim2.fromOffset(3, 10))
-    ui.pauseBarRight.Position = UDim2.fromOffset(5, 0)
-    ui.pauseBarRight.BackgroundTransparency = 0
-    ui.pauseLabel = newLabel(pauseButton, 12, Enum.Font.BuilderSansBold)
-    ui.pauseLabel.LayoutOrder = 1
-    ui.pauseLabel.Size = UDim2.fromOffset(0, 24)
-    ui.pauseLabel.AutomaticSize = Enum.AutomaticSize.X
-    ui.pauseLabel.TextTruncate = Enum.TextTruncate.None
-    ui.pauseLabel.Text = "Resume"
-    pauseButton.MouseEnter:Connect(function() ui.pauseHover = true; ui.renderPause() end)
-    pauseButton.MouseLeave:Connect(function() ui.pauseHover = false; ui.renderPause() end)
-
-    ui.window = newLabel(top, 11, Enum.Font.BuilderSans)
-    ui.window.LayoutOrder = 2
-    ui.window.Size = UDim2.new(1, 0, 0, 14)
-    paint(ui.window, "TextColor3", "dim")
-
-    ui.reason = newLabel(top, 11, Enum.Font.BuilderSans)
-    ui.reason.LayoutOrder = 3
-    ui.reason.Size = UDim2.fromScale(1, 0)
-    ui.reason.AutomaticSize = Enum.AutomaticSize.Y
-    ui.reason.TextWrapped = true
-    ui.reason.TextTruncate = Enum.TextTruncate.None
-end
-
--- Running strip: a spinner, the command running now, and how long it has run.
-do
-    local strip = newFrame(top, UDim2.new(1, 0, 0, 28))
-    strip.BackgroundTransparency = 0
-    strip.LayoutOrder = 4
-    strip.Visible = false
-    newCorner(strip, 4)
-    paint(strip, "BackgroundColor3", "blueTint")
-    ui.run = strip
-    local bar = newFrame(strip, UDim2.new(0, 2, 1, 0))
-    bar.BackgroundTransparency = 0
-    newCorner(bar, 1)
-    paint(bar, "BackgroundColor3", "blue")
-
-    -- The spinner is a ring whose stroke gradient is bright on one half; turning
-    -- the gradient turns the bright arc.
-    local ring = newFrame(strip, UDim2.fromOffset(12, 12))
-    ring.AnchorPoint = Vector2.new(0, 0.5)
-    ring.Position = UDim2.new(0, 11, 0.5, 0)
-    newCorner(ring, 6)
-    local ringStroke = newStroke(ring)
-    ringStroke.Thickness = 2
-    paint(ringStroke, "Color", "blue")
-    local arc = Instance.new("UIGradient")
-    arc.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0),
-        NumberSequenceKeypoint.new(0.5, 0),
-        NumberSequenceKeypoint.new(0.501, 0.8),
-        NumberSequenceKeypoint.new(1, 0.8),
-    })
-    arc.Parent = ringStroke
-    ui.runArc = arc
-    ui.runSpin = game:GetService("TweenService"):Create(
-        arc,
-        TweenInfo.new(0.9, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1, false),
-        { Rotation = 360 }
-    )
-
-    ui.runTool = newLabel(strip, 12, Enum.Font.BuilderSansBold)
-    ui.runTool.Position = UDim2.fromOffset(31, 0)
-    ui.runTool.Size = UDim2.new(1, -96, 1, 0)
-    ui.runTool.RichText = true
-    paint(ui.runTool, "TextColor3", "text")
-
-    ui.runElapsed = newLabel(strip, 12, Enum.Font.BuilderSans)
-    ui.runElapsed.AnchorPoint = Vector2.new(1, 0)
-    ui.runElapsed.Position = UDim2.new(1, -10, 0, 0)
-    ui.runElapsed.Size = UDim2.new(0, 56, 1, 0)
-    ui.runElapsed.TextXAlignment = Enum.TextXAlignment.Right
-    ui.runElapsed.RichText = true
-    paint(ui.runElapsed, "TextColor3", "text")
-end
-
--- -- Scrolling content: sessions and activity --
-local content = Instance.new("ScrollingFrame")
-content.BackgroundTransparency = 1
-content.BorderSizePixel = 0
-content.ScrollBarThickness = 4
-content.ScrollingDirection = Enum.ScrollingDirection.Y
-content.CanvasSize = UDim2.new()
-content.AutomaticCanvasSize = Enum.AutomaticSize.Y
-content.Parent = ui.root
-paint(content, "ScrollBarImageColor3", "dim")
-newList(content, 6)
-newPadding(content, 10, 10, 12, 10)
-
--- Keep the scrolling content right under the top, whose height follows the status.
-do
-    local function layoutContent()
-        local height = top.AbsoluteSize.Y
-        content.Position = UDim2.fromOffset(0, height)
-        content.Size = UDim2.new(1, 0, 1, -height)
+    local function draw(size: number, pixel: (x: number, y: number) -> (number, number, number, number)): any
+        local ok, image = pcall(function(): any
+            local made: any = (AssetService :: any):CreateEditableImage({ Size = Vector2.new(size, size) })
+            local pixels = buffer.create(size * size * 4)
+            for y = 0, size - 1 do
+                for x = 0, size - 1 do
+                    local r, g, b, a = pixel(x, y)
+                    local at = (y * size + x) * 4
+                    buffer.writeu8(pixels, at, r)
+                    buffer.writeu8(pixels, at + 1, g)
+                    buffer.writeu8(pixels, at + 2, b)
+                    buffer.writeu8(pixels, at + 3, a)
+                end
+            end
+            made:WritePixelsBuffer(Vector2.zero, Vector2.new(size, size), pixels)
+            return made
+        end)
+        return if ok then image else nil
     end
-    top:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutContent)
-    layoutContent()
+
+    -- Gaxia Crew's logo ("Crew cube") on its 64-unit square: paper top, blue left,
+    -- pink right, an ink line with round joins, and a blue shadow down and right.
+    local HEX = { { 32, 7 }, { 54, 19.5 }, { 54, 44.5 }, { 32, 57 }, { 10, 44.5 }, { 10, 19.5 } }
+    local lines = {
+        { { 32, 32 }, { 54, 19.5 } }, { { 32, 32 }, { 32, 57 } }, { { 32, 32 }, { 10, 19.5 } },
+    }
+    for i = 1, 6 do table.insert(lines, { HEX[i], HEX[i % 6 + 1] }) end
+    local SLOPE = 12.5 / 22
+    local function inCube(x: number, y: number): boolean
+        local side = math.abs(x - 32)
+        return side <= 22 and y >= 7 + side * SLOPE and y <= 57 - side * SLOPE
+    end
+    local function cubeColor(x: number, y: number): { number }?
+        for _, line in lines do
+            local a, b = line[1], line[2]
+            local dx, dy = b[1] - a[1], b[2] - a[2]
+            local t = math.clamp(((x - a[1]) * dx + (y - a[2]) * dy) / (dx * dx + dy * dy), 0, 1)
+            if (a[1] + t * dx - x) ^ 2 + (a[2] + t * dy - y) ^ 2 <= 2.25 then return { 17, 24, 39 } end
+        end
+        if inCube(x, y) then
+            if y <= 32 - math.abs(x - 32) * SLOPE then return { 246, 241, 231 } end
+            return if x >= 32 then { 242, 55, 161 } else { 44, 64, 167 }
+        end
+        return if inCube(x - 3, y - 3) then { 44, 64, 167 } else nil
+    end
+    local LOGO = 48
+    local logo = draw(LOGO, function(px, py)
+        local r, g, b, n = 0, 0, 0, 0
+        for sy = 0, 2 do
+            for sx = 0, 2 do
+                local c = cubeColor((px + (sx + 0.5) / 3) * 64 / LOGO, (py + (sy + 0.5) / 3) * 64 / LOGO)
+                if c then
+                    r += c[1]
+                    g += c[2]
+                    b += c[3]
+                    n += 1
+                end
+            end
+        end
+        if n == 0 then return 0, 0, 0, 0 end
+        return math.round(r / n), math.round(g / n), math.round(b / n), math.round(n * 255 / 9)
+    end)
+    local dots = draw(14, function(x, y)
+        local distance = math.sqrt((x - 6.5) ^ 2 + (y - 6.5) ^ 2)
+        return 255, 255, 255, math.round(math.clamp((1.3 - distance) / 0.3, 0, 1) * 255)
+    end)
+
+    local function newImage(parent: Instance, source: any, size: UDim2): ImageLabel
+        local image = Instance.new("ImageLabel")
+        image.BackgroundTransparency = 1
+        image.Size = size
+        if source then (image :: any).ImageContent = (Content :: any).fromObject(source) end
+        image.Parent = parent
+        return image
+    end
+    function ui.newLogo(parent: Instance, size: number): ImageLabel
+        return newImage(parent, logo, UDim2.fromOffset(size, size))
+    end
+    -- The dots fade in down the sheet, clear to 36% of its height.
+    function ui.dotScreen(parent: Instance, corner: string)
+        if not dots then return end
+        local image = newImage(parent, dots, UDim2.fromScale(1, 1))
+        image.ScaleType = Enum.ScaleType.Tile
+        image.TileSize = UDim2.fromOffset(14, 14)
+        image.ZIndex = 0
+        newCorner(image, corner)
+        paint(image, "ImageColor3", "dots")
+        paint(image, "ImageTransparency", "dotsClear")
+        local fade = Instance.new("UIGradient")
+        fade.Rotation = 90
+        fade.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(0.36, 1),
+            NumberSequenceKeypoint.new(1, 0),
+        })
+        fade.Parent = image
+    end
 end
 
--- A section heading in small capitals; returns the label on its right.
-local function sectionHead(order: number, text: string): TextLabel
-    local row = newFrame(content, UDim2.new(1, 0, 0, 22))
+-- -- The island: a clear button takes the presses and drags, around a CanvasGroup
+-- that draws the pill, so the working line is cut to its round ends --
+do
+    local island = Instance.new("TextButton")
+    island.Name = "Island"
+    island.AutoButtonColor = false
+    island.Text = ""
+    island.BackgroundTransparency = 1
+    island.AnchorPoint = Vector2.new(0.5, 0)
+    island.Size = UDim2.fromOffset(IW, IH)
+    island.ZIndex = 5
+    ui.island = island
+    ui.islandScale = Instance.new("UIScale")
+    ui.islandScale.Parent = island
+
+    local sheet = Instance.new("CanvasGroup")
+    sheet.Size = UDim2.fromScale(1, 1)
+    sheet.BorderSizePixel = 0
+    newCorner(sheet, IH / 2)
+    paint(sheet, "BackgroundColor3", "sheet")
+    ui.islandStroke = newStroke(sheet, "edge")
+    sheet.Parent = island
+
+    ui.newLogo(sheet, 30).Position = UDim2.fromOffset(12, 9)
+    ui.islandDot = newDot(sheet)
+    ui.islandDot.Position = UDim2.fromOffset(52, 19)
+    ui.islandLine = newLabel(sheet, 14, FONT.bold)
+    ui.islandLine.Position = UDim2.fromOffset(72, 0)
+    ui.islandLine.Size = UDim2.fromOffset(IW - 72 - 44, IH)
+    paint(ui.islandLine, "TextColor3", "text")
+
+    -- The chevron is two short bars; each turns, since a Frame's Rotation doesn't
+    -- turn its children.
+    ui.chevron = {}
+    for _, side in { -1, 1 } do
+        local bar = newFrame(sheet, UDim2.fromOffset(8, 2))
+        bar.AnchorPoint = Vector2.new(0.5, 0.5)
+        bar.Position = UDim2.new(1, -26 + side * 2.6, 0.5, 0)
+        bar.BackgroundTransparency = 0
+        newCorner(bar, 1)
+        paint(bar, "BackgroundColor3", "sub")
+        table.insert(ui.chevron, { bar = bar, side = side })
+    end
+
+    ui.islandRunner = newFrame(sheet, UDim2.new(0.35, 0, 0, 3))
+    ui.islandRunner.BackgroundTransparency = 0
+    ui.islandRunner.Visible = false
+    ui.islandRunner.ZIndex = 3
+    paint(ui.islandRunner, "BackgroundColor3", "primary")
+    island.Parent = panel
+end
+
+-- -- The panel: a head that stays and a scrolling part, in a CanvasGroup that it
+-- grows, shrinks and fades with --
+local content = Instance.new("ScrollingFrame")
+do
+    local clip = Instance.new("CanvasGroup")
+    clip.Name = "PanelClip"
+    clip.BackgroundTransparency = 1
+    clip.Visible = false
+    clip.Parent = panel
+    ui.clip = clip
+    ui.suck = Instance.new("UIScale")
+    ui.suck.Parent = clip
+
+    local sheet = newFrame(clip, UDim2.fromOffset(PW, 0))
+    sheet.BackgroundTransparency = 0
+    sheet.Active = true -- presses on the panel don't reach the viewport
+    newCorner(sheet, "panelCorner")
+    newStroke(sheet, "edge")
+    paint(sheet, "BackgroundColor3", "sheet")
+    ui.dotScreen(sheet, "panelCorner")
+    ui.sheet = sheet
+
+    local head = newFrame(sheet, UDim2.new(1, -2 * PAD, 0, HEAD))
+    head.Position = UDim2.fromOffset(PAD, PAD)
+    ui.newLogo(head, 28).Position = UDim2.fromOffset(0, 3)
+    local title = newLabel(head, 17, FONT.bold)
+    title.Position = UDim2.fromOffset(36, 0)
+    title.Size = UDim2.new(1, -36 - 96, 1, 0)
+    title.Text = "Gaxia RBX Tools"
+    paint(title, "TextColor3", "heading")
+    pauseButton = newPill(head, "Pause", true)
+    pauseButton.AnchorPoint = Vector2.new(1, 0.5)
+    pauseButton.Position = UDim2.fromScale(1, 0.5)
+
+    content.BackgroundTransparency = 1
+    content.BorderSizePixel = 0
+    content.Position = UDim2.fromOffset(PAD - BLEED, PAD + HEAD + GAP - BLEED)
+    content.ScrollBarThickness = 4
+    content.ScrollingDirection = Enum.ScrollingDirection.Y
+    content.CanvasSize = UDim2.new()
+    content.Parent = sheet
+    paint(content, "ScrollBarImageColor3", "edge")
+    newPadding(content, BLEED, BAR, BLEED, BLEED)
+    ui.contentList = newList(content, GAP)
+end
+
+-- -- Where the island and the panel sit, and how the panel moves --
+do
+    local TOP = 16 -- the island's gap from the viewport's top
+    local SCROLL_MAX = 520 -- the most the panel's scrolling part takes
+    local SUCKED = 0.12 -- the panel's scale inside the island
+    local moves: { Tween } = {} -- the panel's way into or out of the island, while it plays
+    local rest = UDim2.new() -- where the open panel sits
+    local spot: { x: number, y: number }? = nil -- fractions of the viewport; nil until it is dragged
+    local okSpot, saved = pcall(function() return plugin:GetSetting("GaxiaRbxTools_IslandSpot") end)
+    if okSpot and type(saved) == "table" and type(saved.x) == "number" and type(saved.y) == "number" then
+        spot = { x = saved.x, y = saved.y }
+    end
+
+    -- The island's centre x and top y, kept on screen. Unmoved, it sits at the top
+    -- centre, or under Gaxia Crew's island when that plugin is there too.
+    local function islandSpot(): (number, number)
+        local view = panel.AbsoluteSize
+        local x, y = view.X / 2, TOP
+        if spot then
+            x, y = spot.x * view.X, spot.y * view.Y
+        elseif game:GetService("CoreGui"):FindFirstChild("GaxiaCrewIsland") then
+            y = TOP + IH + 12
+        end
+        local half = IW / 2 + 8
+        return math.clamp(x, half, math.max(half, view.X - half)), math.clamp(y, 8, math.max(8, view.Y - IH - 8))
+    end
+
+    local function opensDown(): boolean
+        local _, y = islandSpot()
+        return y + IH / 2 <= panel.AbsoluteSize.Y / 2
+    end
+
+    -- The chevron points the way the panel will move.
+    local function pointChevron(seconds: number)
+        local turn = if ui.open == opensDown() then 45 else -45
+        for _, part in ui.chevron do
+            tween(part.bar, seconds, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, { Rotation = part.side * turn })
+        end
+    end
+
+    local function fit()
+        local view = panel.AbsoluteSize
+        if view.X < 1 or view.Y < 1 then return end -- the viewport isn't shown
+        local x, y = islandSpot()
+        ui.island.Position = UDim2.fromOffset(x, y)
+        if #moves > 0 then return end -- sizes are scaled while it moves; it fits again at the end
+        local down = opensDown()
+        local chrome = 2 * PAD + HEAD + GAP
+        local room = (if down then view.Y - (y + IH + 12) else y - 12) - 16 - chrome
+        local wanted = ui.contentList.AbsoluteContentSize.Y
+        local height = math.max(math.min(wanted, room, SCROLL_MAX), 60)
+        content.Size = UDim2.fromOffset(INNER + BLEED + BAR, height + 2 * BLEED)
+        content.CanvasSize = UDim2.fromOffset(0, wanted + 2 * BLEED)
+        ui.sheet.Size = UDim2.fromOffset(PW, chrome + height)
+        ui.sheet.Position = UDim2.fromOffset(4, 4)
+        -- The frame hangs from its side by the island, so it grows from that side.
+        local half = PW / 2 + 12
+        ui.clip.AnchorPoint = Vector2.new(0.5, if down then 0 else 1)
+        ui.clip.Size = UDim2.fromOffset(PW + 8, chrome + height + 8)
+        rest = UDim2.fromOffset(math.clamp(x, half, math.max(half, view.X - half)), if down then y + IH + 8 else y - 8)
+        ui.clip.Position = rest
+        ui.clip.Visible = ui.open
+        pointChevron(0)
+    end
+
+    -- Opening, the panel grows out of the island's middle and settles; closing, it
+    -- shrinks back into it.
+    local function setOpen(open: boolean)
+        for _, move in moves do move:Cancel() end
+        table.clear(moves)
+        ui.suck.Scale = 1
+        ui.clip.GroupTransparency = 0
+        ui.open = open
+        if open then -- fresh sessions and companion state as soon as the panel opens
+            sessionsDueAt = 0
+            ui.companionDueAt = 0
+        end
+        fit()
+        local okMotion, reduced = pcall(function() return game:GetService("GuiService").ReducedMotionEnabled end)
+        if okMotion and reduced then return end
+        local x, y = islandSpot()
+        local inside = UDim2.fromOffset(x, y + IH / 2)
+        ui.clip.Visible = true
+        local last: Tween
+        if open then
+            ui.clip.Position = inside
+            ui.clip.GroupTransparency = 1
+            ui.suck.Scale = SUCKED
+            table.insert(moves, tween(ui.clip, 0.36, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, { Position = rest }))
+            table.insert(moves, tween(ui.clip, 0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { GroupTransparency = 0 }))
+            last = tween(ui.suck, 0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out, { Scale = 1 })
+        else
+            table.insert(moves, tween(ui.clip, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.In, { Position = inside }))
+            table.insert(moves, tween(ui.clip, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.In, { GroupTransparency = 1 }))
+            last = tween(ui.suck, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.In, { Scale = SUCKED })
+        end
+        table.insert(moves, last)
+        last.Completed:Connect(function(state: Enum.PlaybackState)
+            if state ~= Enum.PlaybackState.Completed then return end
+            table.clear(moves)
+            ui.clip.Visible = ui.open
+            ui.suck.Scale = 1
+            ui.clip.GroupTransparency = 0
+            content.CanvasPosition = Vector2.zero -- the changing scale scrolls it
+            fit()
+        end)
+        pointChevron(0.22)
+    end
+
+    -- A press that moves drags the island; one that doesn't opens or closes the
+    -- panel. While pressed, a sheet over the viewport follows the mouse, so a fast
+    -- drag can't leave the island behind.
+    ui.island.InputBegan:Connect(function(input: InputObject)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+        local from = Vector2.new(input.Position.X, input.Position.Y)
+        local startX, startY = islandSpot()
+        local moved = false
+        local drag = Instance.new("TextButton")
+        drag.Name = "DragSheet"
+        drag.Text = ""
+        drag.AutoButtonColor = false
+        drag.BackgroundTransparency = 1
+        drag.Size = UDim2.fromScale(1, 1)
+        drag.ZIndex = 50
+        drag.Parent = panel
+        drag.MouseMoved:Connect(function(x: number, y: number)
+            local by = Vector2.new(x, y) - from
+            if not moved and by.Magnitude < 4 then return end
+            moved = true
+            local view = panel.AbsoluteSize
+            spot = { x = (startX + by.X) / view.X, y = (startY + by.Y) / view.Y }
+            fit()
+        end)
+        drag.MouseButton1Up:Connect(function()
+            drag:Destroy()
+            if not moved then
+                setOpen(not ui.open)
+                return
+            end
+            local view = panel.AbsoluteSize
+            local x, y = islandSpot()
+            spot = { x = x / view.X, y = y / view.Y }
+            pcall(function() plugin:SetSetting("GaxiaRbxTools_IslandSpot", spot) end)
+        end)
+    end)
+    ui.island.MouseEnter:Connect(function()
+        tween(ui.islandScale, 0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, { Scale = 1.03 })
+    end)
+    ui.island.MouseLeave:Connect(function()
+        tween(ui.islandScale, 0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, { Scale = 1 })
+    end)
+
+    panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+    ui.contentList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fit)
+    ui.fit = fit
+    fit()
+end
+
+-- -- What the panel shows, top to bottom --
+do
+-- The connections card: this window, the version, and a row per server.
+do
+    local card = newFrame(content, UDim2.fromScale(1, 0))
+    card.LayoutOrder = 1
+    card.AutomaticSize = Enum.AutomaticSize.Y
+    card.BackgroundTransparency = 0
+    newCorner(card, "cardCorner")
+    newStroke(card, "edge")
+    paint(card, "BackgroundColor3", "card")
+    newPadding(card, 14, 16, 14, 16)
+    newList(card, 12)
+    ui.card = card
+
+    local line = newFrame(card, UDim2.new(1, 0, 0, 18))
+    line.LayoutOrder = 1
+    ui.window = newLabel(line, 14, FONT.bold)
+    ui.window.Size = UDim2.new(1, -64, 1, 0)
+    paint(ui.window, "TextColor3", "text")
+    local version = newLabel(line, 12, FONT.mono)
+    version.AnchorPoint = Vector2.new(1, 0)
+    version.Position = UDim2.fromScale(1, 0)
+    version.Size = UDim2.new(0, 60, 1, 0)
+    version.TextXAlignment = Enum.TextXAlignment.Right
+    version.Text = `v{PLUGIN_VERSION}`
+    paint(version, "TextColor3", "dim")
+
+    -- A server: its dot and name, what it is doing under them, and (cloud) its button.
+    ui.links = {}
+    for order, link in { LINKS.here, LINKS.cloud } do
+        local row = newFrame(card, UDim2.fromScale(1, 0))
+        row.LayoutOrder = 1 + order
+        row.AutomaticSize = Enum.AutomaticSize.Y
+        local dot = newDot(row)
+        dot.Position = UDim2.fromOffset(0, 4)
+        local room = INNER - 32 - 18 - (if link == LINKS.cloud then 100 else 0)
+        local name = newLabel(row, 13, FONT.bold)
+        name.Position = UDim2.fromOffset(18, 0)
+        name.Size = UDim2.fromOffset(room, 18)
+        name.Text = link.name
+        paint(name, "TextColor3", "text")
+        local detail = newLabel(row, 12, FONT.body)
+        detail.Position = UDim2.fromOffset(18, 19)
+        detail.Size = UDim2.fromOffset(room, 0)
+        detail.AutomaticSize = Enum.AutomaticSize.Y
+        detail.TextWrapped = true
+        detail.TextTruncate = Enum.TextTruncate.None
+        table.insert(ui.links, { link = link, dot = dot, detail = detail, row = row })
+    end
+end
+
+-- A section heading: its sticker on the left of the returned row.
+local function sectionHead(order: number, text: string): Frame
+    local row = newFrame(content, UDim2.new(1, 0, 0, 24))
     row.LayoutOrder = order
-    local heading = newLabel(row, 10, Enum.Font.BuilderSansBold)
-    heading.Size = UDim2.fromScale(0.6, 1)
-    heading.TextYAlignment = Enum.TextYAlignment.Bottom
-    heading.Text = text
-    paint(heading, "TextColor3", "dim")
-    local right = newLabel(row, 11, Enum.Font.BuilderSansMedium)
-    right.AnchorPoint = Vector2.new(1, 0)
-    right.Position = UDim2.fromScale(1, 0)
-    right.Size = UDim2.fromScale(0.4, 1)
-    right.TextXAlignment = Enum.TextXAlignment.Right
-    right.TextYAlignment = Enum.TextYAlignment.Bottom
-    paint(right, "TextColor3", "blue")
-    return right
+    local sticker = newSticker(row, text)
+    sticker.AnchorPoint = Vector2.new(0, 1)
+    sticker.Position = UDim2.fromScale(0, 1)
+    return row
 end
 
 local function note(order: number): TextLabel
-    local label = newLabel(content, 12, Enum.Font.BuilderSans)
+    local label = newLabel(content, 13, FONT.body)
     label.LayoutOrder = order
     label.Size = UDim2.fromScale(1, 0)
     label.AutomaticSize = Enum.AutomaticSize.Y
@@ -33163,144 +34293,222 @@ local function note(order: number): TextLabel
     return label
 end
 
-ui.sessionsCount = sectionHead(1, "SESSIONS")
-ui.sessionsHint = note(2)
-ui.sessionsHint.Text = "Click a session to connect it. Several can work in this window at once."
-ui.sessionsList = newFrame(content, UDim2.fromScale(1, 0))
-ui.sessionsList.AutomaticSize = Enum.AutomaticSize.Y
-ui.sessionsList.LayoutOrder = 3
-newList(ui.sessionsList, 2)
-ui.sessionsEmpty = note(4)
-
-newFrame(content, UDim2.new(1, 0, 0, 6)).LayoutOrder = 5
-
+-- NOW: the command running, how long it has run and who sent it. The card stays
+-- when idle: commands come several times a second, and the lists under it would jump.
 do
-    local clearLabel = sectionHead(6, "ACTIVITY")
-    clearLabel.Text = "Clear"
-    local clear = Instance.new("TextButton")
-    clear.BackgroundTransparency = 1
-    clear.Text = ""
-    clear.Size = UDim2.fromScale(1, 1)
-    clear.Parent = clearLabel
-    clear.Activated:Connect(function()
+    sectionHead(2, "NOW")
+    local card, holder = newShadowCard(content, 64)
+    holder.LayoutOrder = 3
+    ui.nowRunner = newFrame(card, UDim2.new(0.38, 0, 0, 3))
+    ui.nowRunner.BackgroundTransparency = 0
+    ui.nowRunner.Visible = false
+    paint(ui.nowRunner, "BackgroundColor3", "primary")
+    ui.nowTool = newLabel(card, 14, FONT.bold)
+    ui.nowTool.Position = UDim2.fromOffset(16, 13)
+    ui.nowTool.Size = UDim2.new(1, -32 - 72, 0, 18)
+    ui.nowTime = newLabel(card, 13, FONT.mono)
+    ui.nowTime.AnchorPoint = Vector2.new(1, 0)
+    ui.nowTime.Position = UDim2.new(1, -16, 0, 13)
+    ui.nowTime.Size = UDim2.fromOffset(72, 18)
+    ui.nowTime.TextXAlignment = Enum.TextXAlignment.Right
+    paint(ui.nowTime, "TextColor3", "text")
+    ui.nowWho = newLabel(card, 13, FONT.body)
+    ui.nowWho.Position = UDim2.fromOffset(16, 34)
+    ui.nowWho.Size = UDim2.new(1, -32, 0, 18)
+    paint(ui.nowWho, "TextColor3", "dim")
+end
+
+-- SESSIONS and ACTIVITY.
+do
+    ui.sessionsCount = newLabel(sectionHead(4, "SESSIONS"), 12, FONT.mono)
+    ui.sessionsCount.AnchorPoint = Vector2.new(1, 1)
+    ui.sessionsCount.Position = UDim2.fromScale(1, 1)
+    ui.sessionsCount.Size = UDim2.fromOffset(60, 20)
+    ui.sessionsCount.TextXAlignment = Enum.TextXAlignment.Right
+    paint(ui.sessionsCount, "TextColor3", "dim")
+    ui.sessionsHint = note(5)
+    ui.sessionsHint.Text = "No session is connected to this window."
+    ui.sessionsList = newFrame(content, UDim2.fromScale(1, 0))
+    ui.sessionsList.AutomaticSize = Enum.AutomaticSize.Y
+    ui.sessionsList.LayoutOrder = 6
+    newList(ui.sessionsList, GAP)
+    -- The sessions that aren't connected here are folded behind this button.
+    ui.others = newPill(ui.sessionsList, "")
+    ui.others.LayoutOrder = 0 -- after the connected rows (below 0), before the others
+    ui.others.Visible = false
+    ui.others.Size = UDim2.fromOffset(0, 28)
+    ui.others.TextSize = 12
+    ui.others.Activated:Connect(function()
+        ui.othersOpen = not ui.othersOpen
+        ui.foldSessions()
+    end)
+    ui.sessionsEmpty = note(7)
+
+    ui.clear = Instance.new("TextButton")
+    ui.clear.AnchorPoint = Vector2.new(1, 1)
+    ui.clear.Position = UDim2.fromScale(1, 1)
+    ui.clear.Size = UDim2.fromOffset(44, 20)
+    ui.clear.BackgroundTransparency = 1
+    ui.clear.FontFace = FONT.bold
+    ui.clear.TextSize = 12
+    ui.clear.TextXAlignment = Enum.TextXAlignment.Right
+    ui.clear.Text = "Clear"
+    ui.clear.Parent = sectionHead(8, "ACTIVITY")
+    paint(ui.clear, "TextColor3", "mark")
+    ui.clear.Activated:Connect(function()
         table.clear(activity)
         activityVersion += 1
     end)
-    ui.clear = clearLabel
-
-    -- The rail: a vertical line behind the round badges of the activity rows.
-    local wrap = newFrame(content, UDim2.fromScale(1, 0))
-    wrap.AutomaticSize = Enum.AutomaticSize.Y
-    wrap.LayoutOrder = 7
-    ui.railLine = newFrame(wrap, UDim2.new(0, 1, 1, -14))
-    ui.railLine.Position = UDim2.fromOffset(9, 7)
-    ui.railLine.BackgroundTransparency = 0
-    paint(ui.railLine, "BackgroundColor3", "stroke")
-    ui.activityList = newFrame(wrap, UDim2.fromScale(1, 0))
+    ui.activityList = newFrame(content, UDim2.fromScale(1, 0))
     ui.activityList.AutomaticSize = Enum.AutomaticSize.Y
-    newPadding(ui.activityList, 0, 0, 0, 24)
-    newList(ui.activityList, 6)
-    ui.activityEmpty = note(8)
+    ui.activityList.LayoutOrder = 9
+    newList(ui.activityList, 8)
+    ui.activityEmpty = note(10)
     ui.activityEmpty.Text = "Commands from your AI client show up here."
 end
+end
 
--- -- Header and Running strip --
+-- -- The state, on the island and in the connections card --
 -- Set by fetchSessions: true when the server answered that it has no session
 -- list (an inline, single-session server). Read by renderStatus.
 local sessionsShown = { inline = false }
 
 local renderStatus: () -> ()
+local renderRunning: () -> ()
 do
--- Pill text and hue per state; `ring` draws the dot as an outline.
-local STATES: { [string]: { text: string, hue: string, ring: boolean? } } = {
-    connected = { text = "CONNECTED", hue = "green" },
-    connecting = { text = "CONNECTING", hue = "amber", ring = true },
-    waiting = { text = "WAITING", hue = "amber", ring = true },
-    disconnected = { text = "OFFLINE", hue = "red" },
-    stopped = { text = "PAUSED", hue = "dim" },
+-- The words and hue of each state; `line` is the island's, when it differs.
+local STATES: { [string]: { text: string, hue: string, line: string? } } = {
+    connected = { text = "Connected", hue = "green" },
+    connecting = { text = "Connecting", hue = "amber" },
+    waiting = { text = "Waiting", hue = "amber", line = "Waiting for an AI client" },
+    disconnected = { text = "Offline", hue = "red" },
+    stopped = { text = "Paused", hue = "dim" },
 }
+local idleLine = ""
+local working = false
+local runTweens: { Tween } = {}
 
-function ui.renderPause()
-    local hover = ui.pauseHover == true
-    ui.pauseBars.Visible = running
-    ui.pauseLabel.Visible = not running
-    ui.pausePadding.PaddingLeft = UDim.new(0, if running then 0 else 10)
-    ui.pausePadding.PaddingRight = UDim.new(0, if running then 0 else 10)
-    pauseButton.BackgroundColor3 = if not running then palette.blue elseif hover then palette.hover else palette.raised
-    ui.pauseStroke.Color = if running then palette.stroke else palette.blue
-    ui.pauseBarLeft.BackgroundColor3 = palette.sub
-    ui.pauseBarRight.BackgroundColor3 = palette.sub
-    ui.pauseLabel.TextColor3 = palette.white
-    pauseButton.BackgroundTransparency = if not running and hover then 0.15 else 0
+-- The Cloud row, fed by the companion (the program on this PC that links it with
+-- the cloud). `reply` is a GET /studio/companion answer, nil when no broker
+-- answers, or { older = true } when the one on the port is an older local server
+-- without the route (404): the companion can't hold the port. `direct`: a pairing of
+-- this plugin with the cloud made before the companion is still saved; with no
+-- companion running it shows as before, with Disconnect. `form`: the pairing
+-- form shows the reply's code and link.
+local function companionRow(reply: any?, direct: boolean): { hue: string, detail: string, action: string?, form: boolean }
+    local state = if type(reply) == "table" and reply.running == true then reply.state else nil
+    -- the default is buildCloudPairing's OUR_SERVER, repeated so this stays self-contained (tested on its own)
+    local server = if state and type(reply.server) == "string" then reply.server else "https://rbx.gaxia-studio.com"
+    local host = string.match(server, "^%a[%w+.-]*://([^/?#]+)") or string.match(server, "^([^/?#]+)") or server
+    local message = if state and type(reply.message) == "string" and reply.message ~= "" then reply.message else nil
+    if state == "unpaired" then
+        return { hue = "dim", detail = message or "Not connected", action = "Connect", form = false }
+    elseif state == "pairing" then
+        return { hue = "amber", detail = "Waiting for you to enter the code", action = "Cancel", form = true }
+    elseif state == "revoked" then
+        return { hue = "red", detail = "This PC was disconnected on the website.", action = "Pair again", form = false }
+    elseif message then -- a Disconnect that failed
+        return { hue = "amber", detail = message, action = "Disconnect", form = false }
+    elseif state == "connecting" then
+        return { hue = "amber", detail = "Connecting", action = "Disconnect", form = false }
+    elseif state == "offline" then
+        return { hue = "amber", detail = `No connection to {host}. Trying again.`, action = "Disconnect", form = false }
+    elseif state == "connected" then
+        return { hue = "green", detail = `Connected \u{B7} {host}`, action = "Disconnect", form = false }
+    end
+    local detail = if type(reply) == "table" and reply.older == true
+        then "The companion isn't reachable: an older local server holds the port. Close or update the older Claude Code sessions."
+        else "The companion isn't reachable on this PC. To install it, run the setup skill's companion step (/gaxia-rbx-tools:setup)."
+    return { hue = "dim", detail = detail, action = if direct then "Disconnect" else nil, form = false }
 end
 
 function renderStatus()
     local state = STATES[statusState] or STATES.waiting
-    local hue = palette[state.hue]
-    ui.pill.BackgroundColor3 = palette.surface:Lerp(hue, 0.15)
-    ui.pillStroke.Color = palette.surface:Lerp(hue, 0.45)
-    ui.pillText.Text = state.text
-    ui.pillText.TextColor3 = hue
-    ui.pillDot.BackgroundTransparency = if state.ring then 1 else 0
-    ui.pillDot.BackgroundColor3 = hue
-    ui.pillDotStroke.Enabled = state.ring == true
-    ui.pillDotStroke.Color = hue
-
-    local live = statusState == "connected"
-    ui.liveText.Text = if live then "Live" elseif statusState == "stopped" then "Paused" else "Idle"
-    ui.liveDot.BackgroundColor3 = if live then palette.green else palette.dim
-    if live ~= (ui.livePlaying == true) then
-        ui.livePlaying = live
-        ui.liveDot.BackgroundTransparency = 0
-        if live then ui.livePulse:Play() else ui.livePulse:Cancel() end
+    local reply = ui.companionReply
+    local companionRunning = type(reply) == "table" and reply.running == true
+    local companionUp = companionRunning and reply.state == "connected"
+    -- a direct pairing from before shows as it did while no companion runs
+    local direct = LINKS.cloud.server ~= nil and not companionRunning
+    local cloudRow = companionRow(reply, LINKS.cloud.server ~= nil)
+    ui.islandDot.BackgroundColor3 = palette[state.hue]
+    idleLine = state.line or state.text
+    if statusState == "connected" and (LINKS.cloud.server or companionUp) then
+        local names = {}
+        if LINKS.here.state == "connected" then table.insert(names, LINKS.here.name) end
+        if companionUp or (LINKS.cloud.server and LINKS.cloud.state == "connected") then table.insert(names, LINKS.cloud.name) end
+        idleLine = `Connected \u{B7} {table.concat(names, " + ")}`
     end
-    ui.renderPause()
+    ui.islandStroke.Color = if working then palette.primary else palette.edge
+    pauseButton.Text = if running then "Pause" else "Resume"
+    ui.window.Text = studioLabel
 
-    ui.window.Text = `This window \u{B7} {studioLabel}`
-    local reason = if statusState == "stopped" then "AI clients can't use this window until you resume."
-        elseif statusState == "connected" and sessionsShown.inline then "Single-session server: every AI request comes to this window."
-        else statusReason
-    ui.reason.Visible = reason ~= nil
-    ui.reason.Text = reason or ""
-    ui.reason.TextColor3 = if statusState == "disconnected" then palette.red else palette.sub
-end
+    for _, part in ui.links do
+        local link: Link = part.link
+        local server = link.server
+        local own = STATES[if running then link.state else "stopped"]
+        local hue = if server then own.hue else "dim"
+        local text = if not server then "Not connected"
+            elseif not running then "Paused. AI clients can't use this window."
+            elseif link.state == "connected" then `Connected \u{B7} {if link == LINKS.here and sessionsShown.inline then "single-session server" else string.gsub(server.url, "^https?://", "")}`
+            else link.reason or own.text
+        if link == LINKS.cloud and not direct then
+            hue, text = cloudRow.hue, cloudRow.detail
+            if not running then hue, text = "dim", "Paused. AI clients can't use this window." end
+        end
+        part.dot.BackgroundColor3 = palette[hue]
+        part.detail.TextColor3 = if hue == "red" then palette.red else palette.dim
+        part.detail.Text = text
+    end
+    ui.renderCloud(cloudRow)
 end
 
--- The Running strip; called every panel tick so the time keeps moving. A
+-- The running command; called every panel tick so the time keeps moving. A
 -- command started before Pause still runs to the end, so it shows as finishing.
-local function renderRunning()
+function renderRunning()
     local current = runningCommand
     local show = current ~= nil
-    if show ~= ui.run.Visible then
-        ui.run.Visible = show
+    if show ~= working then
+        working = show
+        for _, move in runTweens do move:Cancel() end
+        table.clear(runTweens)
+        ui.islandRunner.Visible = show
+        ui.nowRunner.Visible = show
+        ui.islandStroke.Color = if show then palette.primary else palette.edge
         if show then
-            ui.runArc.Rotation = 0
-            ui.runSpin:Play()
-        else
-            ui.runSpin:Cancel()
+            ui.islandRunner.Position = UDim2.new(-0.35, 0, 1, -3)
+            ui.nowRunner.Position = UDim2.fromScale(-0.38, 0)
+            for runner, goal in { [ui.islandRunner] = UDim2.new(1, 0, 1, -3), [ui.nowRunner] = UDim2.fromScale(1, 0) } do
+                table.insert(runTweens, tween(runner, 1.3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Position = goal }, -1))
+            end
         end
     end
+    ui.nowTool.TextColor3 = if show then palette.text else palette.dim
     if current then
-        local tool = richEscape(current.tool)
-        local suffix = if not running then "finishing" elseif current.who then richEscape(current.who) else nil
-        ui.runTool.Text = if suffix then `{tool} {richColor(suffix, palette.dim)}` else tool
         local seconds = os.clock() - current.startedAt
-        ui.runElapsed.Text = if seconds < 60 then `{string.format("%.1f", seconds)}{richColor(" s", palette.dim)}`
-            else `{math.floor(seconds / 60)}m {math.floor(seconds % 60)}{richColor("s", palette.dim)}`
+        ui.islandLine.Text = `Working \u{B7} {current.tool}`
+        ui.nowTool.Text = current.tool
+        ui.nowWho.Text = if not running then "Finishing, then paused" else current.who or "AI client"
+        ui.nowTime.Text = if seconds < 60 then string.format("%.1f s", seconds)
+            else `{math.floor(seconds / 60)}m {math.floor(seconds % 60)}s`
+    else
+        ui.islandLine.Text = idleLine
+        ui.nowTool.Text = "Idle"
+        ui.nowWho.Text = "No command is running."
+        ui.nowTime.Text = ""
     end
+end
 end
 
 -- -- AI sessions --
--- Sessions connected to this window are cards; the others are compact rows.
+-- One row per session; the ones connected to this window come first.
 type SessionRow = {
     id: string,
     name: string,
     path: string?,
     button: TextButton,
+    corner: UICorner,
     stroke: UIStroke,
-    tile: TextLabel,
-    badge: Frame,
-    badgeStroke: UIStroke,
+    dot: Frame,
     nameLabel: TextLabel,
     pathLabel: TextLabel,
     chip: TextLabel,
@@ -33316,108 +34524,46 @@ local pairedSessionId: string? = nil
 -- POST returned; the first session list asked for after that clears it.
 local pending: { id: string, settledAt: number? }? = nil
 
-local paintSessionRow: (row: SessionRow) -> ()
-do
--- Tile colors with white letters, one per session (picked from its label).
-local TILE_COLORS = {
-    Color3.fromRGB(217, 130, 43), Color3.fromRGB(122, 92, 214), Color3.fromRGB(43, 158, 107),
-    Color3.fromRGB(194, 71, 122), Color3.fromRGB(59, 130, 196), Color3.fromRGB(138, 109, 59),
-    Color3.fromRGB(64, 148, 148), Color3.fromRGB(181, 84, 58),
-}
-
-function paintSessionRow(row: SessionRow)
+local function paintSessionRow(row: SessionRow)
+    local CHIP = 100 -- the width of the row's action, whatever it says
     local waiting = pending ~= nil and pending.id == row.id
-    local width = row.button.AbsoluteSize.X
-    if width <= 0 then width = math.max(ui.sessionsList.AbsoluteSize.X, 200) end
-    local hash = 0
-    for index = 1, #row.id do hash = (hash * 31 + string.byte(row.id, index)) % 65521 end
-    row.tile.BackgroundColor3 = TILE_COLORS[hash % #TILE_COLORS + 1]
-    row.tile.Text = string.upper(string.match(row.name, utf8.charpattern) or "?")
-    row.nameLabel.Text = row.name
-    row.nameLabel.TextColor3 = palette.text
-    row.pathLabel.TextColor3 = palette.dim
-
-    -- chip: text, size, font, text color, fill (nil = none), outline (nil = none)
-    local text: string, size: number, font: Enum.Font, color: Color3, fill: Color3?, outline: Color3?
+    local text, color, outline = "Connect", palette.text, if row.hovered then palette.primary else palette.edge
     if row.active then
         if waiting then
-            text, color, outline = "DISCONNECTING", palette.dim, palette.stroke
+            text, color = "Leaving...", palette.dim
         elseif row.hovered then
-            text, color, outline = "DISCONNECT", palette.red, palette.raised:Lerp(palette.red, 0.5)
+            text, color, outline = "Disconnect", palette.red, palette.red
         else
-            text, color, outline = "THIS WINDOW", palette.blue, palette.raised:Lerp(palette.blue, 0.5)
+            text, color, outline = "This window", palette.mark, palette.mark
         end
-        size, font = 9, Enum.Font.BuilderSansBold
     elseif waiting then
-        text, size, font, color = "Connecting...", 11, Enum.Font.BuilderSansMedium, palette.amber
+        text, color, outline = "Connecting...", palette.amberText, palette.amber
     elseif row.inUse then
-        text, size, font, color, fill = "In use \u{B7} Take over", 11, Enum.Font.BuilderSans, palette.sub, palette.hover
-        if width < 270 then text = "Take over" end
-    else
-        text, size, font, color = "Connect", 11, Enum.Font.BuilderSansMedium, palette.text
-        outline = palette.stroke
-        fill = if row.hovered then palette.raised else nil
+        text = "Take over"
     end
-    local chipWidth = textWidth(text, size, font) + (if fill or outline then 16 else 2)
     row.chip.Text = text
-    row.chip.TextSize = size
-    row.chip.Font = font
     row.chip.TextColor3 = color
-    row.chip.BackgroundTransparency = if fill then 0 else 1
-    row.chip.BackgroundColor3 = fill or palette.surface
-    row.chip.Size = UDim2.fromOffset(chipWidth, if row.active then 18 else 22)
-    row.chipStroke.Enabled = outline ~= nil
-    row.chipStroke.Color = outline or palette.stroke
+    row.chip.Size = UDim2.fromOffset(CHIP, 26)
+    row.chipStroke.Color = outline
 
-    -- Corner badge on the tile: green = driving here, amber = connecting, grey = in use.
-    local badge = if row.active then palette.green elseif waiting then palette.amber elseif row.inUse then palette.dim else nil
-    row.badge.Visible = badge ~= nil
-    row.badge.BackgroundColor3 = badge or palette.dim
-    row.badgeStroke.Color = if row.active then palette.raised else palette.surface
+    -- The dot: amber = changing, green = connected here, gray = in another window.
+    local dot = if waiting then palette.amber elseif row.active then palette.green elseif row.inUse then palette.dim else nil
+    row.dot.Visible = dot ~= nil
+    row.dot.BackgroundColor3 = dot or palette.dim
+    local left = if dot then 34 else 14
+    local room = INNER - left - CHIP - 12 - 10
 
-    if row.active then
-        -- Card: 22 px tile, name over path, tag on the right.
-        row.button.Size = UDim2.new(1, 0, 0, 50)
-        row.button.BackgroundTransparency = 0
-        row.button.BackgroundColor3 = palette.raised
-        row.stroke.Enabled = true
-        row.stroke.Color = palette.blue
-        row.tile.Size = UDim2.fromOffset(22, 22)
-        row.tile.Position = UDim2.new(0, 10, 0.5, 0)
-        row.tile.TextSize = 11
-        local textWidthLeft = width - 40 - chipWidth - 18
-        row.nameLabel.Font = Enum.Font.BuilderSansBold
-        row.nameLabel.TextSize = 13
-        row.nameLabel.Position = UDim2.fromOffset(40, 8)
-        row.nameLabel.Size = UDim2.fromOffset(textWidthLeft, 18)
-        row.pathLabel.Visible = true
-        row.pathLabel.Text = row.path or "AI session"
-        row.pathLabel.Position = UDim2.fromOffset(40, 27)
-        row.pathLabel.Size = UDim2.fromOffset(textWidthLeft, 14)
-        row.chip.Position = UDim2.new(1, -10, 0.5, 0)
-    else
-        -- Row: 18 px tile, name then path on one line, action on the right.
-        row.button.Size = UDim2.new(1, 0, 0, 30)
-        row.button.BackgroundTransparency = if row.hovered then 0 else 1
-        row.button.BackgroundColor3 = palette.hover
-        row.stroke.Enabled = false
-        row.tile.Size = UDim2.fromOffset(18, 18)
-        row.tile.Position = UDim2.new(0, 4, 0.5, 0)
-        row.tile.TextSize = 10
-        local available = width - 30 - chipWidth - 10
-        local nameWidth = math.min(textWidth(row.name, 12, Enum.Font.BuilderSansMedium) + 2, math.max(available * 0.6, 60))
-        row.nameLabel.Font = Enum.Font.BuilderSansMedium
-        row.nameLabel.TextSize = 12
-        row.nameLabel.Position = UDim2.fromOffset(30, 7)
-        row.nameLabel.Size = UDim2.fromOffset(nameWidth, 16)
-        local pathWidth = available - nameWidth - 6
-        row.pathLabel.Visible = pathWidth >= 30 and row.path ~= nil
-        row.pathLabel.Text = row.path or ""
-        row.pathLabel.Position = UDim2.fromOffset(30 + nameWidth + 6, 8)
-        row.pathLabel.Size = UDim2.fromOffset(pathWidth, 14)
-        row.chip.Position = UDim2.new(1, -4, 0.5, 0)
-    end
-end
+    row.corner.CornerRadius = palette.rowCorner
+    row.button.BackgroundColor3 = if row.hovered then palette.hover else palette.card
+    row.stroke.Color = if row.active then palette.mark else palette.line
+    row.nameLabel.Text = row.name
+    row.nameLabel.TextColor3 = palette.text
+    row.nameLabel.Position = UDim2.fromOffset(left, 7)
+    row.nameLabel.Size = UDim2.fromOffset(room, 18)
+    row.pathLabel.Text = if row.inUse then "In another window" else row.path or "AI session"
+    row.pathLabel.TextColor3 = palette.dim
+    row.pathLabel.Position = UDim2.fromOffset(left, 26)
+    row.pathLabel.Size = UDim2.fromOffset(room, 16)
 end
 
 -- POST /studio/pair connects the row's session to this window (beside the ones
@@ -33429,51 +34575,57 @@ local function pairTo(row: SessionRow, leave: boolean)
     task.spawn(function()
         local payload = HttpService:JSONEncode({ session_id = row.id, leave = if leave then true else nil })
         pcall(function()
-            HttpService:PostAsync(SERVER_URL .. "/studio/pair", payload, Enum.HttpContentType.ApplicationJson, false, requestHeaders(false))
+            HttpService:PostAsync(SERVER_URL .. "/studio/pair", payload, Enum.HttpContentType.ApplicationJson, false, requestHeaders(AUTH_TOKEN))
         end)
         if pending == mine and mine then mine.settledAt = os.clock() end
         sessionsDueAt = 0 -- show the new pairing on the next panel tick
     end)
 end
 
+-- A session's row. Not painted through paint(): rows go away with their session,
+-- and paintSessionRow colors them again on a theme change.
 local function sessionRow(id: string): SessionRow
     local existing = sessionRows[id]
     if existing then return existing end
+    local function round(parent: Instance): (UICorner, UIStroke)
+        local corner = Instance.new("UICorner")
+        corner.CornerRadius = UDim.new(0.5, 0)
+        corner.Parent = parent
+        local stroke = Instance.new("UIStroke")
+        stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        stroke.Thickness = 1.5
+        stroke.Parent = parent
+        return corner, stroke
+    end
     local button = Instance.new("TextButton")
     button.AutoButtonColor = false
     button.BorderSizePixel = 0
     button.Text = ""
-    newCorner(button, 6)
-    local tile = newLabel(button, 10, Enum.Font.BuilderSansBold)
-    tile.AnchorPoint = Vector2.new(0, 0.5)
-    tile.BackgroundTransparency = 0
-    tile.TextXAlignment = Enum.TextXAlignment.Center
-    tile.TextTruncate = Enum.TextTruncate.None
-    tile.TextColor3 = Color3.new(1, 1, 1)
-    newCorner(tile, 5)
-    local badge = newDot(tile, 8)
-    badge.AnchorPoint = Vector2.new(0.5, 0.5)
-    badge.Position = UDim2.fromScale(1, 1)
-    local badgeStroke = newStroke(badge)
-    badgeStroke.Thickness = 2
-    local chip = newLabel(button, 11, Enum.Font.BuilderSansMedium)
+    button.Size = UDim2.new(1, 0, 0, 50)
+    local corner, stroke = round(button)
+    local dot = newFrame(button, UDim2.fromOffset(10, 10))
+    dot.Position = UDim2.fromOffset(14, 20)
+    dot.BackgroundTransparency = 0
+    local _, dotStroke = round(dot)
+    dotStroke:Destroy()
+    local chip = newLabel(button, 12, FONT.bold)
     chip.AnchorPoint = Vector2.new(1, 0.5)
+    chip.Position = UDim2.new(1, -12, 0.5, 0)
     chip.TextXAlignment = Enum.TextXAlignment.Center
     chip.TextTruncate = Enum.TextTruncate.None
-    newCorner(chip, 4)
+    local _, chipStroke = round(chip)
     local row: SessionRow = {
         id = id,
         name = id,
         path = nil,
         button = button,
-        stroke = newStroke(button),
-        tile = tile,
-        badge = badge,
-        badgeStroke = badgeStroke,
-        nameLabel = newLabel(button, 12, Enum.Font.BuilderSansMedium),
-        pathLabel = newLabel(button, 11, Enum.Font.BuilderSans),
+        corner = corner,
+        stroke = stroke,
+        dot = dot,
+        nameLabel = newLabel(button, 14, FONT.bold),
+        pathLabel = newLabel(button, 12, FONT.body),
         chip = chip,
-        chipStroke = newStroke(chip),
+        chipStroke = chipStroke,
         active = false,
         inUse = false,
         hovered = false,
@@ -33489,9 +34641,6 @@ local function sessionRow(id: string): SessionRow
     button.Activated:Connect(function()
         if pending then return end -- one pairing change at a time
         pairTo(row, row.active)
-    end)
-    button:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-        if button.AbsoluteSize.X > 0 then paintSessionRow(row) end
     end)
     button.Parent = ui.sessionsList
     sessionRows[id] = row
@@ -33510,6 +34659,20 @@ local function sessionName(label: string): (string, string?)
     local base = string.match(label, "([^" .. separators .. "]+)[" .. separators .. "]*$")
     if base and base ~= label then return base, label end
     return label, nil
+end
+
+-- Connected rows (and one that is connecting) always show; the others only while
+-- the list is unfolded.
+function ui.foldSessions()
+    local others = 0
+    for _, row in sessionRows do
+        local keep = row.active or (pending ~= nil and pending.id == row.id)
+        if not keep then others += 1 end
+        row.button.Visible = keep or ui.othersOpen == true
+    end
+    ui.others.Visible = others > 0
+    ui.others.Text = if ui.othersOpen then "Hide other sessions"
+        else `Show {others} other session{if others == 1 then "" else "s"}`
 end
 
 -- `data` is a GET /studio/sessions reply, or nil while not connected (or from
@@ -33552,11 +34715,12 @@ local function renderSessions(data: any?, askedAt: number?)
             sessionRows[id] = nil
         end
     end
+    ui.foldSessions()
     ui.sessionsCount.Text = if #sessions > 0 then tostring(#sessions) else ""
     ui.sessionsHint.Visible = #sessions > 0 and not anyActive
     ui.sessionsEmpty.Visible = #sessions == 0
     ui.sessionsEmpty.Text = if not running then "Paused. Resume to see AI sessions."
-        elseif not connected then "AI sessions show up once an MCP server is running."
+        elseif LINKS.here.state ~= "connected" then "AI sessions on this PC show up once an MCP server is running."
         elseif data == nil then "This MCP server runs in single-session (inline) mode, so there are no sessions to pick."
         else "No AI clients yet. Open one that has gaxia-rbx-tools and it shows up here."
 end
@@ -33564,7 +34728,7 @@ end
 local function fetchSessions()
     local askedAt = os.clock()
     local ok, response = pcall(function()
-        return HttpService:GetAsync(SERVER_URL .. "/studio/sessions", true, requestHeaders(false))
+        return HttpService:GetAsync(SERVER_URL .. "/studio/sessions", true, requestHeaders(AUTH_TOKEN))
     end)
     local decoded
     if ok and response and response ~= "" then
@@ -33585,17 +34749,13 @@ end
 -- -- Activity --
 type ActivityRow = {
     frame: Frame,
-    badge: Frame,
-    badgeStroke: UIStroke,
-    okMark: Frame,
-    failMark: TextLabel,
+    mark: Frame,
     title: TextLabel,
     time: TextLabel,
     card: Frame,
     errText: TextBox,
     toggle: TextButton,
     entry: any,
-    overflows: boolean,
 }
 
 local activityRows: { ActivityRow } = {}
@@ -33606,78 +34766,63 @@ local function activityRow(index: number): ActivityRow
     local frame = newFrame(nil, UDim2.fromScale(1, 0))
     frame.AutomaticSize = Enum.AutomaticSize.Y
     frame.LayoutOrder = index
-    newList(frame, 4)
+    newList(frame, 6)
     local line = newFrame(frame, UDim2.new(1, 0, 0, 20))
 
-    -- The badge on the rail: a small dot when it worked, "!" when it failed.
-    local badge = newDot(line, 18)
-    badge.AnchorPoint = Vector2.new(0, 0.5)
-    badge.Position = UDim2.new(0, -24, 0.5, 0)
-    local badgeStroke = newStroke(badge)
-    local okMark = newDot(badge, 6)
-    okMark.AnchorPoint = Vector2.new(0.5, 0.5)
-    okMark.Position = UDim2.fromScale(0.5, 0.5)
-    local failMark = newLabel(badge, 12, Enum.Font.BuilderSansBold)
-    failMark.Size = UDim2.fromScale(1, 1)
-    failMark.TextXAlignment = Enum.TextXAlignment.Center
-    failMark.TextTruncate = Enum.TextTruncate.None
-    failMark.Text = "!"
-
-    local title = newLabel(line, 12, Enum.Font.BuilderSansBold)
-    title.Size = UDim2.new(1, -64, 1, 0)
+    -- A small square, red when the command failed.
+    local mark = newFrame(line, UDim2.fromOffset(6, 6))
+    mark.AnchorPoint = Vector2.new(0, 0.5)
+    mark.Position = UDim2.fromScale(0, 0.5)
+    mark.BackgroundTransparency = 0
+    newCorner(mark, 1)
+    local title = newLabel(line, 13, FONT.bold)
+    title.Position = UDim2.fromOffset(16, 0)
+    title.Size = UDim2.new(1, -16 - 72, 1, 0)
     title.RichText = true
-    local time = newLabel(line, 11, Enum.Font.BuilderSans)
+    local time = newLabel(line, 12, FONT.mono)
     time.AnchorPoint = Vector2.new(1, 0)
     time.Position = UDim2.fromScale(1, 0)
-    time.Size = UDim2.new(0, 60, 1, 0)
+    time.Size = UDim2.new(0, 66, 1, 0)
     time.TextXAlignment = Enum.TextXAlignment.Right
-    time.RichText = true
+    paint(time, "TextColor3", "dim")
 
-    -- The error card: a red bar on the left; the text can be selected and copied.
+    -- The error card; the text can be selected and copied.
     local card = newFrame(frame, UDim2.fromScale(1, 0))
     card.AutomaticSize = Enum.AutomaticSize.Y
     card.LayoutOrder = 1
     card.BackgroundTransparency = 0
-    newCorner(card, 6)
-    local cardStroke = newStroke(card)
-    paint(card, "BackgroundColor3", "raised")
-    paint(cardStroke, "Color", "stroke")
-    local bar = newFrame(card, UDim2.new(0, 2, 1, 0))
-    bar.BackgroundTransparency = 0
-    newCorner(bar, 1)
-    paint(bar, "BackgroundColor3", "red")
-    local body = newFrame(card, UDim2.fromScale(1, 0))
-    body.AutomaticSize = Enum.AutomaticSize.Y
-    newPadding(body, 6, 8, 6, 10)
-    newList(body, 3)
+    newCorner(card, "rowCorner")
+    newStroke(card, "red")
+    paint(card, "BackgroundColor3", "card")
+    newPadding(card, 10, 12, 10, 12)
+    newList(card, 4)
     local errText = Instance.new("TextBox")
     errText.BackgroundTransparency = 1
     errText.BorderSizePixel = 0
     errText.TextEditable = false
     errText.ClearTextOnFocus = false
-    errText.Font = Enum.Font.BuilderSans
-    errText.TextSize = 11
+    errText.FontFace = FONT.body
+    errText.TextSize = 12
     errText.TextWrapped = true
     errText.TextXAlignment = Enum.TextXAlignment.Left
     errText.TextYAlignment = Enum.TextYAlignment.Top
     errText.Size = UDim2.fromScale(1, 0)
-    errText.Parent = body
+    errText.Parent = card
     paint(errText, "TextColor3", "text")
     local toggle = Instance.new("TextButton")
     toggle.LayoutOrder = 1
     toggle.BackgroundTransparency = 1
-    toggle.Font = Enum.Font.BuilderSansMedium
-    toggle.TextSize = 11
-    toggle.Size = UDim2.fromOffset(0, 14)
+    toggle.FontFace = FONT.bold
+    toggle.TextSize = 12
+    toggle.Size = UDim2.fromOffset(0, 18)
     toggle.AutomaticSize = Enum.AutomaticSize.X
-    toggle.Parent = body
-    paint(toggle, "TextColor3", "blue")
+    toggle.Parent = card
+    paint(toggle, "TextColor3", "mark")
 
     frame.Parent = ui.activityList
     local row: ActivityRow = {
-        frame = frame, badge = badge, badgeStroke = badgeStroke, okMark = okMark, failMark = failMark,
-        title = title, time = time, card = card, errText = errText, toggle = toggle,
-        entry = nil, overflows = false,
+        frame = frame, mark = mark, title = title, time = time, card = card,
+        errText = errText, toggle = toggle, entry = nil,
     }
     -- While the user selects an error to copy, the list holds still (see panelLoop).
     errText.Focused:Connect(function() ui.errorFocused = true end)
@@ -33698,8 +34843,16 @@ end
 
 local renderActivity: () -> ()
 do
-local ERROR_TEXT_LIMIT = 4000 -- characters shown when an error is opened
-local CLAMP_LINES = 3
+-- RichText helpers: escape the markup characters; wrap text in a color.
+local function richEscape(text: string): string
+    return (string.gsub(text, "[&<>\"']", {
+        ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;", ["'"] = "&apos;",
+    }))
+end
+
+local function richColor(text: string, color: Color3): string
+    return `<font color="#{color:ToHex()}">{text}</font>`
+end
 
 local function formatDuration(seconds: number): string
     if seconds < 1 then return `{math.round(seconds * 1000)} ms` end
@@ -33710,12 +34863,12 @@ end
 
 -- Newest first, in a fixed pool of rows: only text, colors and sizes change.
 function renderActivity()
+    local ERROR_TEXT_LIMIT = 4000 -- characters shown when an error is opened
+    local CLAMP_LINES = 3
     local count = #activity
     local textService = game:GetService("TextService")
-    local listWidth = ui.activityList.AbsoluteSize.X
-    -- the error text width: the list minus the rail column and the card padding
-    local textWidthAvailable = math.max((if listWidth > 0 then listWidth else 240) - 24 - 18, 40)
-    local lineHeight = textService:GetTextSize("A", 11, Enum.Font.BuilderSans, Vector2.new(1e4, 1e4)).Y
+    -- GetTextSize takes no Font object; Studio draws GothamMedium with Montserrat.
+    local lineHeight = textService:GetTextSize("A", 12, Enum.Font.GothamMedium, Vector2.new(1e4, 1e4)).Y
     for index = 1, math.max(count, #activityRows) do
         local entry = activity[count - index + 1]
         if entry then
@@ -33723,28 +34876,21 @@ function renderActivity()
             row.entry = entry
             row.frame.Visible = true
             local failed = entry.err ~= nil
-            row.badge.BackgroundColor3 = palette.surface
-            row.badgeStroke.Color = if failed then palette.red else palette.stroke
-            row.okMark.Visible = not failed
-            row.okMark.BackgroundColor3 = palette.sub
-            row.failMark.Visible = failed
-            row.failMark.TextColor3 = palette.red
+            row.mark.BackgroundColor3 = if failed then palette.red else palette.mark
             row.title.TextColor3 = palette.text
             -- who sent it ("label #tag"), when a broker session did
-            local who = if entry.who then `{entry.who} \u{B7} ` else ""
-            row.title.Text = `{richEscape(entry.tool)} {richColor(richEscape(who) .. formatDuration(entry.seconds), palette.dim)}`
+            local who = if entry.who then ` \u{B7} {entry.who}` else ""
+            row.title.Text = `{richEscape(entry.tool)} {richColor(formatDuration(entry.seconds) .. richEscape(who), palette.dim)}`
             local t = os.date("*t", entry.at)
-            row.time.TextColor3 = palette.sub
-            row.time.Text = `{string.format("%02d:%02d", t.hour, t.min)}{richColor(string.format(":%02d", t.sec), palette.dim)}`
+            row.time.Text = string.format("%02d:%02d:%02d", t.hour, t.min, t.sec)
             row.card.Visible = failed
-            row.overflows = false
             if entry.err then
                 local err = entry.err
                 if #err > ERROR_TEXT_LIMIT then err = string.sub(err, 1, ERROR_TEXT_LIMIT) .. "..." end
-                local full = textService:GetTextSize(err, 11, Enum.Font.BuilderSans, Vector2.new(textWidthAvailable, 1e5)).Y
+                -- measured at a row's width minus the card's padding
+                local full = textService:GetTextSize(err, 12, Enum.Font.GothamMedium, Vector2.new(INNER - 24, 1e5)).Y
                 local overflows = full > lineHeight * CLAMP_LINES + 1
                 local collapsed = overflows and entry.expanded ~= true
-                row.overflows = overflows
                 row.errText.Text = err
                 row.errText.AutomaticSize = if collapsed then Enum.AutomaticSize.None else Enum.AutomaticSize.Y
                 row.errText.Size = UDim2.new(1, 0, 0, if collapsed then lineHeight * CLAMP_LINES else 0)
@@ -33759,7 +34905,6 @@ function renderActivity()
         end
     end
     ui.activityEmpty.Visible = count == 0
-    ui.railLine.Visible = count > 0
     ui.clear.Visible = count > 0
 end
 end
@@ -33779,30 +34924,36 @@ pcall(function()
     studio.ThemeChanged:Connect(applyTheme)
 end)
 
--- Redraws only what changed, and only while the panel is open.
+-- Redraws only what changed, and only while the island shows. The closed panel
+-- is kept up to date too, so it opens on what is true now; only the session
+-- list, which asks the server, waits for the panel to open.
 function panelLoop()
+    local SESSIONS_POLL_INTERVAL = 1.5
+    local COMPANION_POLL_OPEN, COMPANION_POLL_CLOSED = 1.5, 10 -- seconds between GET /studio/companion
+    local PANEL_TICK = 0.25
     local shownStatus, shownActivity = -1, -1
-    local shownWidth = 0
     local lastError: string? = nil
     while true do
         if panel.Enabled then
             local ok, err = pcall(function()
-                if os.clock() >= sessionsDueAt then
+                if ui.open and os.clock() >= sessionsDueAt then
                     sessionsDueAt = os.clock() + SESSIONS_POLL_INTERVAL
-                    if running and connected then fetchSessions() else renderSessions(nil) end
+                    if running and LINKS.here.state == "connected" then fetchSessions() else renderSessions(nil) end
                     statusVersion += 1 -- the window label can change (place renamed or published)
+                end
+                if os.clock() >= (ui.companionDueAt or 0) then
+                    ui.companionDueAt = os.clock() + (if ui.open then COMPANION_POLL_OPEN else COMPANION_POLL_CLOSED)
+                    ui.fetchCompanion()
                 end
                 if statusVersion ~= shownStatus then
                     shownStatus = statusVersion
                     renderStatus()
+                    ui.fit() -- Gaxia Crew's island may have come or gone
                 end
                 renderRunning()
-                -- error cards measure their text, so a resized panel redraws them;
                 -- rows shift on every new command, so wait while an error is selected
-                local width = ui.activityList.AbsoluteSize.X
-                if (activityVersion ~= shownActivity or width ~= shownWidth) and not ui.errorFocused then
+                if activityVersion ~= shownActivity and not ui.errorFocused then
                     shownActivity = activityVersion
-                    shownWidth = width
                     renderActivity()
                 end
             end)
@@ -33810,34 +34961,243 @@ function panelLoop()
                 lastError = tostring(err)
                 warn(`[Gaxia RBX Tools] panel: {err}`)
             end
-        elseif ui.run.Visible then
-            ui.run.Visible = false
-            ui.runSpin:Cancel()
         end
         task.wait(PANEL_TICK)
     end
 end
+
+-- -- Pairing the companion, in the connections card. The companion (the program on
+-- this PC that links it with the cloud) reports to the local broker; the plugin
+-- reads that report (GET /studio/companion) and passes the row's button on (POST
+-- /studio/companion: pair, cancel or unpair). Pairing: the cloud hands the companion
+-- an 8-letter code and a link; the user signs in on the website with Roblox and
+-- enters the code. The plugin makes no direct pairing with the cloud any more; one
+-- made before (LINKS.cloud) still works, and its Disconnect is here. In a function
+-- of its own for Luau's 200-local limit --
+local function buildCloudPairing()
+    local form = newFrame(ui.card, UDim2.fromScale(1, 0))
+    form.LayoutOrder = 4
+    form.AutomaticSize = Enum.AutomaticSize.Y
+    form.Visible = false
+    newList(form, 12)
+    local function box(order: number, editable: boolean): TextBox
+        local b = Instance.new("TextBox")
+        b.LayoutOrder = order
+        b.Size = UDim2.fromScale(1, 0)
+        b.AutomaticSize = Enum.AutomaticSize.Y
+        b.BorderSizePixel = 0
+        b.Text = ""
+        b.ClearTextOnFocus = false
+        b.TextEditable = editable
+        b.TextWrapped = true
+        b.TextXAlignment = Enum.TextXAlignment.Left
+        b.TextSize = 12
+        b.FontFace = FONT.mono
+        paint(b, "TextColor3", "text")
+        paint(b, "PlaceholderColor3", "dim")
+        paint(b, "BackgroundColor3", "sheet")
+        newCorner(b, "rowCorner")
+        newStroke(b, "edge")
+        newPadding(b, 10, 12, 10, 12)
+        b.Parent = form
+        return b
+    end
+    local urlBox = box(1, true)
+    -- Filled in with the last server paired, else ours, so a code is one press away.
+    local OUR_SERVER = "https://rbx.gaxia-studio.com"
+    urlBox.PlaceholderText = OUR_SERVER
+    urlBox.Text = OUR_SERVER
+    local okSaved, savedUrl = pcall(function() return plugin:GetSetting("GaxiaRbxTools_CloudUrl") end)
+    if okSaved and type(savedUrl) == "string" and savedUrl ~= "" then urlBox.Text = savedUrl end
+    local pairButton = newPill(form, "Get a pairing code", true)
+    pairButton.LayoutOrder = 2
+    local codeLabel = newLabel(form, 28, FONT.monoBold)
+    codeLabel.LayoutOrder = 3
+    codeLabel.Size = UDim2.new(1, 0, 0, 36)
+    codeLabel.TextXAlignment = Enum.TextXAlignment.Center
+    codeLabel.Visible = false
+    paint(codeLabel, "TextColor3", "heading")
+    local linkBox = box(4, false)
+    linkBox.Visible = false
+    local hintLabel = newLabel(ui.card, 12, FONT.body)
+    hintLabel.LayoutOrder = 5
+    hintLabel.Size = UDim2.fromScale(1, 0)
+    hintLabel.AutomaticSize = Enum.AutomaticSize.Y
+    hintLabel.TextWrapped = true
+    hintLabel.TextTruncate = Enum.TextTruncate.None
+    paint(hintLabel, "TextColor3", "dim")
+
+    local action = newPill(ui.links[2].row, "Connect")
+    action.AnchorPoint = Vector2.new(1, 0)
+    action.Position = UDim2.fromScale(1, 0)
+    action.Size = UDim2.fromOffset(0, 28)
+    action.TextSize = 12
+
+    local asking = false -- the address form is open (Connect or Pair again pressed)
+    local posting = false -- a POST /studio/companion is on its way
+    local shown: { action: string?, form: boolean } = { action = nil, form = false } -- the row as last drawn
+    local shownReply = "" -- the last GET /studio/companion reply, encoded
+
+    -- `brief`: news that goes away by itself, unless something else was said since.
+    local function hint(text: string, brief: boolean?)
+        hintLabel.Text = text
+        hintLabel.Visible = text ~= ""
+        if brief then
+            task.delay(20, function()
+                if hintLabel.Text == text then hintLabel.Visible = false end
+            end)
+        end
+    end
+    hint("")
+
+    -- The Cloud row's button and form, from companionRow (see renderStatus).
+    function ui.renderCloud(row: { action: string?, form: boolean })
+        local HOW = "Open this link in your browser (click it, Ctrl+A, Ctrl+C), sign in with Roblox and enter the code."
+        if row.form and not shown.form then
+            hint(HOW)
+        elseif shown.form and not row.form and hintLabel.Text == HOW then
+            hint("")
+        end
+        shown = row
+        if row.action ~= "Connect" and row.action ~= "Pair again" then asking = false end
+        local reply = ui.companionReply
+        form.Visible = asking or row.form
+        codeLabel.Visible = row.form and type(reply.code) == "string"
+        linkBox.Visible = row.form and type(reply.pair_url) == "string"
+        if codeLabel.Visible then codeLabel.Text = string.sub(reply.code, 1, 4) .. "-" .. string.sub(reply.code, 5) end
+        if linkBox.Visible then linkBox.Text = reply.pair_url end
+        action.Visible = asking or row.action ~= nil
+        action.Text = if asking then "Cancel" else row.action or ""
+    end
+
+    local function openForm(open: boolean)
+        asking = open
+        if open then hint("") end
+        statusVersion += 1
+    end
+
+    -- What the companion is doing, asked of the local broker; one request at a time.
+    -- No broker answers: nil. An older local server without the route (404): { older = true }.
+    function ui.fetchCompanion()
+        local here = LINKS.here.server
+        if ui.companionAsking or not here then return end
+        ui.companionAsking = true
+        task.spawn(function()
+            local ok, response = pcall(function()
+                local options: any = { Url = here.url .. "/studio/companion", Method = "GET", Headers = requestHeaders(here.token) }
+                return HttpService:RequestAsync(options)
+            end)
+            local reply: any = nil
+            if ok and response.Success then
+                pcall(function() reply = HttpService:JSONDecode(response.Body or "") end)
+            end
+            if type(reply) ~= "table" or reply.ok ~= true then reply = nil end
+            if ok and response.StatusCode == 404 then reply = { older = true } end
+            ui.companionAsking = false
+            local encoded = if reply then HttpService:JSONEncode(reply) else ""
+            if encoded ~= shownReply then
+                shownReply = encoded
+                ui.companionReply = reply
+                statusVersion += 1
+            end
+        end)
+    end
+
+    -- Pass the button on to the companion through the local broker.
+    local function post(what: string, server: string?)
+        local here = LINKS.here.server
+        if posting or not here then return end
+        posting = true
+        pairButton.Active = false
+        task.spawn(function()
+            local ok, response = pcall(function()
+                local headers = requestHeaders(here.token)
+                headers["Content-Type"] = "application/json"
+                local options: any = { Url = here.url .. "/studio/companion", Method = "POST", Headers = headers,
+                    Body = HttpService:JSONEncode({ action = what, server = server }) }
+                return HttpService:RequestAsync(options)
+            end)
+            posting = false
+            pairButton.Active = true
+            if ok and response.Success then
+                if what == "pair" then
+                    asking = false
+                    statusVersion += 1 -- redraw now: the companion may still report unpaired for a while
+                    hint("Asking the cloud for a code... (the first request can take up to a minute while it wakes up)", true)
+                end
+            elseif ok and response.StatusCode == 409 then
+                hint("The companion isn't running on this PC.", true)
+            else
+                hint(`Couldn't reach the MCP server on this PC: {if ok then `HTTP {response.StatusCode}` else tostring(response)}`)
+            end
+            ui.companionDueAt = 0 -- show what changed on the next panel tick
+        end)
+    end
+
+    action.Activated:Connect(function()
+        local reply = ui.companionReply
+        if asking then
+            openForm(false)
+        elseif shown.action == "Cancel" then
+            post("cancel")
+        elseif shown.action == "Disconnect" and LINKS.cloud.server and not (type(reply) == "table" and reply.running == true) then
+            -- the direct pairing from before
+            pcall(function() plugin:SetSetting("GaxiaRbxTools_CloudToken", nil) end)
+            LINKS.cloud.server = nil
+            setLinkState(LINKS.cloud, "connecting")
+            hint("Disconnected from the cloud server. To remove this PC there too, use the website's home page.", true)
+        elseif shown.action == "Disconnect" then
+            post("unpair")
+        elseif shown.action == "Connect" or shown.action == "Pair again" then
+            openForm(true)
+        end
+    end)
+
+    -- "https://name.onrender.com/" -> "https://name.onrender.com"; nil when it isn't a server address.
+    -- http is allowed only for this PC (a local trial of the cloud server).
+    local function cleanUrl(text: string): string?
+        local url = string.gsub(string.gsub(text, "^%s+", ""), "[%s/]+$", "")
+        if string.match(url, "^https://[%w%.%-]+$") or string.match(url, "^https://[%w%.%-]+:%d+$") then return url end
+        if string.match(url, "^http://127%.0%.0%.1:%d+$") or string.match(url, "^http://localhost:%d+$") then return url end
+        return nil
+    end
+
+    pairButton.Activated:Connect(function()
+        if string.match(urlBox.Text, "^%s*$") then urlBox.Text = OUR_SERVER end
+        local url = cleanUrl(urlBox.Text)
+        if not url then
+            hint(`Enter the server's https address, for example {OUR_SERVER}`)
+            return
+        end
+        post("pair", url)
+    end)
+end
+buildCloudPairing()
 end -- panel
 
 local function startPolling()
     if running then return end
     running = true
-    setStatusVisual("connecting")
-    print(`[Gaxia RBX Tools] Plugin v{PLUGIN_VERSION} started - polling {SERVER_URL}`)
+    print(`[Gaxia RBX Tools] Plugin v{PLUGIN_VERSION} started - polling {SERVER_URL}{if LINKS.cloud.server then ` and {LINKS.cloud.server.url}` else ""}`)
     -- The loops idle while paused, so each runs once per plugin load; Resume
     -- respawns only a loop that died on an unexpected error.
     local function alive(thread: thread?): boolean
         return thread ~= nil and coroutine.status(thread) ~= "dead"
     end
-    if not alive(connectionThread) then connectionThread = task.spawn(loop) end
-    if not alive(controlThread) then controlThread = task.spawn(controlLoop) end
+    for _, link in { LINKS.here, LINKS.cloud } do
+        setLinkState(link, "connecting")
+        if not alive(link.pollThread) then link.pollThread = task.spawn(loop, link) end
+        if not alive(link.controlThread) then link.controlThread = task.spawn(controlLoop, link) end
+    end
     if hasPanel and not alive(panelThread) then panelThread = task.spawn(panelLoop) end
 end
 
 local function stopPolling()
     if not running then return end
     running = false
-    connected = false
+    for _, link in { LINKS.here, LINKS.cloud } do
+        setLinkState(link, "connecting")
+    end
     setStatusVisual("stopped")
     print("[Gaxia RBX Tools] Paused")
 end
@@ -33845,10 +35205,10 @@ end
 if hasPanel then
     statusButton.Click:Connect(function()
         panel.Enabled = not panel.Enabled
+        pcall(function() plugin:SetSetting("GaxiaRbxTools_IslandHidden", not panel.Enabled) end)
     end)
     panel:GetPropertyChangedSignal("Enabled"):Connect(function()
         statusButton:SetActive(panel.Enabled)
-        sessionsDueAt = 0 -- fresh sessions as soon as the panel opens
     end)
     statusButton:SetActive(panel.Enabled)
 
@@ -33857,5 +35217,7 @@ if hasPanel then
     end)
 end
 
--- -- Auto-start polling when the plugin loads --
-startPolling()
+-- -- Auto-start polling when the plugin loads (not in a `script test` Studio) --
+if not game:GetAttribute("GaxiaRbxToolsHeadless") then
+    startPolling()
+end

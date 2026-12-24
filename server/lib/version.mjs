@@ -33,10 +33,14 @@ const PARTS = {
     name: "Blender add-on",
     reinstall: "Reinstall blender/addon/GaxiaRbxTools_Blender.py in Blender (Edit > Preferences > Add-ons > Install), then enable it.",
   },
+  companion: {
+    name: "companion on the PC",
+    reinstall: "Run the gaxia-rbx-tools:setup skill on that PC to update it.",
+  },
 };
 
 /** The hint to show for this pair of versions, or null when they're compatible.
- *  `kind` is "plugin" (Studio) or "addon" (Blender). */
+ *  `kind` is "plugin" (Studio), "addon" (Blender) or "companion". */
 export function versionHint(kind, clientVersion, serverVersion) {
   const order = compareRelease(clientVersion, serverVersion);
   if (order === 0) return null;

@@ -27,6 +27,7 @@
   - Set `CurveSize0/1 = 0`.
 - **Vertical fall**: copy the source waterfall's attachment rotations, e.g. Axis (−0.707, 0.707, 0) at the top and Axis up at the plunge.
   - `CurveSize0` pushes the arc outward along A0's Axis; `CurveSize1` bends the end.
+- **A hose or cable that hangs in a U** (horror-game 2026-10-31): the curve's control points are A0 + A0.Axis × CurveSize0 and A1 − A1.Axis × CurveSize1, so with both axes down the far end bends up and the hose reads as a stick. Use Attachment0.Axis (0, −1, 0) and Attachment1.Axis (0, 1, 0). The lowest point ≈ (y0 + 3(y0 − c0) + 3(y1 − c1) + y1) / 8; CurveSize 4.8 / 3.0 from a header ~6.6 studs up hung the loop ~0.5 studs above the ground. Width 0.14, FaceCamera, Segments 16–20.
 
 ## Scaling a waterfall to a smaller one
 Factor `k = newWidth / oldWidth`:
@@ -58,3 +59,10 @@ For ponds and streams players walk through (owner 2026-10-23, Free UGC Obby lobb
 - Wading splash: see LESSONS 2026-10-23 (polygon test, never CanQuery on the water).
 - Flat flow ribbons on a stream: chain Beams along the centre line (A0 upstream), attachments `CFrame.fromMatrix(pos, Vector3.yAxis, Vector3.zAxis)`, `TextureMode = Wrap`, Transparency ~0.8 so the stream doesn't turn milky.
 - A waterfall off a floating island's edge: A0 Axis (−0.707, 0.707, 0) at the lip, `CurveSize0 = 8` so the arc clears the island's ledge (check the Bézier at t = 0.25 against the ledge height), A1 Axis up far below, `CurveSize1 = −3`, Transparency → 1 at the end plus a mist emitter so it dissolves into the clouds.
+
+## Swimmable Part water (last-letter, 2026-10-19)
+Part water has no swim physics: players fall through it as through air. A client script gives it:
+- When the root is inside a `SwimWater` part, a World `VectorForce` (ApplyAtCenterOfMass) of `AssemblyMass × workspace.Gravity` cancels gravity, and `AssemblyLinearVelocity.Y` eases toward `clamp(depth × 4, −12, 12)`.
+- Use a stronger drag (12/s) while sinking, or a 10-stud dive (entering at −74 studs/s) hits an 11-deep bed. Allow the jump kick only when v.Y > −6.
+- Turn the force off when Health ≤ 0: after BreakJointsOnDeath the whole-body force acts on the HumanoidRootPart alone and launches it.
+- The Humanoid stays in Freefall, so play the Animate script's swim tracks at Action priority.

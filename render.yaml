@@ -1,0 +1,29 @@
+# Render Blueprint for the optional Gaxia RBX Tools cloud server (server/cloud).
+# Nothing here is secret: Render asks for each `sync: false` value when the
+# Blueprint is applied. See server/cloud/README.md before deploying.
+services:
+  - type: web
+    name: gaxia-rbx-tools-cloud
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: cd server && npm ci && cd cloud && npm ci
+    startCommand: node server/cloud/main.mjs
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: PUBLIC_URL
+        sync: false
+      - key: ROBLOX_CLIENT_ID
+        sync: false
+      - key: ROBLOX_CLIENT_SECRET
+        sync: false
+      - key: ALLOWED_ROBLOX_USER_IDS
+        sync: false
+      - key: COOKIE_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false

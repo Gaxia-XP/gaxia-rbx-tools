@@ -1,6 +1,188 @@
-# Gaxia RBX Tools (v8.3.0)
+# Gaxia RBX Tools (v8.16.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.16.0 — ส่งของในเกมจาก client ไป server ผ่าน Net ได้
+
+Gaxia Packages ที่มาพร้อมกันอัปเป็นรุ่นล่าสุด (`1.0.0+7d53550`):
+
+- **`Net` รับ Instance จาก client ได้:** ใส่ `allowInstances = true` ใน `Net.Server.RegisterEvent` หรือ `RegisterFunction` แล้ว client จะส่ง ProximityPrompt หรือ model ที่ผู้เล่นแตะมาได้ โดยไม่ต้องสร้าง RemoteEvent เอง ต้องมี `validate` ด้วยเสมอ
+- **ของเดิมไม่เปลี่ยน:** endpoint ที่ไม่ได้เปิดยังปฏิเสธ Instance เหมือนเดิม และ CFrame, Color3 ฯลฯ ยังส่งจาก client ไม่ได้
+- **ต้องเช็กเอง:** ของที่ server เพิ่งลบอาจยังส่งมาถึง ให้เช็กใน `handler` ว่ายังอยู่ใน `workspace`
+- **ยังไม่ได้ทดสอบ:** `install_gaxia` กับชุดใหม่นี้ใน Studio
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วเปิด session ใหม่ plugin ใน Studio, add-on ของ Blender และตัวกลางเปลี่ยนแค่เลขรุ่น เกมที่มี Gaxia อยู่แล้วยังใช้ของเดิม จนกว่าจะสั่ง `install_gaxia` แบบ force
+
+### v8.15.1 — เงินไม่หายเมื่อกระเป๋าเต็ม
+
+Gaxia Packages ที่มาพร้อมกันอัปเป็นรุ่นล่าสุด (`1.0.0+349196a`):
+
+- **โอนเงินเข้ากระเป๋าที่เต็ม:** `Economy.Transfer` คืน `false` และไม่หักเงินใคร จากเดิมที่หักผู้โอนแล้วส่วนเกินหายไป
+- **ปล้นฐาน:** `Raid.Resolve` ปล้นได้ไม่เกินที่ผู้โจมตีถือเพิ่มได้
+- **ข้อเสนอเทรด:** `Trade.RemoveItem` และ `RemoveCurrency` ไม่รับจำนวนต่ำกว่า 1 จากเดิมที่ค่าติดลบทำให้ข้อเสนอเพิ่มขึ้น
+- **ยังไม่ได้ทดสอบ:** `install_gaxia` กับชุดใหม่นี้ใน Studio
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วเปิด session ใหม่ plugin ใน Studio, add-on ของ Blender และตัวกลางเปลี่ยนแค่เลขรุ่น เกมที่มี Gaxia อยู่แล้วยังใช้ของเดิม จนกว่าจะสั่ง `install_gaxia` แบบ force
+
+### v8.15.0 — ข้อความไทยไม่เพี้ยน และ skill ใหม่สำหรับ UI กับภาพหน้าร้าน
+
+- **ตัวอักษรไทยและอีโมจิไม่เพี้ยนแล้ว:** ข้อความยาวที่ถูกตัดกลางตัวอักษรระหว่างส่งไปมากับ Studio เคยกลายเป็น `�` ตอนนี้ server ต่อข้อมูลให้ครบก่อนแปลงเป็นข้อความ (#237)
+- **skill ใหม่ `ui-polish`:** เก็บงาน UI ที่สร้างเสร็จแล้ว ตัดส่วนเกิน ลบร่องรอยที่ดูเหมือน AI ทำ ตรวจการใช้งาน แล้วแต่งรายละเอียดกับการเคลื่อนไหว ตัวช่วย `roblox-ui` โหลดให้เอง (#238)
+- **skill ใหม่ `game-thumbnails`:** ทำชุดไอคอนและ thumbnail ของเกมตามสเปกและกฎของ Roblox (#238)
+- **ของจริงในเกมต้องทำใน Blender:** ของที่ผู้เล่นถือ ใส่ หรือได้เป็นรางวัล จะไม่ใช้ Part ต่อกันแทน ถ้า Blender ไม่ได้เปิด Claude ใช้ Blender เบื้องหลังหรือเปิดเองก่อนถามคุณ (#236)
+- **บทเรียนใหม่ใน `roblox-dev`:** รวมบทเรียนที่ค้างไว้ตั้งแต่ตุลาคมถึงธันวาคม พร้อมคู่มือตอบ Content Ratings Questionnaire และคู่มือจำลองเกมด้วย Lune (#236)
+- **ตัวตรวจสคริปต์:** อ่านสตริงแบบ backtick ที่มี `\z` หรือขึ้นบรรทัดใหม่ได้ถูกต้อง (#133)
+- **ยังไม่ได้ทดสอบ:** skill ใหม่กับงานจริงใน Studio
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วเปิด session ใหม่ plugin ใน Studio, add-on ของ Blender และตัวกลางเปลี่ยนแค่เลขรุ่น
+
+### v8.14.1 — แชตในแอป Claude และ Codex นำเข้าโมเดลแบบมีสีได้
+
+- **ปัญหาเดิม:** แชตในแอป Claude (ที่ไม่ใช่ Code tab) และ Codex เปิด server โดยไม่ส่ง Open Cloud key ที่ตั้งไว้ใน Windows มาให้ `asset import` จึงเอาเข้ามาได้แค่รูปทรงสีเทา และบอกว่าเครื่องไม่มี key (#235)
+- **ตอนนี้:** บน Windows ถ้า server ไม่ได้รับตัวแปร `ROBLOX_OPEN_CLOUD_*` มาเลย จะอ่านจากตัวแปรผู้ใช้ของ Windows เอง แชตในแอปและ Codex จึงใช้ `asset upload`, `animation publish` และ `monetize` ได้ด้วย
+- **ปิดได้:** ตั้ง `ROBLOX_OPEN_CLOUD_API_KEY` เป็นค่าว่างใน config ของ server
+- **session บน cloud เหมือนเดิม:** ใช้ key ได้แค่ตอน `asset import`
+- **ข้อความเตือน:** บอกว่าต้องตั้ง key ที่ไหน และถ้านำเข้าโดยไม่มี key จะบอกว่าโมเดลเข้ามาแค่ส่วนไหน
+- **ยังไม่ได้ทดสอบ:** แชตจริงในแอป และการอัปโหลดขึ้น Roblox จริงด้วยวิธีนี้
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วเปิดแอป Claude ใหม่ plugin ใน Studio, add-on ของ Blender และตัวกลางเปลี่ยนแค่เลขรุ่น
+
+### v8.14.0 — ข้อความกิลด์ผ่านตัวกรอง และไข่ทำตามกฎของสุ่มของ Roblox
+
+- **Gaxia Packages `1.0.0+d35c25a`** (#233) ที่ `install_gaxia` ติดตั้ง
+- **กิลด์:** ชื่อ, tag และคำอธิบายผ่านตัวกรองข้อความของ Roblox แล้ว รวมถึงกิลด์ที่เซฟไว้ก่อนหน้านี้ `Guild.Create` ปฏิเสธชื่อหรือ tag ที่ตัวกรองแก้ ระหว่างที่ตัวกรองไม่ตอบจะแสดง `###` โดยไม่แก้ชื่อที่เซฟไว้ ผู้เล่นสร้างกิลด์และแก้คำอธิบายได้อย่างละครั้งต่อ 60 วินาที
+- **ไข่สัตว์เลี้ยง:** `Pet.BuyEgg` ถาม `PolicyService` ก่อนตัดเงิน ผู้เล่นที่ Roblox ไม่ให้ซื้อของสุ่มจะซื้อไม่ได้และไม่เสียเงิน หน้าต่างสัตว์เลี้ยงแสดงโอกาสของทุกตัวก่อนซื้อ
+- **ต้องทำในเกม:** ไข่ทุกใบนับเป็นของสุ่มแบบจ่ายเงินเป็นค่าเริ่มต้น เกมที่ Robux ซื้อเงินของไข่ไม่ได้เลยให้ตั้ง `EConfig.Set("Pets.PaidEggs", false)` ส่วนไข่ที่วางในแมพต้องมีป้ายบอกโอกาส (`Pet.GetOddsText`) ดูคู่มือ pets ขั้นที่ 3
+- **กล่องสุ่มของเกมเอง:** ฟังก์ชันใหม่ใน `Loot` คือ `CanBuyPaidRandom`, `GetOdds`, `DescribeOdds` และ `IsPaidRandomBlocked`
+- **จำนวนที่ผิดปกติ:** `Inventory.Remove` ไม่รับจำนวนติดลบหรือ NaN, เทรดที่ทำให้ของหรือเงินเกินเพดานถูกปฏิเสธก่อนย้ายของ (เดิมส่วนเกินหาย), `Level.AddXP` ไม่รับ NaN หรือค่าอนันต์ และโล่จาก `Raid` ไม่ทับโล่ที่ยาวกว่า
+- **คู่มือต่อสู้:** ดาเมจของดาบและซอมบี้ลงตอนอาวุธถึงเป้า
+- **ยังไม่ได้ทดสอบ:** การติดตั้งชุดนี้ใน Studio และตัวกรองข้อความกับ `PolicyService` ในเกมที่ publish แล้ว
+
+**อัปเดต:** อัปเดต plugin ใน Claude เกมที่มี Gaxia อยู่แล้วต้องสั่ง `install_gaxia` ด้วย `force: true` (การแก้ไขในโฟลเดอร์ Gaxia จะหาย) plugin ใน Studio, add-on ของ Blender และตัวกลางเปลี่ยนแค่เลขรุ่น
+
+### v8.13.0 — Claude บนเว็บรันคำสั่งบนคอมได้ เมื่อเจ้าของเครื่องเปิดให้
+
+- **tool ใหม่ `shell` ผ่านตัวกลาง (companion):** Claude บน claude.ai รัน PowerShell บนคอมที่จับคู่ไว้ได้ คำสั่งที่ใช้เวลานานรันต่อได้ถึง 60 นาที แล้วกลับมาดูผลหรือสั่งหยุดทีหลังได้ แม้จาก session อื่นของบัญชีเดียวกัน
+- **ปิดไว้ตั้งแต่แรก:** เปิดได้ด้วย `allow-shell` ที่คนหน้าเครื่องต้องรันเองและพิมพ์ yes เท่านั้น cloud เปิดเองไม่ได้ ถ้าจับคู่ใหม่ต้องเปิดใหม่
+- **ก่อนเปิดต้องรู้:** Claude จะทำได้ทุกอย่างที่คุณทำได้บนเครื่องนั้น โดยไม่ถามก่อนแต่ละคำสั่ง รวมถึงอ่านและลบไฟล์ และอ่านรหัสหรือ key ที่บัญชี Windows ของคุณอ่านได้ ใครเข้าบัญชีหรือเซิร์ฟเวอร์ cloud ได้ก็ทำได้เหมือนกัน และหน้าเว็บที่ Claude อ่านอาจหลอกให้รันคำสั่งอันตราย ถ้าไม่จำเป็นให้ปิดไว้
+- **ปิดได้ทันที:** `deny-shell`, Disconnect ใน Studio หรือถอนเครื่องบนเว็บ จะหยุดคำสั่งที่รันอยู่พร้อมโปรแกรมที่มันเปิด และลบผลลัพธ์ที่เก็บไว้ ถ้าตัวกลางติดต่อ cloud ไม่ได้ 2 นาที คำสั่งก็หยุดเช่นกัน โปรแกรมที่ได้สิทธิ์ผู้ดูแล งานตั้งเวลาของ Windows และงานที่ส่งต่อให้โปรแกรมที่เปิดอยู่แล้วจะไม่ถูกหยุด
+- **บันทึกทุกคำสั่ง:** อยู่บนเครื่องที่ `%LOCALAPPDATA%\Roblox-MCP\shell.log` ส่วน cloud บันทึกแค่ว่ามีการใช้ `shell` ไม่บันทึกตัวคำสั่ง
+- **ไอแลนด์ใน Studio:** ถ้ากด Disconnect แล้วเครื่องบันทึกไม่ได้ แถว Cloud จะบอกว่ายังจับคู่อยู่และให้กดอีกครั้ง
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วติดตั้งตัวกลางซ้ำ รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) และ reload plugin ใน Studio add-on ของ Blender เปลี่ยนแค่เลขรุ่น ถ้าอยากใช้ `shell` ให้เปิดใน PowerShell นอกแอป Claude:
+
+```powershell
+node "$env:USERPROFILE\.gaxia-rbx-tools\8.13.0\companion\install.mjs" allow-shell
+```
+
+### v8.12.2 — เขียนสคริปต์ยาวแล้วไม่วางผิดที่เมื่อเกมถูกแก้ระหว่างรอ
+
+- **สคริปต์ยาว 200000 ตัวอักษรขึ้นไป** (#227): Studio ใช้เวลาเขียนข้อความยาวขนาดนี้ และอาจหยุดรอให้กดอนุญาต ระหว่างนั้นเกมอาจถูกแก้ `script write` ที่สร้างสคริปต์และ `script sync` ที่แทนที่สคริปต์จึงตรวจ path ซ้ำหลังเขียนข้อความเสร็จ ถ้ามีสคริปต์ชื่อเดียวกันโผล่มา หรือ path ถูกย้าย เปลี่ยนชื่อ หรือลบ จะแจ้งแทนการวางสคริปต์ผิดที่หรือซ้ำชื่อ สคริปต์ที่สั้นกว่านี้ทำงานเหมือนเดิม
+- **skill เรื่องการโจมตี** (#228, #229): ดาเมจเกิดตอนกระสุนถึงเป้าหมายหรืออาวุธแตะตัว ไม่ใช่ตอนกดหรือตอนปล่อย มีตัวอย่างโค้ดฝั่ง server ใน `audio-vfx`
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วรัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) และ reload plugin ใน Studio add-on ของ Blender และตัวกลางเปลี่ยนแค่เลขรุ่น
+
+### v8.12.1 — `asset import` เข้าเกมของกลุ่มได้แล้ว
+
+- **เกมของกลุ่ม:** เดิม `asset import` อัปโหลดเป็น asset ของบัญชีที่ตั้งไว้ใน `ROBLOX_OPEN_CLOUD_CREATOR_ID` เกมของกลุ่มจึงโหลดไม่ได้ (`Requester does not have permission`) ตอนนี้ถ้าเกมที่เปิดอยู่เป็นของกลุ่ม asset จะเป็นของกลุ่มนั้น ทั้งจาก session บนเครื่องและจาก claude.ai ผ่านตัวกลาง key ต้องมีสิทธิ์สร้าง asset ในกลุ่ม เกมส่วนตัวใช้บัญชีที่ตั้งไว้เหมือนเดิม
+- **ไม่มี asset ค้าง:** ถ้า Studio ไม่ตอบ หรือ plugin เก่าจนบอกเจ้าของเกมไม่ได้ จะไม่อัปโหลดเลย
+- **skill `audio-vfx`:** เอฟเฟกต์ตอนโดนยิงเล่นที่ตัวเป้าหมายและตามเป้าหมายที่เคลื่อนที่ (#223)
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วติดตั้งตัวกลางซ้ำ plugin ใน Studio และ add-on ของ Blender เปลี่ยนแค่เลขรุ่น
+
+### v8.12.0 — free trial ของ game pass ไม่นับเป็นการซื้อ และ ragdoll ใช้กับตัวละครรุ่นใหม่ได้
+
+- **Gaxia Packages `1.0.0+63f1a7c`** (#222) ที่ `install_gaxia` ติดตั้ง
+- **Free trial ของ game pass:** เดิมการเริ่ม trial ยิง `OnGamePassPurchased` เกมที่ให้ของถาวรตรงนั้นจึงแจกฟรี ตอนนี้ยิงเฉพาะการซื้อจริง มี signal ใหม่ `OnGamePassTrialStarted` และฟังก์ชันใหม่ `HasPurchasedGamePass` เกมที่ขาย pass แบบมี free trial ต้องเชื่อม signal ใหม่ ไม่อย่างนั้นสิทธิ์ของ trial จะเริ่มตอนเข้าเกมรอบถัดไป ร้านค้าที่ตั้ง `gamePassReq` ยังเปิดให้คนที่ใช้ trial เหมือนเดิม
+- **Ragdoll:** ใช้กับตัวละคร Avatar Joint Upgrade (`AnimationConstraint`) ได้แล้ว เดิม `Enable` ตอบ `true` แต่ตัวละครไม่ล้ม Roblox จะบังคับ joint แบบใหม่กับเกม R15 ทุกเกมในวันที่ 2027-02-18
+
+**อัปเดต:** อัปเดต plugin ใน Claude เกมที่มี Gaxia อยู่แล้วต้องสั่ง `install_gaxia` ด้วย `force: true` (การแก้ไขในโฟลเดอร์ Gaxia จะหาย) plugin ใน Studio, add-on ของ Blender และตัวกลางเปลี่ยนแค่เลขรุ่น
+
+### v8.11.0 — Claude บนเว็บส่งโมเดลจาก Blender เข้า Studio ได้
+
+- **Blender → Studio จาก claude.ai:** `blender_export export` กับ `asset import` ใช้ผ่านตัวกลาง (companion) ได้แล้ว โดยตั้งแค่ชื่อโมเดล เช่น `chest` ทั้งสองคำสั่ง ตัวกลางเลือกที่เก็บไฟล์เอง cloud จึงอ่านหรือเขียนไฟล์อื่นในเครื่องผ่านทางนี้ไม่ได้ และไม่เห็น path ของเครื่อง ใช้ได้เฉพาะ `.glb` และทุก session ใช้ชื่อร่วมกัน export ชื่อซ้ำจะแทนที่โมเดลเดิม
+- **อัปโหลดเข้าบัญชี Roblox ของคุณ:** import ใช้ `ROBLOX_OPEN_CLOUD_API_KEY` และ `ROBLOX_OPEN_CLOUD_CREATOR_ID` ใน environment ของผู้ใช้ Windows ที่ตัวกลางได้ตอนเริ่มทำงาน key อยู่บนเครื่องเท่านั้น และจาก cloud ใช้ได้กับ import นี้อย่างเดียว ถ้าไม่มี key จะเข้ามาแค่บางส่วนของโมเดล ไม่มีสี และผลลัพธ์จะบอก
+- **key ที่วางมาผิด:** key ที่มีช่องว่างหรือขึ้นบรรทัดอยู่ข้างในถูกปฏิเสธก่อนส่ง และไม่ถูกแสดงใน error
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วติดตั้งตัวกลางซ้ำ ถ้าตัวกลางยังเก่า สองคำสั่งนี้จะตอบ `COMPANION_OUTDATED` ส่วน plugin ใน Studio และ add-on ของ Blender ทำงานเหมือนเดิม เปลี่ยนแค่เลขรุ่น
+
+### v8.10.0 — ใช้ Blender จาก Claude บนเว็บได้ และไม่ต้องเปิดหน้าต่าง Blender เอง
+
+- **Blender ผ่านตัวกลาง (companion):** Claude บน claude.ai ใช้เครื่องมือ Blender บนคอมผ่านตัวกลางได้แล้ว ยกเว้น `blender_python` กับคำสั่งที่อ่านหรือเขียนไฟล์บนเครื่อง (save, texture, reference, export) ส่วนหลาย session บนเครื่องใช้ Blender ตัวเดียวกันได้พร้อมกัน คำสั่งทำทีละอันตามลำดับ
+- **Blender แบบไม่มีหน้าต่าง:** ถ้าติดตั้ง Blender ไว้แต่ไม่ได้เปิด คำสั่งแรกจะเปิดให้เองเบื้องหลัง ฉากถูกบันทึกหลังทุกคำสั่งที่แก้ และเปิดกลับมาในครั้งถัดไปแม้ Blender จะค้างหรือปิดไป คำสั่งที่ล้มกลางทางถูกย้อนกลับให้ เมื่อเปิดหน้าต่าง Blender เอง คำสั่งถัดไปจะไปทำในหน้าต่างนั้น ปิดความสามารถนี้ด้วย `BLENDER_HEADLESS=off`
+- **`blender_view render`:** ดูได้ถึง 4 มุมในคำสั่งเดียว (`views`) และดูท่าที่เฟรมใดก็ได้ (`frame`) ส่วน `dummy` วางหุ่น R15 สูง 5 stud ข้างโมเดลไว้เทียบขนาด การเรนเดอร์ไม่รัน File Output ใน compositor ของไฟล์ที่เปิดอยู่ และภาพไม่มีที่อยู่ไฟล์ติดไป
+- **`blender_export check`:** ตรวจเพิ่มเรื่องกระดูกเกิน 4 ชิ้นต่อจุด จุดที่ไม่มีน้ำหนัก สเกลของ armature, UV นอกช่วง 0-1 และ texture ที่ไฟล์หาย
+- **undo:** `blender_scene undo` หรือ Ctrl+Z หนึ่งครั้งย้อนหนึ่งคำสั่งพอดี add-on รุ่นก่อนหน้า (ถึง 8.9) ทำให้ Blender 5.2 ปิดตัวเองได้ตอนกด Ctrl+Z
+
+**อัปเดตตามลำดับนี้:** อัปเดต plugin ใน Claude ทุกตัวบนเครื่องแล้วเปิด session ใหม่ก่อน จากนั้นค่อยติดตั้งตัวกลางซ้ำ เพราะระหว่างที่ตัวกลางรุ่นนี้รันอยู่ plugin บนเครื่องที่เก่ากว่า 8.10 จะใช้เครื่องมือ Blender ไม่ได้ ติดตั้ง add-on ของ Blender ใหม่ด้วย แล้วรัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) และ reload plugin ใน Studio
+
+### v8.9.0 — Gaxia Packages เอา `Maid`, `Janitor` และ `ComponentLegacy` ออก
+
+- **Gaxia Packages `1.0.0+b89ddb2`** (#218): เอา `Gaxia.Maid`, `Gaxia.Janitor` และ `Gaxia.ComponentLegacy` ที่เลิกใช้แล้วออก สกิล scripting แนะนำ `Trove` อย่างเดียว
+
+**เกมที่ใช้ 3 ตัวนี้จะพังเมื่อเปลี่ยนมาใช้ Gaxia ชุดนี้** ก่อนอัปเดตให้ค้นคำว่า `Maid`, `Janitor` และ `ComponentLegacy` ในโค้ดเกม แล้วเปลี่ยนการเก็บกวาดไปใช้ `Gaxia.Trove`
+
+place ที่ติดตั้ง Gaxia ชุดเก่าจะแจ้ง `GAXIA_PRESENT`: ใช้ `script install_gaxia` กับ `force: true` เมื่อเจ้าของเกมยอม (ไฟล์ที่เคยแก้ในโฟลเดอร์ Gaxia จะหาย) เซิร์ฟเวอร์และ client ต้องใช้ Gaxia ชุดเดียวกัน จึงต้อง publish ทุก place ที่ teleport หากันพร้อมกัน หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio
+
+### v8.8.0 — Gaxia Packages ชุดใหม่ (กล้องมุมบน, การแตะ, วางอาคาร, Jecs) และปุ่มกดในเทสต์ที่มองเห็นได้
+
+- **Gaxia Packages `1.0.0+e218eb1`** (#215):
+  - package ใหม่ `Pointer`: แตะ ลาก ซูม (ล้อเมาส์และ pinch) และ hover โดยไม่นับการกดที่ UI รับไปแล้ว
+  - `Gaxia.Camera` มีกล้องมุมคงที่ (`StartRig`/`StopRig`) เลื่อนและซูมจาก Pointer กำหนดขอบเขตและความกว้างที่มองเห็นได้
+  - `Placement` มีพื้นที่แบบตั้งชื่อ (หมุนและแบ่งโซนได้) `Move` ที่คง id เดิม และ `Ghost` ฝั่ง client พร้อม playbook ใหม่ `top-down-camera-and-building`
+  - package ใหม่ `Jecs`: ระบบ ECS (jecs v1.0.15)
+  - `Gaxia.Input` ทำงานบน Input Action System โดย API เดิมไม่เปลี่ยน
+- **`playtest input` แสดงบนจอเกม:** เห็นปุ่มที่กด วงเคอร์เซอร์ และจุดที่คลิก และเล็ง GUI ด้วยชื่อหรือ path (`gui`) พิมพ์ข้อความ (`type_text`) กับหมุนล้อเมาส์ (`scroll`) ได้ (#214)
+- **สคริปต์ยาวตั้งแต่ 200,000 ตัวอักษร:** `script write` และ `script sync` สร้างได้แล้ว เดิม Studio ปฏิเสธ (#216)
+- **สกิล animation:** ทำคลิป R6 เป็นโค้ดใน Blender แบบไม่เปิดหน้าต่าง แล้วได้ `.rbxmx` สำหรับโปรเจกต์ Rojo (#217)
+
+เกมที่ใช้ Gaxia ชุดเก่าควรรู้ก่อนเปลี่ยน:
+
+- `Input`: action ที่ผูกหลายปุ่มส่ง `"Begin"`/`"End"` คู่เดียว แทนหนึ่งคู่ต่อปุ่ม
+- `Placement`: `CanPlace`/`Place` ปฏิเสธของที่ไม่เคยผ่าน `DefineObject` (`"unknown object"`), เหตุผล `"no plot assigned"` เปลี่ยนเป็น `"no area"` และ `OnRemove` มี argument ที่สาม
+
+place ที่ติดตั้ง Gaxia ชุดเก่าจะแจ้ง `GAXIA_PRESENT`: ใช้ `script install_gaxia` กับ `force: true` เมื่อเจ้าของเกมยอม (ไฟล์ที่เคยแก้ในโฟลเดอร์ Gaxia จะหาย) เซิร์ฟเวอร์และ client ต้องใช้ Gaxia ชุดเดียวกัน จึงต้อง publish ทุก place ที่ teleport หากันพร้อมกัน หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio
+
+### v8.7.0 — ตัวกลางบนคอม: สั่ง Studio จาก Claude บนเว็บได้โดยไม่ต้องเปิด Claude ที่เครื่อง
+
+- **ตัวกลาง (companion):** โปรแกรมเล็ก ๆ ที่รันบนคอมตอนเข้า Windows จับคู่กับ `https://rbx.gaxia-studio.com` ครั้งเดียว แล้ว Claude บน claude.ai (connector "Gaxia RBX Tools (cloud)") สั่ง Studio บนเครื่องผ่านมันได้ โดยไม่ต้องเปิด session Claude ที่เครื่อง ติดตั้งด้วย `node <โฟลเดอร์ plugin>\companion\install.mjs install` ใน PowerShell ที่เปิดจาก Start menu (ไม่ใช่ Terminal ในแอป Claude) และถอนด้วย `uninstall` ขั้นนี้ยังไม่ให้ cloud แตะไฟล์บนคอม ใช้ Blender หรือแก้ `monetize` (#199, #212)
+- **ไอแลนด์ลอยในหน้าตา Gaxia Crew:** แผงของปลั๊กอินเปลี่ยนเป็นไอแลนด์ลอยบน viewport แสดงทั้งเซิร์ฟเวอร์ในเครื่องและ Cloud พร้อมกัน และพับ session ที่ไม่ได้เชื่อมไว้ แถว **Cloud** จับคู่ผ่านตัวกลาง: กด Connect แล้ว Get a pairing code ส่วนการจับคู่ปลั๊กอินกับ cloud ตรง ๆ ที่ทำไว้ก่อนหน้ายังใช้ได้ แต่สร้างใหม่ไม่ได้แล้ว (#199)
+- **session จาก cloud ทำงานร่วมกับ session บนเครื่อง:** session บนเครื่องมาก่อนเสมอ ส่วน session จาก cloud เข้า Studio เองเฉพาะ place เดิม ตามไปหน้าต่างเดิมเมื่อ Studio reload ปลั๊กอิน และกด Disconnect ในแผงแล้วจะไม่กลับเข้ามาเอง (#199, #212)
+- **ภาพจาก Studio ไม่ค้างแล้ว:** Studio ส่งข้อมูลได้ครั้งละไม่เกิน 1 MB ปลั๊กอินจึงย่อ screenshot ให้พอดีเอง และผลลัพธ์อื่นที่ใหญ่เกินจะได้ `RESULT_TOO_LARGE` ทันที แทนการรอจนหมดเวลา (#199)
+
+หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio ถ้าติดตั้งตัวกลางไว้ ให้รันคำสั่งติดตั้งซ้ำเพื่อให้ได้รุ่นใหม่ ระหว่างที่ session บนเครื่องยังใช้เซิร์ฟเวอร์รุ่นเก่า ไอแลนด์จะบอกว่าเข้าถึงตัวกลางไม่ได้ จนกว่า session เหล่านั้นจะเปิดใหม่
+
+### v8.6.0 — Gaxia Packages ชุดใหม่: package Round
+
+- **Gaxia Packages `1.0.0+7cde707`:** เพิ่ม package `Round` (`GaxiaServer.Round` และ `Gaxia.Round`) สำหรับเกมที่เล่นเป็นรอบหรือเป็น wave: แต่ละรอบมีช่วงต่อกันพร้อมเวลา, วนนับ wave ได้, เซิร์ฟเวอร์เดียวรันได้หลายรอบพร้อมกันโดยแต่ละรอบมีนาฬิกาของตัวเอง และ client อ่านสถานะกับเวลาที่เหลือได้ พร้อม playbook ใหม่ `waves-per-plot` (เวฟแยกตาม plot ของผู้เล่น) และ `rounds-and-teams` ที่เขียนใหม่ให้ใช้ Round; ลบ anti-cheat detector `RemoteRate` ที่ไม่ได้ใช้ออก เพราะ `Net` จำกัดความถี่ของ remote ทุกตัวอยู่แล้ว (#210)
+
+place ที่ติดตั้ง Gaxia ชุดเก่าจะแจ้ง `GAXIA_PRESENT`: ใช้ `script install_gaxia` กับ `force: true` เมื่อเจ้าของเกมยอม (ไฟล์ที่เคยแก้ในโฟลเดอร์ Gaxia จะหาย) เซิร์ฟเวอร์และ client ต้องใช้ Gaxia ชุดเดียวกัน จึงต้อง publish ทุก place ที่ teleport หากันพร้อมกัน หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio
+
+### v8.5.0 — Gaxia Packages ชุดใหม่ และชุดสร้างสัตว์ Soft Facet
+
+- **Gaxia Packages `1.0.0+5545fd1`:** แก้ระบบจับคู่และคำเชิญปาร์ตี้: `PollMatch` ไม่จับปาร์ตี้เดียวเข้าสองแมตช์เมื่อหลายเซิร์ฟเวอร์ poll พร้อมกัน, คืนปาร์ตี้เข้าคิวเมื่อ `ReserveServer` ล้ม และจับเฉพาะปาร์ตี้ที่รอ place เดียวกัน; `Party.Unqueue` ไม่ชนกับการจับคู่ที่กำลังทำอยู่; เพิ่ม Net buffer codec (`Core.NetCodec`) ซึ่งเซิร์ฟเวอร์และ client ต้องใช้ชุดเดียวกัน (#208)
+- **roblox-creatures:** ชุดสคริปต์ Blender สร้างสัตว์ Soft Facet จาก view sheet หกมุม พร้อมตัวอย่าง axolotl และ betta (#207)
+
+place ที่ติดตั้ง Gaxia ชุดเก่าจะแจ้ง `GAXIA_PRESENT`: ใช้ `script install_gaxia` กับ `force: true` เมื่อเจ้าของเกมยอม (ไฟล์ที่เคยแก้ในโฟลเดอร์ Gaxia จะหาย) หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio
+
+### v8.4.1 — แก้ Studio ต่อ server ในเครื่องไม่ติด
+
+- **Studio plugin:** ต่อ server ในเครื่องผ่าน `localhost` แทน `127.0.0.1` เพราะ Roblox Studio รุ่นปัจจุบันปฏิเสธคำขอไปที่ IP ภายใน (`Request to private/reserved IP addresses is not allowed`) ทำให้ panel ขึ้น OFFLINE และ `studio list` ว่าง (#201)
+
+หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio คำสั่งเชื่อมต่อยังคงเดิม
+
+### v8.4.0 — ตรวจโมเดลเทียบเรฟใน Blender และ Roblox Studio
+
+- เพิ่ม `roblox-visual-reviewer` ให้ตรวจภาพรวม สัดส่วน รูปทรง สีและแสง พื้นผิว และรายละเอียดจากภาพเรนเดอร์ Blender และภาพจริงใน Studio พร้อมจัดลำดับจุดที่ควรแก้และตรวจว่ารุ่นใหม่ยังรักษาจุดที่ผู้ใช้ชอบไว้ (#204)
+- เพิ่ม 4 สกิล ได้แก่ `reference-design` สำหรับเตรียมภาพต้นแบบหลายมุม `reference-matching` สำหรับเทียบภาพ `model-baking` สำหรับเบกแสงและสีลงเมช และ `roblox-creatures` สำหรับงานสัตว์และตัวอย่างการปั้น
+- Orchestrator แยกผู้ตรวจกับผู้สร้าง ตรวจซ้ำหลังนำเข้า Studio และจำกัดการแก้อัตโนมัติที่ได้รับอนุญาตไว้รวม 3 รอบต่อชุดงาน คำขอให้ตรวจอย่างเดียวจะจบที่รายงาน
+- เพิ่มเครื่องมือเทียบภาพแบบออฟไลน์ ตรวจข้อมูลเมช และเตรียมพรีวิวสีใน Studio โหมด Edit
+
+คำสั่งเชื่อมต่อ Studio และ Blender ยังคงเดิม
+
+### v8.3.1 — คลิกใน Playtest ด้วย VirtualInput ไม่ยึดเมาส์ของผู้ใช้
+
+- **skill `studio-tools`:** agent คลิก พิมพ์ และลากในเทสต์ผ่าน VirtualInput ใน `client_code` ของ `playtest run` คู่กับ `virtual_pointer: true` ที่วาดเคอร์เซอร์ให้เห็น ใช้ `playtest input` ซึ่งขยับเมาส์จริงของ Windows ได้เฉพาะเมื่อผู้ใช้ไม่อยู่ที่เครื่องหรือตกลงแล้ว แก้ข้อความเดิมที่ผิดว่า `client_code` ใช้ VirtualInput ไม่ได้ และเพิ่มสคริปต์ถ่ายภาพหน้าต่าง Studio ระหว่างรันเทสต์โดยไม่แตะเมาส์ (#202)
 
 ### v8.3.0 — script sync ที่ไม่ทับงานใน Studio และ breakpoint ระหว่าง playtest
 
@@ -489,6 +671,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `roblox-animator` | rig + animation + script sync เสียง/VFX | timing/easing ตามหลักแอนิเมชัน, marker ทุกจังหวะ |
 | `roblox-fx` | เสียง, เพลง, VFX | cue sheet, ตรวจ sound id, งบ particle |
 | `roblox-tester` | Playtest ด้วย input จริง | ไม่มี tool เขียน — บังคับให้ทดสอบจริง |
+| [`roblox-visual-reviewer`](agents/roblox-visual-reviewer.md) | ตรวจความเหมือนกับเรฟแยกจากผู้สร้าง | เทียบภาพเรนเดอร์ Blender และภาพจริงใน Studio ตรวจจุดที่ถอยจากรุ่นก่อน แล้วจัดลำดับสิ่งที่ควรแก้ |
 | `blender-builder` | โมเดลใน Blender (low-poly, voxel, organic, skinned) | ทำตาม reference, เช็กความพร้อม, import เข้า Studio |
 
 ## เครื่องมือ (18 + Blender 7)
@@ -533,6 +716,20 @@ Blender: `blender_scene` · `blender_model` · `blender_material` · `blender_an
 - HTTP request, teleport ไป place id ที่เขียนตายตัว และ `ProcessReceipt` ที่มีเจ้าของสองที่ แค่เตือน ไม่บล็อก
 - เป็นด่านกันอุบัติเหตุและคำสั่งที่แฝงมา ไม่ใช่ sandbox · เรื่องอื่น (token, `design fetch`, `blender_python`, `asset insert`) ดู [README.md](README.md#security)
 
+## Companion (สำหรับ cloud session, ไม่บังคับ)
+
+Companion เป็นโปรแกรมเล็กๆ บนคอม Windows ที่ทำให้ cloud session (claude.ai, Claude Code on the web) สั่ง Studio ได้แม้บนคอมเครื่องนั้นไม่มี Claude session เปิดอยู่ มันเริ่มเองตอน sign-in เข้า Windows, เปิด broker ในเครื่องค้างไว้, ต่อกับ [cloud server](server/cloud/README.md) และเปิด local server ให้ cloud session แต่ละตัว โดยไม่เปิด port ใดออกสู่ network
+
+cloud session ใช้ Blender บนคอมเครื่องนั้นได้ด้วย และส่งโมเดลเข้า Studio ได้: `blender_export export` กับ `asset import` รับชื่อโมเดลแทน path และตอน import จะอัปโหลดเข้าบัญชี Roblox ของคุณด้วย Open Cloud key ที่ตั้งไว้บนคอม ที่ยังใช้ไม่ได้คือ `blender_scene save`, `blender_material texture`, `blender_view reference` และ `blender_python` (ดู [สิ่งที่ใช้ได้ผ่าน companion](server/cloud/README.md#what-works-through-the-companion))
+
+รันคำสั่งติดตั้งใน PowerShell ที่เปิดจากเมนู Start นอกแอป Claude desktop เท่านั้น ห้ามรันในแท็บ Terminal ของแอป และห้ามให้ Claude รันให้ เพราะโปรแกรมที่แอปเปิดจะเห็น `%LOCALAPPDATA%` และ `HKCU` บางส่วนเป็นสำเนาส่วนตัว companion ที่ติดตั้งจากตรงนั้นจึงอาจไม่ทำงาน:
+
+```powershell
+node "<โฟลเดอร์ plugin>\companion\install.mjs" install
+```
+
+มันจะ copy โปรแกรมไปไว้ที่ `%USERPROFILE%\.gaxia-rbx-tools\<version>` และเพิ่ม entry เริ่มตอน sign-in ชื่อ `GaxiaRbxCompanion` ใน `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` จากนั้นจับคู่ครั้งเดียว: กด **Connect** ที่แถว **Cloud** บนไอแลนด์ แล้วกด **Get a pairing code** · `status` กับ `stop` ทำตามชื่อ ส่วน `uninstall` จะหยุดโปรแกรม ยกเลิกการจับคู่ แล้วลบ entry กับโฟลเดอร์ · อัปเดต plugin แล้วให้รัน `install` ซ้ำ (`studio status` จะเตือนถ้า companion เก่ากว่า) · log อยู่ที่ `%LOCALAPPDATA%\Roblox-MCP\companion.log`
+
 ## โครงสร้างโปรเจกต์
 
 ```
@@ -549,13 +746,15 @@ gaxia-rbx-tools/
 │   ├── server.mjs             ← MCP server + broker
 │   ├── tools.mjs              ← นิยาม 18 tools
 │   ├── lib/actions.mjs        ← แปลง (tool, action) → คำสั่ง plugin
-│   ├── lib/design.mjs         ← design board (fetch/generate/sketch)
+│   ├── lib/assets/design.mjs  ← design board (fetch/generate/sketch)
 │   └── os-tools.mjs           ← screenshot/input ระดับ OS
 ├── plugin/
-│   └── GaxiaRbxTools.lua      ← Roblox Studio plugin
+│   ├── src/                   ← โค้ดของ Studio plugin แยกตาม tool (แก้ที่นี่)
+│   ├── build.mjs              ← รวม src/ เป็นไฟล์เดียว
+│   └── GaxiaRbxTools.lua      ← Roblox Studio plugin ที่ build แล้ว (อย่าแก้ตรงนี้)
 ├── blender/                   ← Blender MCP server + add-on
 ├── hooks/                     ← agent board: กระดานกลางให้หลาย session ใน repo เดียวกันจองงานและฝากข้อความ แทนการปลุกกันด้วย SendMessage
-├── agents/                    ← 8 subagents
+├── agents/                    ← 10 subagents
 └── skills/                    ← orchestrator, studio-tools, ui-design, modeling, mesh-modeling, animation, audio-vfx, building, scripting, asset-vetting, blender-modeling, roblox-dev, setup
 ```
 

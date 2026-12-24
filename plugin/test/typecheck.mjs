@@ -14,6 +14,13 @@ import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { staleness } from "../build.mjs";
+
+const stale = staleness();
+if (stale) {
+  console.error(stale);
+  process.exit(1);
+}
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pluginFile = join(here, "..", "GaxiaRbxTools.lua");

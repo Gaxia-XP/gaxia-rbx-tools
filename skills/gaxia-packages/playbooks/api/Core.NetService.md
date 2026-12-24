@@ -30,19 +30,19 @@ local Net = Gaxia.Net
 - `Net.FireClient(player: Player, name: string, ...: any): ()`
   Server: fire `name` to one client.
 - `Net.FireAllClients(name: string, ...: any): ()`
-  Server: fire `name` to every client (each gets its own session-keyed envelope).
+  Server: fire `name` to every client (encoded once).
 - `Net.FireOtherClients(exceptPlayer: Player, name: string, ...: any): ()`
-  Server: fire `name` to every client except `exceptPlayer`.
+  Server: fire `name` to every client except `exceptPlayer` (encoded once).
 - `Net.Server.GetMetrics(name: string?): { [string]: any }`
   Server: per-RPC counters (received, accepted, rejected by code, in-flight, handler errors, idempotent hits, handler time). No request payloads are kept. With `name`, that RPC's counters ({} if none); without, a map of every RPC.
 - `Net.OnClient(name: string, handler: (...any) -> ()): RemoteEvent`
-  Client: run `handler` for each server FireClient / FireAllClients of `name`. Waits (yields) until the server has created the remote; after 5 s it warns once, naming the remote.
+  Client: run `handler` for each server FireClient / FireAllClients of `name`. Waits (yields) until the server has created the remote; after 5 s it warns once, naming the remote. Messages sent before the handler was connected are delivered to it (the latest 64 per remote).
 - `Net.FireServer(name: string, ...: any): ()`
   Client: fire `name` to the server's Net.OnServer handler.
 - `Net.InvokeServer(name: string, ...: any): ...any`
   Returns whatever the server's OnInvoke handler returned (all values); nil when the server rejected the request or its handler errored.
 - `Net.Server.RegisterEvent(name: string, definition: RpcDefinition): RegistrationHandle`
-  Server: register client → server event `name`. The payload must pass `definition.schema`, then `definition.validate` (if any), before `handler` runs. Errors on a duplicate name, a missing schema/handler, or a mutation endpoint without `validate` / with `concurrency ~= 1`.
+  Server: register client → server event `name`. The payload must pass `definition.schema`, then `definition.validate` (if any), before `handler` runs. Errors on a duplicate name, a missing schema/handler, a mutation endpoint without `validate` / with `concurrency ~= 1`, or `allowInstances` without `validate`.
 - `Net.Server.RegisterFunction(name: string, definition: RpcDefinition): RegistrationHandle`
   Server: register client → server function `name`. The client's Net.Client.Invoke gets `{ ok = true, data = handler(...) }`, or `{ ok = false, code = ... }` when a gate rejects or the handler errors.
 - `Net.Client.Fire(name: string, payload: any, requestId: string?): ()`
@@ -81,6 +81,13 @@ export type RemoteOpts = {
     reject: ((code: string) -> ...any)?,
     -- Internal (definition API): exact positional argument count.
     argumentCount: number?,
+    -- Internal (definition API): accept Instances from the client.
+    allowInstances: boolean?,
+    -- Net.DeclareEvent only: send this event through an UnreliableRemoteEvent
+    -- (no resend, no order, may be dropped). For effects that are fine to lose.
+    -- A message over about 900 bytes (counting the Roblox values it carries)
+    -- goes reliably instead.
+    unreliable: boolean?,
 }
 export type ViolationSource = "client"
 export type ViolationHandler = (player: Player, reason: string, severity: "soft" | "hard", source: ViolationSource) -> ()
@@ -97,6 +104,7 @@ export type RpcDefinition = {
     burst: number?,
     budget: string?,
     concurrency: number?,
+    allowInstances: boolean?,
 }
 export type RpcResult = { [string]: any }
 export type RegistrationHandle = {

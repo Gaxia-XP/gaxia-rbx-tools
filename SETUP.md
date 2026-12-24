@@ -114,7 +114,7 @@ Server เปิดพอร์ต `127.0.0.1:8765` และ plugin จะ **�
 - **Host check (เปิดอัตโนมัติ):** server รับเฉพาะ request ที่ Host เป็น `127.0.0.1:8765`/`localhost:8765` — กันการโจมตีแบบ DNS-rebinding จากแท็บเบราว์เซอร์
 - **Shared-secret token (ออปชัน แนะนำถ้าเครื่องมีหลาย process/หลายผู้ใช้):**
   1. server: ตั้ง env `ROBLOX_MCP_TOKEN` (เช่นใน `.mcp.json` ใส่ `"env": { "ROBLOX_MCP_TOKEN": "ค่าสุ่มยาวๆ" }`)
-  2. plugin: เปิด `plugin/GaxiaRbxTools.lua` ตั้ง `local AUTH_TOKEN = "ค่าเดียวกัน"` แล้วรัน `sync-plugin.ps1` + reload plugin
+  2. plugin: รัน `setx ROBLOX_MCP_TOKEN "ค่าเดียวกัน"` ครั้งเดียว เปิด PowerShell ใหม่ แล้วรัน `.\sync-plugin.ps1` (มันใส่ token ให้ในไฟล์ที่ติดตั้ง และใช้ค่านี้ทุกครั้งที่ sync) + reload plugin
   - ตั้งทั้งสองฝั่งให้ตรงกัน ถ้าตั้งฝั่งเดียว plugin จะต่อไม่ติด (401). เว้นว่างทั้งคู่ = ไม่ใช้ token (ค่าเริ่มต้น)
 
 ---
@@ -126,8 +126,8 @@ Plugin **auto-connect เอง** เมื่อ Studio เปิด — ไม
 
 ตรวจที่ Output (View → Output):
 ```
-[Gaxia RBX Tools] Plugin v8.3.0 started - polling http://127.0.0.1:8765
-[Gaxia RBX Tools] Connected to http://127.0.0.1:8765
+[Gaxia RBX Tools] Plugin v8.16.0 started - polling http://localhost:8765
+[Gaxia RBX Tools] Connected to http://localhost:8765
 ```
 
 คลิกปุ่ม **Gaxia RBX Tools** ที่ toolbar เพื่อเปิดแผงของ plugin: ดูสถานะ, กด **Pause** / **Resume**, เลือก AI session ที่ควบคุมหน้าต่างนี้ และดูคำสั่งล่าสุด
@@ -138,7 +138,7 @@ Plugin **auto-connect เอง** เมื่อ Studio เปิด — ไม
 ตรวจ MCP — พิมพ์ `/mcp` ใน Claude Code → ควรเห็น `roblox: connected`
 หรือสั่งให้ AI เรียก `studio` action `status`:
 ```json
-{ "pluginConnected": true, "ready": true, "serverVersion": "8.3.0", "plugin": { "version": "8.3.0", ... }, ... }
+{ "pluginConnected": true, "ready": true, "serverVersion": "8.16.0", "plugin": { "version": "8.16.0", ... }, ... }
 ```
 ถ้ามี `hint` บอกว่า plugin เก่ากว่า server → รัน `.\sync-plugin.ps1` (หรือ `/gaxia-rbx-tools:setup`) แล้ว reload plugin ใน Studio
 
@@ -226,10 +226,12 @@ cd <REPO>
 │   ├── server.mjs                 ← MCP server entrypoint + HTTP bridge + dispatch
 │   ├── tools.mjs                  ← 18 tool schemas (แต่ละตัวมี `action`)
 │   ├── lib/actions.mjs            ← แปลง (tool, action) → คำสั่ง plugin
-│   ├── lib/design.mjs             ← design board (fetch/generate/sketch)
+│   ├── lib/assets/design.mjs      ← design board (fetch/generate/sketch)
 │   └── os-tools.mjs               ← Win32/PowerShell helpers (screenshots, input)
 ├── plugin/
-│   └── GaxiaRbxTools.lua          ← Plugin Studio (auto-connect + status)
+│   ├── src/                       ← โค้ดของ plugin แยกตาม tool (แก้ที่นี่)
+│   ├── build.mjs                  ← รวม src/ เป็นไฟล์เดียว
+│   └── GaxiaRbxTools.lua          ← Plugin Studio ที่ build แล้ว (auto-connect + status)
 ├── blender/                       ← Blender MCP server (7 tools) + add-on
 ├── agents/                        ← Claude Code subagents 8 ตัว (designer/builder/scripter/ui/animator/fx/tester/blender-builder)
 └── skills/                        ← Claude Code skills (orchestrator, studio-tools, ui-design, modeling, mesh-modeling, animation, audio-vfx, building, scripting, asset-vetting, blender-modeling, setup)

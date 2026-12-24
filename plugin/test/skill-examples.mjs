@@ -8,7 +8,7 @@
 // Examples refer to place-specific children (ReplicatedStorage.__GaxPkgs,
 // workspace.Map, ...) that Studio's type checker knows from the live place but
 // luau-lsp can't see without a sourcemap; those two diagnostics are ignored.
-// skillExamples() is the same corpus for other checks (server/test/script-guard.test.mjs).
+// skillExamples() is the same corpus for other checks (server/test/luau/script-guard.test.mjs).
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, readdirSync, statSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";

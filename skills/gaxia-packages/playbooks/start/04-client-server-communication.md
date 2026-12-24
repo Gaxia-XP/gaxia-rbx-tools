@@ -10,7 +10,8 @@ How it works:
 
 - The client never changes the game. It only **asks**: `Gaxia.Net.InvokeServer` (ask and wait for an answer) or `Gaxia.Net.FireServer` (ask, no answer).
 - The server registers each handler once, at the top level of a Script: `Gaxia.Net.OnInvoke` (answers) or `Gaxia.Net.OnServer` (no answer). A remote only the server fires is created with `Gaxia.Net.DeclareEvent`. The client's `InvokeServer` / `FireServer` wait up to 10 seconds for a remote the server has not created yet, then error; `OnClient` keeps waiting and warns after 5 seconds.
-- The server talks to clients with `Gaxia.Net.FireClient` (one player) or `Gaxia.Net.FireAllClients` (everyone). The client listens with `Gaxia.Net.OnClient`.
+- The server talks to clients with `Gaxia.Net.FireClient` (one player) or `Gaxia.Net.FireAllClients` (everyone). The client listens with `Gaxia.Net.OnClient`. Net sends a player's messages of one frame together, in order, at the end of the frame.
+- For effects that are fine to lose (sparks, hit flashes), declare the event with `Gaxia.Net.DeclareEvent("Name", { unreliable = true })`: it is faster on a bad connection but may be dropped or arrive out of order. Never use it for anything the game needs (coins, results, state).
 - `Gaxia.Net` works on both sides, so a server Script requires `__GaxPkgs` too (Step 1 has both require lines). Net creates the remotes for you in `ReplicatedStorage.Events.Net`. Never create a RemoteEvent yourself.
 - Net limits each player to 10 requests per second per remote (burst 20) by default. Extra requests are dropped.
 
@@ -195,6 +196,25 @@ What it does: it shows one button. A press asks the server and shows the answer 
   Check Guard with `Gaxia.IsInstalled` (it is a shared package: `GaxiaServer.IsInstalled("Guard")` is always `false`). `Guard.number`, `Guard.integer` and `Guard.numberRange` reject NaN and infinity. Keep range checks (`1..MAX_AMOUNT`) in the handler: validators are for types only.
 - To send a message to one player only: `Net.FireClient(player, "PotionAnnounce", ...)`. To everyone except one: `Net.FireOtherClients(player, "PotionAnnounce", ...)`.
 - For a request that needs no answer (for example "I pressed Sprint"): server `Net.OnServer("SprintPress", function(player) ... end)`, client `Net.FireServer("SprintPress")`. The same checks apply.
+- To send an Instance to the server (a prompt, a model the player tapped): `Net.FireServer` and `Net.InvokeServer` refuse Instances. Register the endpoint with `Net.Server.RegisterEvent` and `allowInstances = true` instead (`Net.Server.RegisterFunction` when the client needs an answer). `validate` is required: a cheater can send any Instance they can see, so check that it is the kind of thing this endpoint is for. A `validate` that returns `false` is a soft AntiCheat flag, so put checks an honest player can fail (distance, already taken) in `handler`. Only Instances are accepted, not CFrame or Color3.
+  ```lua
+  -- fragment: server
+  assert(Gaxia.IsInstalled("Guard"), "ItemTap needs the Guard package: install it (playbooks/start/01-install-packages.md)")
+  local Guard = Gaxia.Guard
+  Net.Server.RegisterEvent("ItemTap", {
+  	allowInstances = true,
+  	schema = Guard.strictInterface({ item = Guard.instance }),
+  	validate = function(_context, payload)
+  		return payload.item:HasTag("Pickup")
+  	end,
+  	handler = function(context, payload)
+  		if payload.item:IsDescendantOf(workspace) then
+  			print(context.player.Name, "tapped", payload.item.Name)
+  		end
+  	end,
+  })
+  ```
+  Client: `Net.Client.Fire("ItemTap", { item = item })`. An Instance created by a LocalScript never reaches the handler. One the server has just destroyed usually still does, with `Parent = nil`: keep the `IsDescendantOf(workspace)` check.
 - Many small one-way actions that each send one table: the `Command` package (`Gaxia.Command.Register` on the server with a `Guard` schema, `Gaxia.Command.Send` on the client) uses one shared remote. It never replies, so keep `Net.OnInvoke` when the client needs an answer.
 
 ## See also

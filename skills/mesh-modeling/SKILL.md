@@ -6,6 +6,12 @@ user-invocable: false
 
 # Mesh modeling
 
+## Vertex-painted preview
+
+For an existing Blender bake package use [the preview procedure](references/vertex-preview.md) and skip the procedural construction rules. Preserve the supplied mesh and corner order. Use the rules below when authoring geometry in Studio.
+
+## Procedural construction
+
 Build every prop from a written **build sheet** in **world coordinates**, then fix it by checking the preview against a fixed list. Every number comes from the rules and tables here or in [blueprints.md](blueprints.md), not from a guess. Tool mechanics are in `studio-tools` §11; the design gate and styles in `modeling`.
 
 **Creatures** (dragons, animals, monsters, characters, snakes: anything with a spine, a head, limbs, or wings) are built another way: Luau in a `run` op with the kit's creature functions (`kit.tube`, `kit.blob`, `kit.membrane`, …), from a tested snake, wolf, scorpion, or dragon. Read [creatures.md](creatures.md) before the first call.

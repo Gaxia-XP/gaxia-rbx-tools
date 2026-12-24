@@ -1,6 +1,6 @@
 ---
 name: previewing-game-scenes
-description: "Use when a new place in a game (map, level, zone, island, boss room, lobby, cutscene, ride or flight route) is planned and the owner wants to see it, or must approve it, before anything is built in Studio: \"อยากเห็นภาพก่อน\", \"ทำภาพตัวอย่างฉาก\", \"ขอดูผัง\", \"concept art for the map\", \"show me what it will look like\", \"map layout picture\". Also when a level idea exists only as text and building it would take hours. Not for UI looks (mocking-up-game-ui), single props (modeling) or store art."
+description: "Use when a new place in a game (map, level, zone, island, boss room, lobby, cutscene, ride or flight route) is planned and the owner wants to see it, or must approve it, before anything is built in Studio: \"อยากเห็นภาพก่อน\", \"ทำภาพตัวอย่างฉาก\", \"ขอดูผัง\", \"concept art for the map\", \"show me what it will look like\", \"map layout picture\". Also when a level idea exists only as text and building it would take hours. Not for UI looks (mocking-up-game-ui), images from an image generator (reference-design), single props (modeling) or store art."
 ---
 
 # Previewing Game Scenes

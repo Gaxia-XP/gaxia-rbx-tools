@@ -12,6 +12,13 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { staleness } from "../build.mjs";
+
+const stale = staleness();
+if (stale) {
+  console.error(stale);
+  process.exit(1);
+}
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (p) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
@@ -125,6 +132,7 @@ export const chunks = {
     section("Path resolution", "Undo recording helper"),
     ...["syntaxCheck", "LINT_RULES", "lintSource", "plainReplace", "countPlain"].map(grab), // script
     ...["B64", "B64_BYTES", "base64"].map(grab), // animation
+    ...["FRAME_BUDGET", "fitWidth"].map(grab), // view
     ...["planVoxels", "voxelBox"].map(grab), // build
     ...["distinctTargets"].map(grab), // instance
     ...["luminance", "contrastRatio", "TOKEN_REF", "tokenValue", "SPACING", "rectGap", "rectContains", "crowdedGap", "nearEdge", "paddingIssues", "strokeSpan", "siblingGap"].map(grab), // ui
@@ -150,7 +158,7 @@ export const chunks = {
     ...["pathOf", "listOf", "lineCount", "readProp", "lfText", "readScriptSource", "openInEditor", "fnv1a", "newSnapshotCache", "scriptSnapshots"].map(grab), // shared helpers
     ...["syntaxCheck", "contextLines", "SCRIPT_CLASSES", "plainReplace", "countPlain", "WRITE_SECONDS", "RETRY_DELAYS", "PERMISSION_HINT", "CONFLICT_HINT",
       "NEAR_SECONDS", "differingLines", "clip", "linesAround", "conflictResult", "unsavedConflict", "expectedOf", "squash", "indentOf", "blockLines",
-      "whitespaceMatches", "reindent", "boundedDistance", "nearLines", "applyEdits", "editTarget", "writeScriptSource", "recordWrite", "newScriptEntry"].map(grab), // script
+      "whitespaceMatches", "reindent", "boundedDistance", "nearLines", "applyEdits", "editTarget", "writeScriptSource", "setNewSource", "recordWrite", "newScriptEntry", "splitPath"].map(grab), // script
     ...["script_write", "script_edit", "script_edit_preview", "script_revert"].map(handler),
     read(join(here, "script-writer.test.luau")),
   ].join("\n"),
@@ -225,7 +233,7 @@ export const chunks = {
   // step prefix, undo/redo over own steps only, and the x-studio-play header.
   session: () => [
     read(join(here, "session.mocks.luau")),
-    ...["playTestsStartedHere", "requestHeaders", "sessionByThread", "openRecordings", "withRecording"].map(grab),
+    ...["playTestsStartedHere", "playLink", "requestHeaders", "sessionByThread", "openRecordings", "withRecording"].map(grab),
     // the play-mode Server copy's top-level block, run on demand
     grab("MCP_STOP_SIGNAL_KEY"),
     "local function startServerCopy()",
@@ -233,9 +241,11 @@ export const chunks = {
     "end",
     "local handlers: { [string]: (any) -> any } = {}",
     ...["undo", "redo"].map(handler),
-    ...["HANDLER_TIMEOUT_S", "WATCHDOG_POLL_S", "executeWithTimeout", "executeCommand", "postResult", "loop", "controlLoop"].map(grab),
+    ...["HANDLER_TIMEOUT_S", "WATCHDOG_POLL_S", "executeWithTimeout", "executeCommand", "postResult", "commandThread", "takeTurn", "serveCommand", "loop", "controlLoop"].map(grab),
     read(join(here, "session.test.luau")),
   ].join("\n"),
+  // the island's Cloud row: what a GET /studio/companion reply shows, plain Luau.
+  companionrow: () => [grab("companionRow"), read(join(here, "companion-row.test.luau"))].join("\n"),
   // script sync's watch: which signals count as a Studio edit, against fake instances and ReflectionService.
   syncwatch: () => [read(join(here, "sync-watch.mocks.luau")), ...["syncEngineSet", "syncEngineProps", "syncWatch"].map(nested), read(join(here, "sync-watch.test.luau"))].join("\n"),
   // script sync's apply checks: which reference a rebuild may re-point, which scripts hold unsaved editor text.

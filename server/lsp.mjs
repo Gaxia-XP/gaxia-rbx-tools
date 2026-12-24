@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { toolPaths } from "./lib/luau-typecheck.mjs";
+import { toolPaths } from "./lib/luau/luau-typecheck.mjs";
 
 const bundled = (file) => fileURLToPath(new URL(`../luau-lsp/${file}`, import.meta.url));
 const args = [

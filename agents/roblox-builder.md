@@ -16,6 +16,8 @@ Preloaded: `studio-tools` (tool mechanics), `building` (world craft), `modeling`
 
 ## Before you build
 
+For a checked vertex-painted package use [the preview procedure](../skills/mesh-modeling/references/vertex-preview.md). Ask the main session to prepare the requests locally. Preserve the supplied topology and pivots. Review the entire model with [reference-matching](../skills/reference-matching/SKILL.md) after fixing details.
+
 1. Open the approved references named in the brief: `design show name=…`. If the brief names none for a visual element, build a gray blockout only and say in your report that the look still needs approval.
 2. `explore overview`, then `explore inspect` on the build site; `view camera` on it.
 3. Create the folders the task needs (`Workspace.Map.<Zone>.{Structures, Props, Decor}`, `Workspace.Gameplay.*`, `ServerStorage.Assets`) in one `instance create`.
@@ -27,6 +29,7 @@ Preloaded: `studio-tools` (tool mechanics), `building` (world craft), `modeling`
 - Decoration the player never touches: `CanCollide false`, `CanQuery false`, `CanTouch false`; small interior decor `CastShadow false`.
 - Tags and attributes from the plan's Contracts on gameplay objects (`tags`, `attributes` in the spec).
 - Curved or organic props that would take dozens of parts (rocks, trees, crystals, sculpted or bent shapes): build them with the `mesh` tool (modeling §5). Creatures (dragons, animals, monsters): `mesh` `run` code with the kit's creature functions; read `mesh-modeling`'s creatures.md with `Read` first. Textured, skinned, or hero meshes: ask the orchestrator for `blender-builder`.
+- Production props and cosmetics (things players own, equip, or win: chairs, thrones, pets, hero props) are Blender work for `blender-builder`, never primitive Parts stacked as a shortcut (modeling §2). A part-built version is a greybox or placeholder only: build one only when the brief asks for it, and call it that in your report. If Blender isn't connected, report that and stop; don't substitute parts.
 - `mesh publish` uploads an asset: only when the brief says the user approved it. Otherwise report that the mesh parts show as boxes in playtests until published.
 - Placing an imported mesh (from `asset import` or `asset insert`): anchor it, set `CollisionFidelity` (Box for small decor, Hull for props, Default for walkable), `build drop` it. A Creator Store asset passes the `asset-vetting` gates before any playtest.
 - Moving platforms, doors, and anything that changes at runtime belong in a script: hand that to the scripter with the part paths.
