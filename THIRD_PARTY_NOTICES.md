@@ -17,6 +17,16 @@ Other sources, for the record:
   API docs are in `luau-lsp/`, unmodified, with its licence in `luau-lsp/LICENSE.md`. The API docs' text comes from
   Roblox's creator docs (CC BY 4.0, github.com/Roblox/creator-docs). On macOS and Linux `script typecheck` downloads
   the binary from that repo when the user agrees (`install: true`).
+- `skills/ui-polish` and `skills/game-thumbnails`: distilled from the Charles Liu skill set (charles-unslop,
+  charles-polish, charles-ux-animation, charles-design-laws, charles-design-tips, charles-color-analysis,
+  charles-store-screenshots, charles-create-posters). The text here is our own writing, rewritten for Roblox
+  GUIs and game art; the ideas and checklists come from them and from the works they credit: Emil Kowalski's
+  UI polish and animation rules, Josh Puckett's Interface Craft, Jon Yablonski's Laws of UX, Dan Liu's text
+  and colour threads. The AI-tells list in `skills/ui-polish/references/tells.md` is adapted from "unslop" by
+  Damir Sokolovsky (github.com/heydamir/unslop), licensed CC BY 4.0
+  (creativecommons.org/licenses/by/4.0/); we changed it for game UI, added Roblox-specific signs and
+  dropped web-only ones. Roblox's icon and thumbnail specs and content rules in `skills/game-thumbnails`
+  come from the Creator Hub docs (CC BY 4.0, github.com/Roblox/creator-docs), summarised in our words.
 
 ---
 
