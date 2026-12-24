@@ -418,12 +418,9 @@ export function createCompanionRelay({
         req.resume();
         return true;
       }
-      // readBody joins chunks as text, and a character may be split between two. One
-      // character per byte keeps them whole, and its cap counts bytes.
-      req.setEncoding("latin1");
-      readBody(req, res, async (bytes) => {
+      readBody(req, res, async (text) => {
         let body;
-        try { body = JSON.parse(Buffer.from(bytes, "latin1").toString("utf8")); } catch {}
+        try { body = JSON.parse(text); } catch {}
         if (!isValid(body)) return sendJson(res, 400, { error: "bad request" });
         const device = await companionFor(req, res); // again: it may have been revoked meanwhile
         if (!device) return;
