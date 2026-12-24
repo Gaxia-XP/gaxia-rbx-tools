@@ -6,8 +6,8 @@
 //   node plugin/build.mjs                write plugin/GaxiaRbxTools.lua
 //   node plugin/build.mjs --check        write nothing; exit 1 when it is not what the parts build
 //   node plugin/build.mjs --where 23405  the source file and line behind a line of the built file
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PLUGIN = dirname(fileURLToPath(import.meta.url));
@@ -60,6 +60,7 @@ function embed(root, key) {
   for (const file of readdirSync(join(root, key)).filter((n) => n.endsWith(".luau")).sort()) {
     const path = `${key}/${file}`;
     const src = readAscii(root, path);
+    if (!src.endsWith("\n")) throw new Error(`plugin/${path} must end with a newline`);
     for (const m of src.matchAll(/require\s*\(/g)) {
       const rest = src.slice(m.index);
       const own = /^require\("\.\/(\w+)"\)/.exec(rest);
@@ -80,9 +81,8 @@ function embed(root, key) {
 
 /** The built file as pieces of text; a piece copied from a file has its path under plugin/ and first line. */
 export function buildPieces(root = PLUGIN) {
-  const found = readdirSync(join(root, "src")).filter((n) => n.endsWith(".lua")).map((n) => n.slice(0, -".lua".length));
-  const extra = found.filter((n) => !PARTS.includes(n));
-  if (extra.length) throw new Error(`plugin/src/${extra[0]}.lua is not in PARTS (plugin/build.mjs), so it would be left out`);
+  const extra = readdirSync(join(root, "src")).find((n) => !PARTS.some((p) => n === `${p}.lua`));
+  if (extra) throw new Error(`plugin/src/${extra} is not in PARTS (plugin/build.mjs), so it would be left out`);
   const pieces = [];
   const embedded = [];
   for (const [i, name] of PARTS.entries()) {
@@ -135,7 +135,7 @@ export function staleness(root = PLUGIN) {
   let i = 0;
   while (a[i] === b[i]) i++;
   const from = whereIs(i + 1, root);
-  return `plugin/${BUILT} is not what plugin/src builds: line ${i + 1} differs${from ? ` (${from})` : ""}. Edit plugin/src, then run node plugin/build.mjs`;
+  return `plugin/${BUILT} is not what plugin/src builds: line ${i + 1} differs${from ? ` (${from})` : ""}. Run node plugin/build.mjs. It replaces the whole file, so first move a change that is only there (an edit by hand, or one from a branch older than plugin/src) into its part`;
 }
 
 /** Writes the built file when it changed, in the line endings it already has. Returns whether it wrote. */
@@ -148,13 +148,15 @@ export function build(root = PLUGIN) {
   return true;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Real paths: Node resolves a link or junction in import.meta.url but not in argv[1].
+if (process.argv[1] && realpathSync.native(process.argv[1]) === realpathSync.native(fileURLToPath(import.meta.url))) {
   const args = process.argv.slice(2);
   const at = args.indexOf("--where");
   try {
     if (at >= 0) {
       const line = Number(args[at + 1]);
       if (!Number.isInteger(line) || line < 1) throw new Error("usage: node plugin/build.mjs --where <line of the built file>");
+      if (staleness()) console.error(`plugin/${BUILT} is older than its parts, so this line may be off; build first`);
       console.log(whereIs(line) ?? `line ${line} is not from a source file`);
     } else if (args.includes("--check")) {
       const why = staleness();
@@ -162,7 +164,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       console.log(`plugin/${BUILT}: up to date`);
     } else if (args.length) {
       throw new Error("usage: node plugin/build.mjs [--check | --where <line>]");
-    } else console.log(`plugin/${BUILT}: ${build() ? "written" : "up to date"}`);
+    } else console.log(`plugin/${BUILT}: ${build() ? "written from plugin/src; anything that was only in the built file is replaced" : "up to date"}`);
   } catch (e) {
     console.error(e.message);
     process.exitCode = 1;

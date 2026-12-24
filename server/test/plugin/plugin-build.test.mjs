@@ -3,11 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PARTS, build, buildText, staleness, whereIs } from "../../../plugin/build.mjs";
+import { PARTS, build, buildPieces, buildText, staleness, whereIs } from "../../../plugin/build.mjs";
 
 const PLUGIN = fileURLToPath(new URL("../../../plugin/", import.meta.url));
 
@@ -43,8 +43,12 @@ test("a changed part, a changed embedded source and a hand edit of the built fil
   assert.ok(readFileSync(built, "utf8").includes("-- more\n"));
 
   appendFileSync(built, "-- EDITED BY HAND\n");
-  assert.match(staleness(root), /Edit plugin\/src/);
+  assert.match(staleness(root), /first move a change that is only there/);
   assert.equal(spawnSync(process.execPath, [join(root, "build.mjs"), "--check"]).status, 1);
+  const link = `${root}-link`; // a checkout opened through a junction must not skip the check
+  symlinkSync(root, link, "junction");
+  t.after(() => rmSync(link, { force: true }));
+  assert.equal(spawnSync(process.execPath, [join(link, "build.mjs"), "--check"]).status, 1);
   execFileSync(process.execPath, [join(root, "build.mjs")]);
   assert.ok(!readFileSync(built, "utf8").includes("EDITED BY HAND"));
   assert.equal(spawnSync(process.execPath, [join(root, "build.mjs"), "--check"]).status, 0);
@@ -72,9 +76,17 @@ test("whereIs names the part or embedded source behind each line", () => {
     if (!files.has(path)) files.set(path, readFileSync(join(PLUGIN, "..", path), "utf8").replace(/\r\n/g, "\n").split("\n"));
     return files.get(path);
   };
-  for (let n = 1; n < lines.length; n += 997) {
+  // The first and last line of every piece, where an off-by-one would show.
+  let start = 1;
+  const edges = buildPieces().flatMap((p) => {
+    const from = start;
+    start += p.text.split("\n").length - 1;
+    return p.path ? [from, start - 1] : [];
+  });
+  assert.ok(edges.length > 2 * PARTS.length);
+  for (const n of edges) {
     const at = whereIs(n);
-    if (!at) continue;
+    assert.ok(at, `line ${n} has a source`);
     const [, path, line] = /^(.+):(\d+)$/.exec(at);
     assert.equal(source(path)[line - 1], lines[n - 1], `line ${n} is ${at}`);
   }
@@ -87,6 +99,16 @@ test("what the build refuses: a part it doesn't list, non-ASCII text, and a requ
   writeFileSync(join(root, "src", "new-part.lua"), "local x = 1\n");
   assert.throws(() => buildText(root), /new-part\.lua is not in PARTS/);
   rmSync(join(root, "src", "new-part.lua"));
+  writeFileSync(join(root, "src", "new-part.luau"), "local x = 1\n");
+  assert.throws(() => buildText(root), /new-part\.luau is not in PARTS/);
+  rmSync(join(root, "src", "new-part.luau"));
+  const pathfinder = join(root, "src", "pathfinder.lua");
+  const embeds = readFileSync(pathfinder, "utf8");
+  writeFileSync(pathfinder, embeds.replace("--@embed follower\n", ""));
+  assert.throws(() => buildText(root), /must embed each of pathfinder, follower once/);
+  writeFileSync(pathfinder, embeds.trimEnd());
+  assert.throws(() => buildText(root), /pathfinder\.lua must end with a newline/);
+  writeFileSync(pathfinder, embeds);
   const vfx = join(root, "src", "vfx.lua");
   const before = readFileSync(vfx, "utf8");
   writeFileSync(vfx, before + "-- \u2014\n");
