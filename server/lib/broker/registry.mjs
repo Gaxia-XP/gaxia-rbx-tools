@@ -169,14 +169,14 @@ export function createRegistry({
   // A play test's own copy of the plugin (plugin 8.4+ says so in x-studio-side).
   const isPlayCopy = (st) => isPlaySide(st.side);
 
-  /** The id of `studioId`'s play-test copy on side `want` ("server" | "client"), or null. `reads(copy)`: see WHILE_PLAYING. */
-  function playCopyOf(studioId, want, t = now(), reads = null) {
+  /** The id of `studioId`'s play-test copy on side `want` ("server" | "client"), or null. `whilePlaying`: see WHILE_PLAYING. */
+  function playCopyOf(studioId, want, t = now(), whilePlaying = false) {
     const st = studios.get(studioId);
     if (!st || isPlayCopy(st)) return null;
     const copies = [...studios.values()]
-      .filter((c) => isPlayCopy(c) && studioLive(c, t, () => false) && (!reads || reads(c)))
+      .filter((c) => isPlayCopy(c) && studioLive(c, t, () => false))
       .map((c) => ({ id: c.studioId, side: c.side, parent: c.parentId, place: c.placeId, seenAt: c.firstSeenAt }));
-    return pickPlayCopy({ id: studioId, place: st.placeId, playing: !!currentPlay(st, t) }, copies, want, !!reads);
+    return pickPlayCopy({ id: studioId, place: st.placeId, playing: !!currentPlay(st, t) }, copies, want, whilePlaying);
   }
 
   function touchSession(sessionId, t = now()) {
@@ -861,6 +861,7 @@ export function createRegistry({
     if (st.play && !st.playHeaderSeen && t - st.play.since >= TH.PLAY_BACKSTOP_MS) st.play = null;
     return st.play;
   }
+  const reportsPlay = (studioId, t = now()) => { const st = studios.get(studioId); return !!st && !!currentPlay(st, t); };
   const playView = (p, t) => (p ? { held_by: p.sessionId ? who(p.sessionId) : null, kind: p.kind, since: p.since, running_ms: t - p.since } : null);
 
   // x-studio-play on a command poll: "1" = a test runs, "0" = none. Absent = old plugin.
@@ -1120,7 +1121,7 @@ export function createRegistry({
     pair, unpair, attach, detach, detachStudio, pairStudioToSession, unpairStudio,
     // shared studio
     join, isShared, roleIn: (sessionId, studioId) => roleIn(sessionId, studios.get(studioId)),
-    drainNotices, acquireLeases, releaseLeases, gate, reconcilePlay, settlePlay, studioView, resetStudio, playCopyOf,
+    drainNotices, acquireLeases, releaseLeases, gate, reconcilePlay, settlePlay, studioView, resetStudio, playCopyOf, reportsPlay,
     // claims
     acquireClaim, releaseClaim, getActiveClaim, enqueueGate,
     // advanced

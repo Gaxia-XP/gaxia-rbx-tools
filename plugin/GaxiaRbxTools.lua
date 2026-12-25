@@ -183,7 +183,19 @@ local playLink: { side: string, parent: string? } = {
 -- each says which test it means (see the stop watch below and handlers.__stop_play).
 local STOP_SIGNAL = {
     own = "GaxiaRbxTools_StopTest_", -- .. the studioId that started the test
-    place = "GaxiaRbxTools_StopPlaceTest", -- "<time>|<PlaceId>:<Name>", for a test started from Studio's buttons
+    window = "GaxiaRbxTools_StopWindowTest", -- a stamp of the window, for a test started from Studio's buttons
+    -- "<time>|<when this Studio window's process started>". os.clock counts from that start, so
+    -- the Edit copy and its test's copies get the same number and another window gets another;
+    -- the place can't tell them apart (a local file's place is named "Game" inside its test).
+    stamp = function(): string
+        return string.format("%d|%.3f", os.time(), DateTime.now().UnixTimestampMillis / 1000 - os.clock())
+    end,
+    -- The time of a stamp this window wrote (from Edit or a test), else nil. The start times differ by milliseconds.
+    stampedHere = function(value: any): number?
+        local at, started = string.match(if type(value) == "string" then value else "", "^(%d+)|(%d+%.%d+)$")
+        local mine = DateTime.now().UnixTimestampMillis / 1000 - os.clock()
+        return if at and math.abs((tonumber(started) or 0) - mine) < 0.2 then tonumber(at) else nil
+    end,
     -- Call first thing when starting a test: forgets a stop meant for an earlier one, and
     -- adds this studioId to the ids that started tests in this window. They are kept on
     -- CoreGui, which outlives a reload of the plugin; a test from before the reload may
@@ -215,7 +227,7 @@ local STOP_SIGNAL = {
 -- x-mcp-token only when `token` is set. Command polls always carry the
 -- label, so a restarted broker learns it on its first poll, and x-studio-play
 -- ("1" while a test runs), so the broker knows when play ends. A test the user
--- started is seen through the "MultiAI_PlayRunning" time (and place) the play-mode
+-- started is seen through the "MultiAI_PlayRunning" stamp the play-mode
 -- Server copy keeps fresh (see the play-mode server context below); older than 10 s means the
 -- test is over. HttpService refuses a
 -- header value with non-ASCII bytes or "%" (and the whole request with it), so a
@@ -231,11 +243,10 @@ local function requestHeaders(token: string, includeLabel: boolean?): { [string]
     if includeLabel then
         local playing = playTestsStartedHere > 0 or RunService:IsRunning()
         if not playing then
-            -- "<time>|<place>": the setting is shared by every Studio window, so only
-            -- a test of this window's place counts.
+            -- the setting is shared by every Studio window: only this window's stamp counts
             local ok, val = pcall(function() return plugin:GetSetting("MultiAI_PlayRunning") end)
-            local at, place = string.match(if ok and type(val) == "string" then val else "", "^(%d+)|(.*)$")
-            playing = at ~= nil and place == `{game.PlaceId}:{game.Name}` and os.time() - (tonumber(at) or 0) <= 10
+            local at = if ok then STOP_SIGNAL.stampedHere(val) else nil
+            playing = at ~= nil and os.time() - at <= 10
         end
         headers["x-studio-play"] = if playing then "1" else "0"
         -- read live: a place saved to the cloud after this window registered gets its id
@@ -257,13 +268,13 @@ end
 -- can call EndTest to terminate it. We poll a plugin setting as a cross-context
 -- signal (plugin:SetSetting persists across edit <-> play boundaries).
 -- The same channel runs the other way: this copy keeps "MultiAI_PlayRunning" set to
--- the time (refreshed every 3 s, cleared when the test closes), so the Edit copy's
+-- its window's stamp (refreshed every 3 s, cleared when the test closes), so the Edit copy's
 -- x-studio-play also reports a test the user started from Studio's own buttons.
 -- ---------------------------------------------------------------------------
 if RunService:IsRunning() and RunService:IsServer() then
     task.spawn(function()
         while true do
-            pcall(function() plugin:SetSetting("MultiAI_PlayRunning", `{os.time()}|{game.PlaceId}:{game.Name}`) end)
+            pcall(function() plugin:SetSetting("MultiAI_PlayRunning", STOP_SIGNAL.stamp()) end)
             task.wait(3)
         end
     end)
@@ -295,18 +306,17 @@ if RunService:IsRunning() and not RunService:IsServer() then
 end
 -- Every running test reads the stop signals (handlers.__stop_play writes them) and
 -- ends only on its own: a test an edit window started, on that window's key; a test
--- started from Studio's buttons (no parent), on a stop for this place sent since it began.
+-- started from Studio's buttons (no parent), on a stop from its own window sent since it began.
 if RunService:IsRunning() and RunService:IsServer() then
     task.spawn(function()
         local began = os.time()
         while task.wait(0.5) do
             local parent = playLink.parent
-            local key = if parent then STOP_SIGNAL.own .. parent else STOP_SIGNAL.place
+            local key = if parent then STOP_SIGNAL.own .. parent else STOP_SIGNAL.window
             local ok, val = pcall(function() return plugin:GetSetting(key) end)
             local mine = ok and val == true
             if not parent then
-                local at, place = string.match(if ok and type(val) == "string" then val else "", "^(%d+)|(.*)$")
-                mine = at ~= nil and place == `{game.PlaceId}:{game.Name}` and (tonumber(at) or 0) >= began
+                mine = ok and (STOP_SIGNAL.stampedHere(val) or 0) >= began
             end
             if mine then
                 pcall(function() plugin:SetSetting(key, nil) end)
@@ -1160,7 +1170,7 @@ handlers.__stop_play = function(_payload)
             plugin:SetSetting(STOP_SIGNAL.own .. id, true)
         end
         if playTestsStartedHere == 0 then
-            plugin:SetSetting(STOP_SIGNAL.place, `{os.time()}|{game.PlaceId}:{game.Name}`)
+            plugin:SetSetting(STOP_SIGNAL.window, STOP_SIGNAL.stamp())
         end
     end)
     return { ok = true }

@@ -16,6 +16,7 @@ import { createScriptHashes, SCRIPT_HASH_COMMANDS } from "../lib/luau/script-has
 import { elicitorFor, runGuardedCall, GUARDED_COMMANDS } from "../lib/luau/script-guard.mjs";
 import { labelUntrusted } from "../lib/luau/lures.mjs";
 import { versionHint } from "../lib/version.mjs";
+import { EDIT_FALLBACK, TEST_LOG_WAIT_MS, WHILE_PLAYING, asEditLog } from "../lib/broker/play-route.mjs";
 import { searchCreatorStore } from "../lib/assets/creator-store.mjs";
 import { runMonetize, openCloudKey, missingKey } from "../lib/assets/monetize.mjs";
 import { runUikit } from "../lib/uikit/index.mjs";
@@ -105,16 +106,18 @@ export function createCloudRunner({ relay, user, server = null, store = null, en
   }
 
   // One command to the window `key`, or to its play-test copy for in-test
-  // commands (player, move, input, ...). A screenshot the test's client can't
-  // take is taken by the Edit window instead.
+  // commands (player, move, input, ...). A screenshot the test's client can't take,
+  // or a log its server doesn't send, comes from the Edit window instead.
   async function sendRouted(key, command, payload, timeoutMs) {
     const route = relay.routeKey(key, command);
     if (route.error) return route;
-    const result = await relay.submit(route.key, command, payload, timeoutMs);
-    if (route.key !== key && command === "capture_viewport" && result && result.error) {
-      return relay.submit(key, command, payload, timeoutMs);
-    }
-    return result;
+    const onCopy = route.key !== key;
+    const testLog = WHILE_PLAYING.has(command) && !!relay.windows.get(key)?.play;
+    const result = await relay.submit(route.key, command, payload, onCopy && testLog ? Math.min(timeoutMs, TEST_LOG_WAIT_MS) : timeoutMs);
+    if (!onCopy) return testLog ? asEditLog(result) : result;
+    if (!EDIT_FALLBACK.has(command) || !result || !result.error) return result;
+    const edit = await relay.submit(key, command, payload, timeoutMs);
+    return testLog ? asEditLog(edit) : edit;
   }
 
   async function runPlugin(command, payload, studioTarget, budgetOverride) {

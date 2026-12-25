@@ -29,14 +29,21 @@ export const PLAY_REQUIRED = new Set(["virtual_input"]);
 // play client can't reach the broker over HTTP, so it often has no copy of its own).
 export const VIA_SERVER = new Set(["virtual_input"]);
 
-// Commands the Edit window can answer too, so they go only to a copy that reads its
-// queue now (readsNow), while the Edit window reports a test: a copy whose test just
-// ended still counts as live for a while, and never answers.
+// Commands the Edit window can answer too: they go to the test's copy only while the
+// Edit window reports a test, and that copy gets TEST_LOG_WAIT_MS to take one and as
+// long to answer. A copy whose test just ended still counts as live for a while and
+// never answers; one in a running test can take several seconds between polls.
 export const WHILE_PLAYING = new Set(["get_console_output"]);
+export const TEST_LOG_WAIT_MS = 8_000;
 
-/** Whether a window with this command queue waits for a command, polled a moment ago, or is busy with one it just took. */
-export const readsNow = (queue, lastPollAt, t) =>
-  queue.waiters.length > 0 || t - lastPollAt < 1_000 || Date.now() - queue.deliveredAt < 3_000;
+// What the Edit window does instead when the test's copy fails at it.
+export const EDIT_FALLBACK = new Set(["capture_viewport", ...WHILE_PLAYING]);
+
+/** The Edit window's answer to a WHILE_PLAYING command sent while a test was reported, saying whose log it is. */
+export const asEditLog = (r) => (r && !r.error ? {
+  ...r,
+  note: "This is the Edit window's log, not the test's: the running test's server did not answer (it may still be starting, or have just ended). While the test runs, try again.",
+} : r);
 
 export const NO_PLAY_COPY =
   "needs a running play test: start one with playtest start (and click once in the game view after Studio opens), then try again";
