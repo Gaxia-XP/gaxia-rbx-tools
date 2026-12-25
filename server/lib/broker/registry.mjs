@@ -9,7 +9,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { classify, splitPath, isPrefix } from "./effects.mjs";
-import { isPlaySide, pickPlayCopy } from "./play-route.mjs";
+import { isPlaySide, pickPlayCopy, testAround } from "./play-route.mjs";
 
 // ── Thresholds (spec §3.6 authoritative table) ──
 export const DEFAULT_THRESHOLDS = Object.freeze({
@@ -169,14 +169,21 @@ export function createRegistry({
   // A play test's own copy of the plugin (plugin 8.4+ says so in x-studio-side).
   const isPlayCopy = (st) => isPlaySide(st.side);
 
-  /** The id of `studioId`'s play-test copy on side `want` ("server" | "client"), or null. `reads(copy)`: see WHILE_PLAYING. */
-  function playCopyOf(studioId, want, t = now(), reads = null) {
+  /** The id of `studioId`'s play-test copy on side `want` ("server" | "client"), or null. `whilePlaying`: see WHILE_PLAYING. */
+  function playCopyOf(studioId, want, t = now(), whilePlaying = false) {
     const st = studios.get(studioId);
     if (!st || isPlayCopy(st)) return null;
-    const copies = [...studios.values()]
-      .filter((c) => isPlayCopy(c) && studioLive(c, t, () => false) && (!reads || reads(c)))
-      .map((c) => ({ id: c.studioId, side: c.side, parent: c.parentId, place: c.placeId, seenAt: c.firstSeenAt }));
-    return pickPlayCopy({ id: studioId, place: st.placeId, playing: !!currentPlay(st, t) }, copies, want, !!reads);
+    return pickPlayCopy(editView(st, t), liveCopies(t), want, whilePlaying);
+  }
+  const editView = (st, t) => ({ id: st.studioId, place: st.placeId, playing: !!currentPlay(st, t) });
+  const liveCopies = (t) => [...studios.values()]
+    .filter((c) => isPlayCopy(c) && studioLive(c, t, () => false))
+    .map((c) => ({ id: c.studioId, side: c.side, parent: c.parentId, place: c.placeId, seenAt: c.firstSeenAt }));
+
+  /** testAround for the Edit window `studioId`; false for a play copy. */
+  function hasTestAround(studioId, t = now()) {
+    const st = studios.get(studioId);
+    return !!st && !isPlayCopy(st) && testAround(editView(st, t), liveCopies(t));
   }
 
   function touchSession(sessionId, t = now()) {
@@ -1120,7 +1127,7 @@ export function createRegistry({
     pair, unpair, attach, detach, detachStudio, pairStudioToSession, unpairStudio,
     // shared studio
     join, isShared, roleIn: (sessionId, studioId) => roleIn(sessionId, studios.get(studioId)),
-    drainNotices, acquireLeases, releaseLeases, gate, reconcilePlay, settlePlay, studioView, resetStudio, playCopyOf,
+    drainNotices, acquireLeases, releaseLeases, gate, reconcilePlay, settlePlay, studioView, resetStudio, playCopyOf, hasTestAround,
     // claims
     acquireClaim, releaseClaim, getActiveClaim, enqueueGate,
     // advanced

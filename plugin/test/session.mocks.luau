@@ -17,6 +17,9 @@ local game = {
         }
     end,
 }
+-- the wall clock and os.clock run together, as in one Studio process
+local processStart = os.time() - os.clock()
+local DateTime = { now = function(): any return { UnixTimestampMillis = (processStart + os.clock()) * 1000 } end }
 local AUTH_TOKEN = ""
 local SERVER_URL = "http://localhost:8765"
 local POLL_INTERVAL, RETRY_INTERVAL, PAUSED_INTERVAL, CONTROL_POLL_INTERVAL = 0.5, 2, 1, 0.25

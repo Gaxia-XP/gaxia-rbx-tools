@@ -26,7 +26,7 @@ import {
   createCommandQueue,
 } from "./http-bridge.mjs";
 import { classify } from "./effects.mjs";
-import { PLAY_REQUIRED, PLAY_SIDE, NO_PLAY_COPY, VIA_SERVER, WHILE_PLAYING, readsNow, sideFrom } from "./play-route.mjs";
+import { NO_PLAY_COPY, PLAY_REQUIRED, PLAY_SIDE, TEST_LOG_WAIT_MS, VIA_SERVER, WHILE_PLAYING, asEditLog, editFallback, sideFrom } from "./play-route.mjs";
 
 // ── Constants (spec §3.6 authoritative table) ──
 const QUEUE_GRACE_MS = 120_000; // queue-wait budget on top of the call's own timeout (Shared Studio D6)
@@ -67,6 +67,7 @@ export function createBrokerCore({
   pidAlive = processAlive,
   queueGraceMs = QUEUE_GRACE_MS,
   lateResultMs = LATE_RESULT_MS,
+  testLogWaitMs = TEST_LOG_WAIT_MS,
   sweepMs = SWEEP_MS,
   logRequests = true, // a line per request (not /health); the companion's broker keeps quiet
 } = {}) {
@@ -342,7 +343,7 @@ export function createBrokerCore({
   // ── enqueue (§4.3; Shared Studio §4) ──
   // Two timers: queue wait (timeoutMs + queueGraceMs) -> QUEUE_TIMEOUT delivered:false,
   // then from delivery timeoutMs -> TIMEOUT delivered:true (see onDelivered).
-  // meta: { id, sessionId, effect, paths, playSet }. Returns { id, promise }.
+  // meta: { id, sessionId, effect, paths, playSet, noGrace }. Returns { id, promise }.
   function enqueue(studio, type, payload, timeoutMs, meta = {}) {
     const id = meta.id || randomUUID();
     const t = now();
@@ -359,7 +360,7 @@ export function createBrokerCore({
     // does not poll gets only the call's own timeout.
     const st = registry.getStudio(studio.id);
     const live = !!st && (t - st.lastPollAt < PLUGIN_STALE_MS || hasInFlight(studio.id));
-    const grace = live ? queueGraceMs : 0;
+    const grace = live && !meta.noGrace ? queueGraceMs : 0;
     e.timeout = setTimeout(() => {
       if (inFlight.get(id) !== e) return;
       inFlight.delete(id);
@@ -764,8 +765,9 @@ export function createBrokerCore({
         // the plugin; the gate above still checks the session against its Edit window.
         let runOn = studioId;
         const side = PLAY_SIDE[b.type];
+        const testLog = WHILE_PLAYING.has(b.type) && registry.hasTestAround(studioId, t);
         if (side) {
-          const copy = registry.playCopyOf(studioId, side, t, WHILE_PLAYING.has(b.type) ? (c) => readsNow(cmdQueue(c.studioId), c.lastPollAt, t) : null)
+          const copy = registry.playCopyOf(studioId, side, t, WHILE_PLAYING.has(b.type))
             ?? (side === "client" && VIA_SERVER.has(b.type) ? registry.playCopyOf(studioId, "server", t) : null);
           if (copy) runOn = copy;
           else if (PLAY_REQUIRED.has(b.type)) {
@@ -774,13 +776,16 @@ export function createBrokerCore({
         }
         ensureCursor(b.session_id, runOn);
         const studio = { id: runOn, queue: cmdQueue(runOn) };
-        const { promise } = enqueue(studio, b.type, b.payload, b.timeout_ms || 30_000,
-          { id, sessionId: b.session_id, effect: gate.effect, paths: gate.paths, playSet: gate.playSet });
+        const timeoutMs = b.timeout_ms || 30_000;
+        const brief = testLog && runOn !== studioId;
+        const { promise } = enqueue(studio, b.type, b.payload, brief ? Math.min(timeoutMs, testLogWaitMs) : timeoutMs,
+          { id, sessionId: b.session_id, effect: gate.effect, paths: gate.paths, playSet: gate.playSet, noGrace: brief });
         // The caller hung up: a queued command is withdrawn (it never runs); a
         // delivered one is left to finish (orphaned).
-        let answered = false;
+        let answered = false, gone = false;
         res.on("close", () => {
           if (answered) return;
+          gone = true;
           const e = inFlight.get(id);
           if (!e) return;
           if (e.deliveredAt == null) {
@@ -790,12 +795,13 @@ export function createBrokerCore({
             if (e.playSet) registry.settlePlay(studioId, id, "fail", now());
           } else e.orphaned = true;
         });
-        // A screenshot the test's client can't take is taken by the Edit window instead.
-        const retried = (r) => runOn !== studioId && b.type === "capture_viewport" && r && r.error
-          ? enqueue({ id: studioId, queue: cmdQueue(studioId) }, b.type, b.payload, b.timeout_ms || 30_000,
+        // A screenshot the test's client can't take, or a log its server doesn't send, comes from the Edit window instead.
+        let answeredBy = runOn;
+        const retried = (r) => runOn !== studioId && !gone && editFallback(b.type, b.payload) && r && r.error
+          ? enqueue({ id: answeredBy = studioId, queue: cmdQueue(studioId) }, b.type, b.payload, timeoutMs,
             { id: randomUUID(), sessionId: b.session_id, effect: gate.effect, paths: gate.paths }).promise
           : r;
-        promise.then(retried).then((r) => { answered = true; sendJson(res, 200, decorate(r, b.session_id, studioId, notes)); });
+        promise.then(retried).then((r) => (testLog && answeredBy === studioId ? asEditLog(r) : r)).then((r) => { answered = true; sendJson(res, 200, decorate(r, b.session_id, studioId, notes)); });
       });
       return true;
     }

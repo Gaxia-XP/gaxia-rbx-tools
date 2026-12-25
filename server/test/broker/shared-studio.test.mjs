@@ -20,7 +20,7 @@ function startCore(opts = {}) {
   let t = 1_000_000;
   const clock = { read: () => t, adv: (d) => (t += d) };
   const registry = createRegistry({ now: clock.read, thresholds: {} });
-  const core = createBrokerCore({ registry, now: clock.read, brandPrefix: "[shared]", queueGraceMs: opts.queueGraceMs ?? 120_000, lateResultMs: opts.lateResultMs ?? 35_000 });
+  const core = createBrokerCore({ registry, now: clock.read, brandPrefix: "[shared]", queueGraceMs: opts.queueGraceMs ?? 120_000, lateResultMs: opts.lateResultMs ?? 35_000, testLogWaitMs: opts.testLogWaitMs });
   return new Promise((resolve) => {
     core.httpServer.listen(0, "127.0.0.1", () => {
       resolve({ port: core.httpServer.address().port, core, registry, clock, close: () => core.httpServer.close() });
@@ -612,4 +612,87 @@ test("G12/K3: give_tool by a non-holder is refused with PLAYTEST_OWNED; console 
     const own = await ctx.roundTrip(A, "give_tool", { tool: "ServerStorage.Sword" }, { ok: true });
     assert.equal(own.res.broker_notice, undefined);
   } finally { ctx.close(); }
+});
+
+// ── the console during a test: the test's own log, or the Edit window's with a note ──
+const COPY = "eeeeeeee-0000-4000-8000-000000000005";
+async function brokerInTest(opts) {
+  const ctx = await sharedBroker(opts);
+  await ctx.roundTrip(A, "start_stop_play", { mode: "start_play" }, { result: "Play mode started" });
+  ctx.addCopy = () => ctx.registry.upsertStudio({ studioId: COPY, label: "Game", side: "play_server", parentId: STUDIO }, ctx.clock.read());
+  ctx.copyQueue = () => ctx.core._internals.cmdQueue(COPY).pending;
+  return ctx;
+}
+
+test("console in a test: a copy that hasn't polled for a few seconds still gets it", async () => {
+  const ctx = await brokerInTest();
+  try {
+    ctx.addCopy();
+    ctx.clock.adv(4_000); // commands in a real test take 1-4 s, so polls are this far apart
+    ctx.registry.touchStudio(STUDIO, ctx.clock.read());
+    const p = ctx.submit(A, "get_console_output", { lines: 5 });
+    await waitFor(() => ctx.copyQueue().length + ctx.pending().length > 0);
+    assert.equal(ctx.pending().length, 0, "not sent to the Edit window");
+    const cmd = (await req(ctx.port, { path: "/studio/poll", headers: { "x-studio-id": COPY, "x-studio-side": "play_server", "x-studio-parent": STUDIO } })).json;
+    await req(ctx.port, { method: "POST", path: `/studio/result/${cmd.id}`, headers: { "x-studio-id": COPY }, body: { messages: [], from: "play server" } });
+    const r = (await p).json;
+    assert.equal(r.from, "play server");
+    assert.equal(r.note, undefined);
+  } finally { ctx.close(); }
+});
+
+test("console in a test: a copy that never answers gives way to the Edit window's log, and the result says so", async () => {
+  for (const takes of [false, true]) {
+    const ctx = await brokerInTest({ testLogWaitMs: 60 });
+    try {
+      ctx.addCopy();
+      const p = ctx.submit(A, "get_console_output", { lines: 5 });
+      await waitFor(() => ctx.copyQueue().length > 0);
+      if (takes) await req(ctx.port, { path: "/studio/poll", headers: { "x-studio-id": COPY, "x-studio-side": "play_server", "x-studio-parent": STUDIO } });
+      await waitFor(() => ctx.pending().length > 0);
+      assert.equal(ctx.copyQueue().length, 0, "withdrawn from the copy");
+      const cmd = (await ctx.poll()).json;
+      assert.equal(cmd.type, "get_console_output");
+      await ctx.result(cmd.id, { messages: [] });
+      assert.match((await p).json.note, /Edit window's log/);
+    } finally { ctx.close(); }
+  }
+});
+
+test("console clear in a test: a copy that doesn't answer is an error; the Edit window's log is left alone", async () => {
+  const ctx = await brokerInTest({ testLogWaitMs: 60 });
+  try {
+    ctx.addCopy();
+    const r = (await ctx.submit(A, "get_console_output", { clear: true })).json;
+    assert.equal(r.code, "QUEUE_TIMEOUT");
+    assert.equal(ctx.pending().length, 0);
+  } finally { ctx.close(); }
+});
+
+test("console: a test the Edit window hasn't reported yet is noted; the test's own copy, named as target, is not", async () => {
+  const ctx = await sharedBroker();
+  try {
+    // the user pressed Play while the Edit window's poll (x-studio-play 0) was parked: only the copy polls
+    ctx.registry.upsertStudio({ studioId: COPY, label: "Game", side: "play_server", parentId: null }, ctx.clock.read());
+    assert.match((await ctx.roundTrip(A, "get_console_output", {}, { messages: [] })).res.note, /Edit window's log/);
+    ctx.registry.reconcilePlay(COPY, "1", ctx.clock.read());
+    const p = ctx.submit(A, "get_console_output", {}, { target: COPY });
+    await waitFor(() => ctx.core._internals.cmdQueue(COPY).pending.length > 0);
+    const cmd = (await req(ctx.port, { path: "/studio/poll", headers: { "x-studio-id": COPY, "x-studio-side": "play_server" } })).json;
+    await req(ctx.port, { method: "POST", path: `/studio/result/${cmd.id}`, headers: { "x-studio-id": COPY }, body: { messages: [], from: "play server" } });
+    const r = (await p).json;
+    assert.equal(r.from, "play server");
+    assert.equal(r.note, undefined);
+  } finally { ctx.close(); }
+});
+
+test("console: with a test but no copy yet the result says it is the Edit window's log; with no test it says nothing", async () => {
+  const ctx = await brokerInTest();
+  try {
+    assert.match((await ctx.roundTrip(A, "get_console_output", {}, { messages: [] })).res.note, /Edit window's log/);
+  } finally { ctx.close(); }
+  const idle = await sharedBroker();
+  try {
+    assert.equal((await idle.roundTrip(A, "get_console_output", {}, { messages: [] })).res.note, undefined);
+  } finally { idle.close(); }
 });
