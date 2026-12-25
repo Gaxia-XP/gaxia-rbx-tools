@@ -99,8 +99,15 @@ do
     -- A child that won't move: everything goes back.
     local stuck = tree.new("Folder", "Stuck", old)
     tree.state(stuck).locked = true
+    local create, fresh = Instance.new, nil :: any
+    Instance.new = function(class: string): any
+        fresh = create(class)
+        return fresh
+    end
     r = sync()
+    Instance.new = create
     check("sync replace that fails: said so", r.failed ~= nil and string.find(r.failed[1], "was undone", 1, true) ~= nil, r.failed and r.failed[1])
+    check("sync replace that fails: the new script is out, not destroyed", fresh.Parent == nil and not tree.state(fresh).destroyed)
     check("sync replace that fails: the old script is alone, with its children", #folder:GetChildren() == 1 and old.Parent == folder and extra.Parent == old and stuck.Parent == old)
 end
 
