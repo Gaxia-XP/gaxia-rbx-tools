@@ -66,7 +66,7 @@ test("after Flow and Codex both fail the result gives both causes; when Codex ca
   assert.equal(agyCalls().length, before);
 }));
 
-test("agy runs in a folder of its own, may read only that, and gets no commands, web, MCP servers, credits or key", () => withBoard(async ({ generate, agyCalls, agyRuns }) => {
+test("agy runs strict, in a folder of its own, without commands, web pages, MCP servers, credits, a cloud project or any key", () => withBoard(async ({ generate, agyCalls, agyRuns }) => {
   await generate("ok", { provider: "agy" }, {
     env: {
       OPENAI_API_KEY: "k", GEMINI_API_KEY: "g", GOOGLE_API_KEY: "g", ROBLOX_OPEN_CLOUD_API_KEY: "r", GH_TOKEN: "t",
@@ -79,9 +79,7 @@ test("agy runs in a folder of its own, may read only that, and gets no commands,
   for (const flag of ["--no-server", "--disable-slash-commands"]) assert.ok(args.includes(flag), flag);
   const { permissions, ...rest } = settings;
   assert.deepEqual(rest, { agentMode: "", toolPermission: "strict", allowNonWorkspaceAccess: false, useG1Credits: false, modelProvider: "", gcp: {} });
-  assert.deepEqual(permissions.deny, ["command(*)", "execute_url(*)", "read_url(*)", "mcp(*)"]);
-  assert.equal(permissions.allow.length, 1);
-  assert.match(permissions.allow[0], /^read_file\([^*\\]*\/gaxia-agy-\w+\)$/);
+  assert.deepEqual(permissions, { deny: ["command(*)", "execute_url(*)", "read_url(*)", "mcp(*)"] });
   assert.notEqual(cwd, process.cwd());
   assert.equal(existsSync(cwd), false, "its folder is removed");
 }));
