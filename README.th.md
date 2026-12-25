@@ -1,6 +1,23 @@
-# Gaxia RBX Tools (v8.16.0)
+# Gaxia RBX Tools (v8.17.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.17.0 — แผงแอดมินพร้อมใช้ และ undo คืนของที่ลบได้
+
+- **skill ใหม่ `admin-panel`:** แผงแอดมินสำเร็จรูปสำหรับทุกเกม มียศและสิทธิ์ 30 คำสั่ง และ 4 หน้าตา สั่ง `script install kit="admin-panel"` แล้วกด Play ได้เลย ปุ่มเปิดคือ F4 สั่งได้จาก server ในเครื่องเท่านั้น (#164, #250)
+- **skill ใหม่ `previewing-game-scenes`:** ทำภาพฉากจากมุมกล้องของผู้เล่นกับแผนผังจากด้านบน ให้เลือกก่อนเริ่มสร้างใน Studio ต้องมี Blender (#198)
+- **ชุดแจ้งเตือนสไตล์ studs:** ภาพ ไอคอน และ component `StudNotify` พร้อมใช้ อยู่ใน `ui-handbook` รูปยังไม่ได้อยู่บน Roblox ต้องอัปโหลดเองก่อนใช้ (#248)
+- **undo คืนของที่หายได้:** undo หลัง `build group`, การลบ และ `csg` ได้ชิ้นส่วนกลับมา จากเดิมที่หายไปเลย (#250)
+- **เทสต์ใน Studio แม่นขึ้น:** `playtest stop` หยุดเฉพาะเทสต์ของหน้าต่างที่สั่ง รวมถึงเทสต์ที่กด Play เอง และ `playtest console` อ่าน log ของเทสต์ที่กำลังรัน ถ้าอ่านไม่ได้จะบอกว่าเป็น log ของหน้า Edit (#250, #251)
+- **`script lint` และ `script typecheck` กับเกมใหญ่:** อ่านเกมที่มีสคริปต์รวมเกิน 1 MB ได้แล้ว (#250)
+- **ข้อแก้อื่น:** `build scatter` วางของลงใน `Workspace` ได้ และ `view screenshot` ระหว่างเทสต์ใช้ภาพทั้งหน้าต่างแทนเมื่อถ่ายแบบปกติไม่ได้ (#250)
+- **`design generate`:** เปลี่ยนโมเดลเริ่มต้นเป็น `gpt-image-2.6-flare` และ `gemini-nano-banana-3` เพราะ `gpt-image-1` ปิดไปแล้ว (#247)
+- **Claude ไม่ข้ามเครื่องมือเงียบ ๆ:** ถ้าเครื่องมือใช้ไม่ได้ จะบอกคุณและให้เลือกก่อนใช้วิธีที่ด้อยกว่า (#246)
+- **สำหรับคนแก้ plugin นี้:** โค้ดของ plugin ใน Studio แยกเป็นส่วนใน `plugin/src/` แล้วรวมด้วย `node plugin/build.mjs` ส่วน `server/lib` กับ `server/test` จัดเป็นโฟลเดอร์ตามงาน (#243, #245)
+- **ยังไม่ได้แก้:** undo ยังอาจไม่คืนของเดิมหลัง `uikit retheme`, `script sync` ที่เปลี่ยนชนิดสคริปต์ และ `mesh create` แบบ `replace: true`
+- **ยังไม่ได้ทดสอบ:** `design generate` กับ API จริง, แผงแอดมินบนมือถือและกับผู้เล่นจริงหลายคน, เทสต์ในเกมที่ publish แล้ว, macOS และโหมด Server & Clients
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วรัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) และ reload plugin ใน Studio ถ้าใช้ตัวกลาง ให้ติดตั้งซ้ำด้วย ไม่อย่างนั้น `playtest console` จะยังทำงานแบบเดิม จากนั้นเปิดแอป Claude ใหม่ add-on ของ Blender เปลี่ยนแค่เลขรุ่น
 
 ### v8.16.0 — ส่งของในเกมจาก client ไป server ผ่าน Net ได้
 
