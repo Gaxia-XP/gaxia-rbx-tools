@@ -30,12 +30,14 @@ const SETTINGS = {
   permissions: { deny: ["command(*)", "execute_url(*)", "read_url(*)", "mcp(*)"] },
 };
 
-const agyHome = (env) => join(env.USERPROFILE || env.HOME || homedir(), ".gemini");
+const userHome = (env) => env.USERPROFILE || env.HOME || homedir();
 
 /** How to start agy: {exe, args}, or null when it isn't installed. */
 export function findAgy(env = process.env, platform = process.platform) {
   const name = platform === "win32" ? "agy.exe" : "agy";
-  const dirs = [...(env.PATH ?? env.Path ?? "").split(delimiter).filter(Boolean), join(agyHome(env), "bin")];
+  // A program that a desktop app starts may have a PATH without the folder of agy's installer.
+  const installed = platform !== "win32" ? [join(userHome(env), ".local", "bin")] : env.LOCALAPPDATA ? [join(env.LOCALAPPDATA, "agy", "bin")] : [];
+  const dirs = [...(env.PATH ?? env.Path ?? "").split(delimiter).filter(Boolean), ...installed, join(userHome(env), ".gemini", "bin")];
   const exe = dirs.map((d) => join(d, name)).find((f) => existsSync(f));
   return exe ? { exe, args: [] } : null;
 }
@@ -50,11 +52,13 @@ export async function agyImage({ prompt, shape, references = [] }, deps = {}) {
   if (!agy) throw new Error("the Antigravity CLI (agy) wasn't found on this computer");
   if (references.length > MAX_REFERENCES || references.some((r) => !/^\.(png|jpg|webp)$/.test(r.ext))) throw new Error(`agy takes at most ${MAX_REFERENCES} references (PNG, JPEG or WebP)`);
   const env = Object.fromEntries(Object.entries(withoutSecrets(from)).filter(([name]) => !GOOGLE_SETTING.test(name)));
+  env.AGY_CLI_DISABLE_AUTO_UPDATE = "true"; // else a run can leave agy's updater behind
   return inOwnFolder("gaxia-agy-", async (cwd) => {
     // Without a sign-in agy would open one in the browser. What it prints names the account, so it isn't repeated.
     const login = await runCli("agy", agy, ["login", "--status"], { env, cwd, timeoutMs: LOGIN_TIMEOUT_MS });
     if (login.late) throw new Error(login.late);
-    if (login.code !== 0) throw new Error("agy is not signed in: the user runs `agy login` in a terminal");
+    if (login.code === 1) throw new Error("agy is not signed in: the user runs `agy login` in a terminal");
+    if (login.code !== 0) throw new Error(`agy couldn't check its sign-in: ${login.stderr.trim().slice(-400) || "it gave no reason"}`);
     if (!/\(Google OAuth\)/i.test(login.stdout)) throw new Error("agy isn't signed in with a Google plan, so an image could be billed per use");
     const settings = join(cwd, "settings.json");
     writeFileSync(settings, JSON.stringify(SETTINGS));
@@ -76,10 +80,10 @@ export async function agyImage({ prompt, shape, references = [] }, deps = {}) {
     try { result = JSON.parse(stdout); } catch { /* stderr says why */ }
     // agy saves every image in a folder named after the conversation.
     const id = result.conversation_id;
-    const bytes = CONVERSATION_ID.test(id || "") ? newestImage(join(agyHome(from), "antigravity-cli", "brain", id)) : null;
+    const bytes = CONVERSATION_ID.test(id || "") ? newestImage(join(userHome(from), ".gemini", "antigravity-cli", "brain", id)) : null;
     // agy's own words about a refused tool advise switching the permissions off.
-    const refused = /required the "([^"]+)" permission/.exec(stderr)?.[1];
-    if (!bytes) throw new Error(`agy made no image: ${(result.error || result.response)?.slice(0, 400).trim() || (refused && `it wanted the ${refused} permission, which it doesn't get here`) || stderr.trim().slice(-400) || "it gave no reason"}`);
+    const refused = /headless mode cannot prompt for/.test(stderr);
+    if (!bytes) throw new Error(`agy made no image: ${(result.error || result.response)?.slice(0, 400).trim() || (refused && "it wanted a permission that it doesn't get here") || stderr.trim().slice(-400) || "it gave no reason"}`);
     return bytes;
   });
 }

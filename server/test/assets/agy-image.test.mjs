@@ -75,6 +75,7 @@ test("agy runs strict, in a folder of its own, without commands, web pages, MCP 
   });
   const [{ args, settings, cwd }] = agyRuns();
   assert.deepEqual(agyCalls().map((c) => c.keys), [[], []]);
+  assert.deepEqual(agyCalls().map((c) => c.updates), [false, false], "no updater is left behind");
   assert.ok(!args.some((a) => a.includes("dangerously")));
   for (const flag of ["--no-server", "--disable-slash-commands"]) assert.ok(args.includes(flag), flag);
   const { permissions, ...rest } = settings;
@@ -105,7 +106,10 @@ test("an agy that can't make the image is an error that says why, never a switch
     ["signed-out", /agy login/],
     ["cloud", /isn't signed in with a Google plan/],
     ["refused", /I can't make that picture/],
-    ["asked", /it wanted the read_file permission, which it doesn't get here/],
+    ["asked", /it wanted a permission that it doesn't get here/],
+    ["asked-two", /it wanted a permission that it doesn't get here/],
+    ["asked-approval", /it wanted a permission that it doesn't get here/],
+    ["no-status", /couldn't check its sign-in.*flag provided but not defined/],
     ["old", /flag provided but not defined/],
     ["odd-id", /made no image/],
   ];
@@ -117,7 +121,7 @@ test("an agy that can't make the image is an error that says why, never a switch
     assert.match(text, why, kind);
     assert.match(text, /No API key was used\. Tell the user/, kind);
     assert.doesNotMatch(text, /player@example\.com|dangerously/, kind);
-    if (["signed-out", "cloud"].includes(kind)) assert.equal(agyRuns().length, before, `${kind} never starts a run`);
+    if (["signed-out", "cloud", "no-status"].includes(kind)) assert.equal(agyRuns().length, before, `${kind} never starts a run`);
   }
   const hung = await generate("hang", {}, { deps: { agyTimeoutMs: 1500 } });
   assert.match(hung.text, /agy gave no answer/);
@@ -130,7 +134,7 @@ test("without agy on this computer the error is Codex's alone, unless agy was na
   assert.match((await generate("ok", { provider: "agy" }, { deps: { agy: null } })).text, /agy.*wasn't found/);
 }));
 
-test("findAgy looks in PATH, then in agy's own folder", () => {
+test("findAgy looks in PATH, then where agy's installers put it", () => {
   const dir = mkdtempSync(join(tmpdir(), "gaxia-agy-find-"));
   try {
     const own = join(dir, ".gemini", "bin");
@@ -142,6 +146,14 @@ test("findAgy looks in PATH, then in agy's own folder", () => {
     assert.deepEqual(findAgy({ PATH: bin, USERPROFILE: dir }, "win32"), { exe: join(bin, "agy.exe"), args: [] });
     assert.deepEqual(findAgy({ PATH: "", USERPROFILE: dir }, "win32"), { exe: join(own, "agy.exe"), args: [] });
     assert.deepEqual(findAgy({ PATH: "", HOME: dir }, "linux"), { exe: join(own, "agy"), args: [] });
+    const local = join(dir, "local");
+    const unix = join(dir, "unix");
+    for (const [d, name] of [[join(local, "agy", "bin"), "agy.exe"], [join(unix, ".local", "bin"), "agy"]]) {
+      mkdirSync(d, { recursive: true });
+      writeFileSync(join(d, name), "");
+    }
+    assert.deepEqual(findAgy({ PATH: "", LOCALAPPDATA: local, USERPROFILE: join(dir, "none") }, "win32"), { exe: join(local, "agy", "bin", "agy.exe"), args: [] });
+    assert.deepEqual(findAgy({ PATH: "", HOME: unix }, "darwin"), { exe: join(unix, ".local", "bin", "agy"), args: [] });
     assert.equal(findAgy({ PATH: "", HOME: join(dir, "none"), USERPROFILE: join(dir, "none") }, "linux"), null);
   } finally {
     rmSync(dir, { recursive: true, force: true });
