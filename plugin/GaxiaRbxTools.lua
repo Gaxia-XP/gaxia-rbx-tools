@@ -16477,12 +16477,13 @@ do
                         made = fresh
                         made.Name = names[#names]
                         syncCarry(target, made)
+                        -- In the place first: undo loses what was moved into a script that wasn't there yet.
+                        made.Parent = parent
                         for _, child in target:GetChildren() do
                             child.Parent = made
                             table.insert(carried, child)
                         end
                         syncDetach(target)
-                        made.Parent = parent
                     end)
                     if okSwap then
                         return true
@@ -16503,9 +16504,7 @@ do
                             made.Parent = parent
                         end)
                     elseif made then
-                        pcall(function()
-                            made:Destroy()
-                        end)
+                        pcall(syncDetach, made)
                     end
                     if stranded then
                         error(`replace failed and was only partly undone: {tostring(swapErr)}. Some children couldn't go back into the old script, so they are under a second {op.class} also named {names[#names]} beside it in {syncLabel(syncNames(parent :: Instance))}: a person must move them back into the old script and delete that copy.`, 0)
@@ -21145,6 +21144,8 @@ handlers.kit_retheme = function(payload)
     local prefix = kitPathOf(oldRoot) :: string
     local ok, result = pcall(withRecording, "UI kit retheme", function()
         local inst = kitMake(r.nodes)
+        -- In the place first: undo loses what was moved into a tree that wasn't there yet.
+        inst.Parent = container
         local kept, lost = {}, {}
         for _, e in ipairs(edits) do
             local rel = string.sub(e.path, #prefix + 2)
@@ -21152,7 +21153,7 @@ handlers.kit_retheme = function(payload)
                 -- Deleted by hand: gone from the new tree too.
                 local twin = kitFind(inst, rel)
                 if twin then
-                    twin:Destroy()
+                    twin.Parent = nil -- undoable, unlike Destroy()
                 end
                 table.insert(kept, e)
                 continue
@@ -21175,7 +21176,6 @@ handlers.kit_retheme = function(payload)
             table.insert(if moved then kept else lost, e)
         end
         oldRoot.Parent = nil
-        inst.Parent = container
         local starter = game:GetService("StarterGui")
         if starter:GetAttribute("GaxiaKit_Theme") == nil then
             starter:SetAttribute("GaxiaKit_Theme", payload.theme)
@@ -30739,6 +30739,7 @@ handlers.mesh_create = function(payload)
                     inSource[cp] = true
                 end
                 local moved = 0
+                local inside: { Instance } = {}
                 for _, cp in converted do
                     for _, j in jointsOf(cp) do
                         local a, b = (j :: any).Part0, (j :: any).Part1
@@ -30766,11 +30767,16 @@ handlers.mesh_create = function(payload)
                                 wc.Enabled = was
                             end
                             if j:IsDescendantOf(src :: Instance) then
-                                j.Parent = p
+                                table.insert(inside, j)
                             end
                             moved += 1
                         end
                     end
+                end
+                -- In the place first: undo loses what was moved into a part that wasn't there yet.
+                p.Parent = parent
+                for _, j in inside do
+                    j.Parent = p
                 end
                 if moved > 0 then
                     table.insert(ctx.warnings, `moved {moved} joint(s) between {pathOf(src :: Instance)} and other parts onto the new part`)
