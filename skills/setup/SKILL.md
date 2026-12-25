@@ -112,6 +112,8 @@ again; `studio status` has a `hint` while the companion is older than the server
 
 `design generate` uses the Codex CLI on the user's ChatGPT plan: `npm install -g @openai/codex`,
 then the user runs `codex login`. `codex login status` must say "Logged in using ChatGPT".
+A user with a Google Flow script of their own sets `ROBLOX_MCP_FLOW_CLI` to its path (how it is
+run: README, Configuration): it then comes first, and Codex when it can't.
 To pay per image instead, the user sets `OPENAI_API_KEY` (GPT Image) or `GEMINI_API_KEY`
 (Gemini image) and `ROBLOX_MCP_IMAGE_PROVIDER` (`openai` or `gemini`) in the environment that
 launches Claude Code; a key alone is never used. Without either, the design tool still

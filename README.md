@@ -285,6 +285,7 @@ Start the server through `launch.mjs`, which installs npm dependencies on first 
 | `ROBLOX_MCP_TOOLSETS` | `all` | Expose only some tools. See [Toolsets](#toolsets). |
 | `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` / `ROBLOX_OPEN_CLOUD_CREATOR_TYPE` | — | Open Cloud uploads: `asset upload`/`import`, `animation publish`. `monetize` needs only the key, with scopes `developer-product:read`/`write`, `game-pass:read`/`write`, and `universe.place:write` for the experience. On Windows, when the server is started with none of the three, it reads them from the Windows user environment; setting one, even to an empty value, turns that off. |
 | `ROBLOX_MCP_REFS_DIR` | `%LOCALAPPDATA%\Roblox-MCP\refs` | Where `design` keeps references and concepts |
+| `ROBLOX_MCP_FLOW_CLI` | — | Full path of a script of your own that makes pictures with Google Flow. When set, `design generate` tries it first and the Codex CLI when it can't. It is run as `node <path> image --size 1k --ratio <1:1, 3:2 or 2:3> --count 1 [--ref <image>] --out <folder> "<prompt>"`. It saves the picture in the folder and exits with 0, or prints why it can't and exits with another code; "unusual activity" or "daily limit" in that text stops it for a day. Automating Flow can get the Google account limited |
 | `OPENAI_API_KEY` / `GEMINI_API_KEY` | — | Pay-per-image alternatives to Codex for `design generate`, used only when named (`provider`, or `ROBLOX_MCP_IMAGE_PROVIDER` as the default) |
 
 The full list, including the Blender and multi-session variables, is in [skills/orchestrator/references/multi-studio.md](skills/orchestrator/references/multi-studio.md).
@@ -313,6 +314,7 @@ The plugin executes whatever the server sends it, including arbitrary Luau via `
 | MCP client shows the server failed to connect / timed out | Plugin: run `/gaxia-rbx-tools:setup` (it pre-installs dependencies), then reconnect in `/mcp`. Manual: make sure `npm install` ran in `server/`. If the repo is on a cloud-synced drive, move it to a local disk. |
 | Plugin can't connect (401) after changing the token | Server and plugin tokens differ. Re-run `.\sync-plugin.ps1` and reload the plugin. |
 | `design generate` says Codex wasn't found or isn't signed in | `npm install -g @openai/codex`, then `codex login` with your ChatGPT account. At its usage limit, the message says when it resets. `design fetch` and `design sketch` need neither. |
+| `design generate` says Flow refused | Flow answered "unusual activity" or a daily limit, so every session leaves it alone for a day and Codex makes the pictures. To allow it sooner, delete `%LOCALAPPDATA%\Roblox-MCP\flow-refused.txt` yourself. |
 | Imported meshes have no colors | Without Open Cloud keys, `asset import` brings geometry only. Add the keys, or color it with `mesh edit` (`paint`, `gradient`). |
 | `mesh` parts show as boxes | The shown mesh lasts the Studio session. After reopening the place, run `mesh restore`. Playtests and live games need `mesh publish` (it uploads a Mesh asset). |
 

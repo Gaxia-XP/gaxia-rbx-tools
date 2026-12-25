@@ -19,7 +19,7 @@ async function generate(kind, args = {}, { env = {}, deps = {}, board } = {}) {
     board?.(join(dir, "refs"));
     const r = await designGenerate({ prompt: "low-poly ice dragon", name: "dragon", ...args }, {
       dir: join(dir, "refs"),
-      env: { ...process.env, CODEX_HOME: join(dir, "codex"), FAKE_CODEX: kind, FAKE_CODEX_LOG: file, ...env },
+      env: { ...process.env, ROBLOX_MCP_FLOW_CLI: "", ROBLOX_MCP_IMAGE_PROVIDER: "", CODEX_HOME: join(dir, "codex"), FAKE_CODEX: kind, FAKE_CODEX_LOG: file, ...env },
       codex: FAKE, fetchImpl: neverFetch, ...deps,
     });
     const calls = existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : [];

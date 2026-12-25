@@ -8,18 +8,17 @@
  * read-only sandbox, no way to run commands, and none of the user's config.toml, MCP
  * servers, hooks, command rules or ChatGPT connectors (mail, drive, …). Only the
  * user's AGENTS.md and skills still load.
- * API keys and tokens are left out of its environment, which also keeps it on the
- * plan: with CODEX_API_KEY set it would bill that key instead.
+ * API keys and tokens are left out of its environment (image-cli.mjs), which also
+ * keeps it on the plan: with CODEX_API_KEY set it would bill that key instead.
  */
-import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
+import { inOwnFolder, runCli, withoutSecrets } from "./image-cli.mjs";
 
 const TIMEOUT_MS = 5 * 60_000;   // an image takes about a minute
 const LOGIN_TIMEOUT_MS = 20_000;
 const MAX_REFERENCES = 5;        // the image tool's own limit
-const SECRET = /KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|^OPENAI_|^ROBLOX_|^BLENDER_MCP_/i;
 const THREAD_ID = /^[0-9a-f-]{36}$/i;
 const EXEC_ARGS = [
   "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only",
@@ -47,26 +46,6 @@ export function findCodex(env = process.env, platform = process.platform) {
   return null;
 }
 
-function run(codex, args, { env, cwd, input = "", timeoutMs }) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(codex.exe, [...codex.args, ...args], { env, cwd, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
-    const timer = setTimeout(() => {
-      // npm's launcher takes the program down with it: it passes the signal on, or on Windows its job ends.
-      child.kill();
-      reject(new Error(`Codex gave no answer in ${Math.round(timeoutMs / 1000)} s`));
-    }, timeoutMs);
-    child.on("error", (e) => { clearTimeout(timer); reject(new Error(`Codex didn't start: ${e.message}`)); });
-    if (!child.stdout) return; // out of file handles: "error" follows
-    let stdout = "";
-    let stderr = "";
-    child.stdout.setEncoding("utf8").on("data", (d) => { stdout += d; });
-    child.stderr.setEncoding("utf8").on("data", (d) => { stderr = (stderr + d).slice(-2000); });
-    child.stdin.on("error", () => {}); // it ended before reading: "close" tells
-    child.on("close", () => { clearTimeout(timer); resolve({ stdout, stderr }); });
-    child.stdin.end(input);
-  });
-}
-
 // The thread's id, and what Codex said about it: the failure, else its last message.
 function readEvents(stdout) {
   let thread, failure, message;
@@ -85,7 +64,8 @@ function readEvents(stdout) {
 async function planSignIn(codex, options) {
   let first;
   for (const store of ["file", "keyring"]) {
-    const { stdout, stderr } = await run(codex, ["login", "status", "-c", `cli_auth_credentials_store=${store}`], options);
+    const { stdout, stderr, late } = await runCli("Codex", codex, ["login", "status", "-c", `cli_auth_credentials_store=${store}`], options);
+    if (late) throw new Error(late);
     const status = `${stdout}\n${stderr}`.trim();
     if (/logged in using chatgpt/i.test(status)) return store;
     first ??= status;
@@ -114,9 +94,8 @@ export async function codexImage({ prompt, shape, references = [] }, deps = {}) 
   const codex = deps.codex !== undefined ? deps.codex : findCodex(from);
   if (!codex) throw new Error("the Codex CLI wasn't found on this computer (npm install -g @openai/codex, then codex login)");
   if (references.length > MAX_REFERENCES) throw new Error(`Codex takes at most ${MAX_REFERENCES} references`);
-  const env = Object.fromEntries(Object.entries(from).filter(([name]) => !SECRET.test(name)));
-  const cwd = mkdtempSync(join(tmpdir(), "gaxia-codex-"));
-  try {
+  const env = withoutSecrets(from);
+  return inOwnFolder("gaxia-codex-", async (cwd) => {
     const store = await planSignIn(codex, { env, cwd, timeoutMs: LOGIN_TIMEOUT_MS });
     const files = references.map((r, i) => {
       const file = join(cwd, `reference-${i + 1}${r.ext}`);
@@ -130,13 +109,11 @@ export async function codexImage({ prompt, shape, references = [] }, deps = {}) 
       `The picture:\n${prompt}`,
     ].filter(Boolean).join("\n\n");
     const args = ["exec", ...files.flatMap((f) => ["-i", f]), ...EXEC_ARGS, "-c", `cli_auth_credentials_store=${store}`, "-"];
-    const { stdout, stderr } = await run(codex, args, { env, cwd, input, timeoutMs: deps.codexTimeoutMs ?? TIMEOUT_MS });
+    const { stdout, stderr, late } = await runCli("Codex", codex, args, { env, cwd, input, timeoutMs: deps.codexTimeoutMs ?? TIMEOUT_MS });
+    if (late) throw new Error(late);
     const { thread, said } = readEvents(stdout);
     const bytes = newestImage(from, thread);
     if (!bytes) throw new Error(`Codex made no image: ${said?.slice(0, 400) || stderr.trim().slice(-400) || "it gave no reason"}`);
     return bytes;
-  } finally {
-    // A process that was just stopped can hold the folder for a moment.
-    try { rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* the system cleans its temp folder */ }
-  }
+  });
 }

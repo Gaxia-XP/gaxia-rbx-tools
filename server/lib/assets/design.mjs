@@ -1,8 +1,8 @@
 /**
  * server/lib/assets/design.mjs
  * The `design` tool: a local reference board. Fetches images (or a page's main
- * images) from the web, generates concept images (the user's Codex CLI; OpenAI
- * or Gemini with an API key), draws sketches and pixel art
+ * images) from the web, generates concept images (the user's Flow program and
+ * Codex CLI; OpenAI or Gemini with an API key), draws sketches and pixel art
  * (lib/studio/png.mjs), and keeps everything in
  * ROBLOX_MCP_REFS_DIR with a small manifest so the model can refer back by name.
  *
@@ -24,6 +24,7 @@ import zlib from "node:zlib";
 import { pipeline } from "node:stream";
 import { renderPixels, renderShapes, sniffImageType, imageSize } from "../studio/png.mjs";
 import { codexImage } from "./codex-image.mjs";
+import { flowImage } from "./flow-image.mjs";
 
 const MAX_DOWNLOAD = 12 * 1024 * 1024;      // bytes per file
 const FETCH_TIMEOUT_MS = 20_000;            // per request, headers and body
@@ -415,18 +416,22 @@ export async function designFetch(a, deps = {}) {
   };
 }
 
-// Codex makes images on the user's ChatGPT plan. An API key bills every image, so one
-// that happens to be set is never used until someone names its provider.
+// Flow comes first for a user who set its program up, with Codex (on their ChatGPT plan)
+// behind it. An API key bills every image, so one that happens to be set is never used
+// until someone names its provider. A provider that was named has no backup.
 export function pickProvider(explicit, env = process.env) {
   const want = (explicit || env.ROBLOX_MCP_IMAGE_PROVIDER || "").toLowerCase();
   const openai = (env.OPENAI_API_KEY || "").trim();
   const gemini = (env.GEMINI_API_KEY || env.GOOGLE_API_KEY || "").trim();
   if (want === "openai") return openai ? { provider: "openai", key: openai } : { error: "OPENAI_API_KEY is not set" };
   if (want === "gemini") return gemini ? { provider: "gemini", key: gemini } : { error: "GEMINI_API_KEY is not set" };
-  return { provider: "codex" };
+  const script = (env.ROBLOX_MCP_FLOW_CLI || "").trim();
+  if (want === "flow") return script ? { provider: "flow", script } : { error: "ROBLOX_MCP_FLOW_CLI is not set" };
+  return script && want !== "codex" ? { provider: "flow", script, backup: "codex" } : { provider: "codex" };
 }
 
 const shapeOf = (size) => (size === "1536x1024" ? "landscape 3:2" : size === "1024x1536" ? "portrait 2:3" : "square 1:1");
+const ratioOf = (size) => shapeOf(size).split(" ")[1];
 
 // The bytes of saved board images. Only those go to a provider, never other files.
 function boardImages(names, dir) {
@@ -476,14 +481,24 @@ export async function designGenerate(a, deps = {}) {
   const dir = deps.dir || refsDir(env);
   const pick = pickProvider(a.provider, env);
   if (pick.error) return fail(`design generate: ${pick.error}`);
-  let bytes, mime, note;
+  let { provider } = pick;
+  let bytes, mime, note, flowError;
   try {
-    if (pick.provider === "codex") {
-      const references = boardImages(a.references, dir);
+    const references = provider === "openai" ? [] : boardImages(a.references, dir); // OpenAI's request takes none
+    if (provider === "flow") {
+      try {
+        bytes = await flowImage({ script: pick.script, prompt: a.prompt, ratio: ratioOf(a.size), references }, { ...deps, env });
+      } catch (e) {
+        if (!pick.backup) throw e;
+        flowError = e.message.replace(/[.\s]+$/, "");
+        provider = pick.backup;
+      }
+    }
+    if (provider === "codex") {
       const odd = references.findIndex((r) => !VIEWABLE.has(r.mime)); // Codex would leave it out without a word
       if (odd >= 0) throw new Error(`Codex can't read the reference ${a.references[odd]} (${references[odd].mime}); it takes PNG, JPEG, GIF and WebP`);
       bytes = await codexImage({ prompt: a.prompt, shape: shapeOf(a.size), references }, deps);
-    } else if (pick.provider === "openai") {
+    } else if (provider === "openai") {
       const req = buildOpenAIRequest(a.prompt, a.size, env);
       const res = await fetchImpl(req.url, {
         method: "POST",
@@ -496,8 +511,8 @@ export async function designGenerate(a, deps = {}) {
       if (!b64) throw new Error("OpenAI returned no image");
       bytes = Buffer.from(b64, "base64");
       note = json?.data?.[0]?.revised_prompt;
-    } else {
-      const req = buildGeminiRequest(a.prompt, a.size, boardImages(a.references, dir), env);
+    } else if (provider === "gemini") {
+      const req = buildGeminiRequest(a.prompt, a.size, references, env);
       const res = await fetchImpl(req.url, {
         method: "POST",
         headers: { "x-goog-api-key": pick.key, "content-type": "application/json" },
@@ -517,12 +532,13 @@ export async function designGenerate(a, deps = {}) {
       note = parts.map((p) => p.text).filter(Boolean).join(" ").slice(0, 300) || undefined;
     }
   } catch (e) {
-    if (pick.provider !== "codex") return fail(`design generate: ${e.message}`);
-    return fail(`design generate: ${e.message.replace(/[.\s]+$/, "")}. No API key was used. Tell the user the cause and the other ways to get the image first (a subagent: report it); design fetch and design sketch are weaker stand-ins. provider=openai or gemini bills their API key per image: only when they pick it.`);
+    if (pick.key) return fail(`design generate: ${e.message}`);
+    return fail(`design generate: ${flowError ? `${flowError}. ` : ""}${e.message.replace(/[.\s]+$/, "")}. No API key was used. Tell the user the cause and the other ways to get the image first (a subagent: report it); design fetch and design sketch are weaker stand-ins. provider=openai or gemini bills their API key per image: only when they pick it.`);
   }
   mime = sniffImageType(bytes) || "image/png";
-  const entry = saveRef({ bytes, mime, name: a.name || a.prompt.slice(0, 40), source: `${pick.provider}: ${a.prompt.slice(0, 200)}`, note: a.note, kind: "concept" }, dir);
-  return { content: [text({ saved: describeEntry(entry, { provider: pick.provider, model_note: note }) }), ...viewBlocks([entry])] };
+  const entry = saveRef({ bytes, mime, name: a.name || a.prompt.slice(0, 40), source: `${provider}: ${a.prompt.slice(0, 200)}`, note: a.note, kind: "concept" }, dir);
+  const fallback = flowError && `${flowError}, so Codex made this one on the ChatGPT plan. Tell the user why (a subagent: report it).`;
+  return { content: [text({ saved: describeEntry(entry, { provider, fallback, model_note: note }) }), ...viewBlocks([entry])] };
 }
 
 export function designSketch(a, deps = {}) {
