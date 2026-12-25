@@ -1,0 +1,81 @@
+/**
+ * server/lib/assets/agy-image.mjs
+ * Images from the Antigravity CLI (agy). They count toward the user's Google plan, so
+ * there is no API key and no bill per image.
+ *
+ * agy is an agent, and a prompt or a reference from the web can carry instructions for
+ * it. So each run gets an empty folder of its own and settings of its own: strict mode,
+ * where what needs a yes is refused because nobody can answer, one folder it may read,
+ * and no commands, web pages or MCP servers. The user's own agy rules and hooks still load.
+ * It stays on the plan: no AI credits, no key, and neither a setting nor a variable that
+ * would make it use a Google Cloud project.
+ */
+import { existsSync, realpathSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { delimiter, join } from "node:path";
+import { inOwnFolder, newestImage, runCli, withoutSecrets } from "./image-cli.mjs";
+
+const PRINT_TIMEOUT = "5m";       // an image takes about 40 seconds
+const TIMEOUT_MS = 5.5 * 60_000;  // for one that doesn't stop by itself
+const LOGIN_TIMEOUT_MS = 20_000;
+const MAX_REFERENCES = 3;         // the image tool's own limit
+const CONVERSATION_ID = /^[0-9a-f-]{36}$/i;
+const GOOGLE_SETTING = /^(AGY|ANTIGRAVITY|GEMINI|GOOGLE|CLOUDSDK)_/i;
+
+const agyHome = (env) => join(env.USERPROFILE || env.HOME || homedir(), ".gemini");
+
+/** How to start agy: {exe, args}, or null when it isn't installed. */
+export function findAgy(env = process.env, platform = process.platform) {
+  const name = platform === "win32" ? "agy.exe" : "agy";
+  const dirs = [...(env.PATH ?? env.Path ?? "").split(delimiter).filter(Boolean), join(agyHome(env), "bin")];
+  const exe = dirs.map((d) => join(d, name)).find((f) => existsSync(f));
+  return exe ? { exe, args: [] } : null;
+}
+
+const settingsFor = (folder) => ({
+  agentMode: "", toolPermission: "strict", allowNonWorkspaceAccess: false, useG1Credits: false, modelProvider: "", gcp: {},
+  permissions: { allow: [`read_file(${folder.replaceAll("\\", "/")})`], deny: ["command(*)", "execute_url(*)", "read_url(*)", "mcp(*)"] },
+});
+
+/**
+ * Makes one image and returns its bytes; throws an Error that says why it can't.
+ * `references`: [{bytes, ext}]. deps (tests): env, agy, agyTimeoutMs.
+ */
+export async function agyImage({ prompt, shape, references = [] }, deps = {}) {
+  const from = deps.env || process.env;
+  const agy = deps.agy !== undefined ? deps.agy : findAgy(from);
+  if (!agy) throw new Error("the Antigravity CLI (agy) wasn't found on this computer");
+  if (references.length > MAX_REFERENCES || references.some((r) => !/^\.(png|jpg|webp)$/.test(r.ext))) throw new Error(`agy takes at most ${MAX_REFERENCES} references (PNG, JPEG or WebP)`);
+  const env = Object.fromEntries(Object.entries(withoutSecrets(from)).filter(([name]) => !GOOGLE_SETTING.test(name)));
+  return inOwnFolder("gaxia-agy-", async (made) => {
+    const cwd = realpathSync.native(made); // the rule has to name the folder as agy sees it
+    // Without a sign-in agy would open one in the browser. What it prints names the account, so it isn't repeated.
+    const login = await runCli("agy", agy, ["login", "--status"], { env, cwd, timeoutMs: LOGIN_TIMEOUT_MS });
+    if (login.late) throw new Error(login.late);
+    if (login.code !== 0) throw new Error("agy is not signed in: the user runs `agy login` in a terminal");
+    if (!/\(Google OAuth\)/i.test(login.stdout)) throw new Error("agy isn't signed in with a Google plan, so an image could be billed per use");
+    const settings = join(cwd, "settings.json");
+    writeFileSync(settings, JSON.stringify(settingsFor(cwd)));
+    const files = references.map((r, i) => {
+      const file = join(cwd, `reference-${i + 1}${r.ext}`);
+      writeFileSync(file, r.bytes);
+      return file;
+    });
+    const input = [
+      "Use your image generation tool to make exactly one picture, in one attempt, without checking it or making another version. Don't run commands and don't ask questions: nobody can answer here. If you can't make it, say why in one sentence.",
+      `Shape: ${shape}.`,
+      files.length ? `Reference images to give the image tool:\n${files.join("\n")}` : "",
+      `The picture:\n${prompt}`,
+    ].filter(Boolean).join("\n\n");
+    const args = ["--settings", settings, "--no-server", "--disable-slash-commands", "--print-timeout", PRINT_TIMEOUT, "--output-format", "json", "-p", input];
+    const { stdout, stderr, late } = await runCli("agy", agy, args, { env, cwd, timeoutMs: deps.agyTimeoutMs ?? TIMEOUT_MS });
+    if (late) throw new Error(late);
+    let result = {};
+    try { result = JSON.parse(stdout); } catch { /* stderr says why */ }
+    // agy saves every image in a folder named after the conversation.
+    const id = result.conversation_id;
+    const bytes = CONVERSATION_ID.test(id || "") ? newestImage(join(agyHome(from), "antigravity-cli", "brain", id)) : null;
+    if (!bytes) throw new Error(`agy made no image: ${(result.error || result.response)?.slice(0, 400).trim() || stderr.trim().slice(-400) || "it gave no reason"}`);
+    return bytes;
+  });
+}

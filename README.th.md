@@ -777,7 +777,7 @@ gaxia-rbx-tools/
 ```
 หรือสั่ง AI ให้เรียก `studio` action `status` ก็ได้
 
-ถ้าอยากให้ AI gen ภาพ concept ได้ ให้ติดตั้ง Codex CLI (`npm install -g @openai/codex`) แล้วรัน `codex login` ด้วยบัญชี ChatGPT (ไม่มีก็ยังหา reference จากเว็บและวาด sketch ได้)
+ถ้าอยากให้ AI gen ภาพ concept ได้ ให้ติดตั้ง Codex CLI (`npm install -g @openai/codex`) แล้วรัน `codex login` ด้วยบัญชี ChatGPT ถ้ามี Antigravity CLI ที่ login แล้ว (`agy login`) ระบบจะใช้แทนเมื่อ Codex ใช้ไม่ได้ (ไม่มีก็ยังหา reference จากเว็บและวาด sketch ได้)
 
 ### ตัวอย่างคำสั่ง
 

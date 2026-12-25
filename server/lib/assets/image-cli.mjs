@@ -1,10 +1,11 @@
 /**
  * server/lib/assets/image-cli.mjs
- * What the image programs on the user's computer have in common (codex-image.mjs,
- * flow-image.mjs): how one is run, in a folder of its own and without the user's keys.
+ * What the image programs on the user's computer have in common (flow-image.mjs,
+ * codex-image.mjs, agy-image.mjs): how one is run, in a folder of its own and without
+ * the user's keys.
  */
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -45,4 +46,12 @@ export async function inOwnFolder(prefix, fn) {
     // A process that was just stopped can hold the folder for a moment.
     try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* the system cleans its temp folder */ }
   }
+}
+
+/** The bytes of the newest image in a folder, or null. */
+export function newestImage(dir) {
+  if (!existsSync(dir)) return null;
+  const files = readdirSync(dir).filter((f) => /\.(png|gif|jpe?g|webp)$/i.test(f)).map((f) => join(dir, f));
+  files.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+  return files.length ? readFileSync(files[0]) : null;
 }

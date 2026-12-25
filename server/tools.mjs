@@ -738,7 +738,7 @@ const DESIGN = {
   description:
     "Local board of design references and concept images. Use before building UI, models, or maps: find references, generate or sketch a concept, and agree on it with the user.\n" +
     "• fetch: save the image at `url`, or a web page's main images, as references and show them.\n" +
-    "• generate: a concept image from `prompt`, made by the user's Google Flow program if they set one up, else or when that fails by their Codex CLI on the ChatGPT plan (takes minutes).\n" +
+    "• generate: a concept image from `prompt`, made by the user's Google Flow program if they set one up, else or when that fails by their Codex CLI on the ChatGPT plan, then agy on the Google plan (takes minutes).\n" +
     "• sketch: draw a PNG: `pixels` + `palette` for pixel art, or `shapes` " +
     "[{type: rect|circle|ellipse|line|polygon|text, x, y, w, h, r, rx, ry, points [[x,y]…], x2, y2, fill, stroke, width (stroke px), text, size}] on a `width`×`height` canvas. For wireframes, silhouettes, palettes, pixel sprites.\n" +
     "• list: saved images (name, file, source, note).\n" +
@@ -753,8 +753,8 @@ const DESIGN = {
       note: str("fetch/generate/sketch: what it is, what the user said about it."),
       prompt: str("generate: what to draw: style, view (front/side/3-4), background, colors."),
       size: { type: "string", enum: ["1024x1024", "1536x1024", "1024x1536"], description: "generate: image size (default 1024x1024); only openai takes the exact size, the others its shape." },
-      provider: { type: "string", enum: ["flow", "codex", "openai", "gemini"], description: "generate: leave out for flow, then codex. openai and gemini bill the user's API key per image: only when the user picks one." },
-      references: strs("generate: saved board images (names or paths) to guide it (flow: 1; codex: at most 5; openai ignores them); files not on the board are refused."),
+      provider: { type: "string", enum: ["flow", "codex", "agy", "openai", "gemini"], description: "generate: leave out for flow, codex, then agy. openai and gemini bill the user's API key per image: only when the user picks one." },
+      references: strs("generate: saved board images (names or paths) to guide it (flow: 1; codex: at most 5; agy: 3; openai ignores them); files not on the board are refused."),
       pixels: strs("sketch: pixel rows, one palette key per character; space or '.' = transparent."),
       palette: obj("sketch: {char: \"#RRGGBB\" or \"#RRGGBBAA\"}."),
       scale: num("sketch pixels: output pixels per pixel (default 16)."),
