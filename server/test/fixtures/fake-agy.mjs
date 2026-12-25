@@ -37,12 +37,15 @@ if (kind === "ok") {
   utimesSync(join(dir, "dragon_1.png"), 1, 1);
 }
 if (failed) process.stderr.write(`error: ${failed}\n`);
+if (kind === "asked") {
+  process.stderr.write('agy: no output produced — a tool required the "read_file" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. read_file(<target>)). Alternatively, re-run with --dangerously-skip-permissions to auto-approve all tools.\n');
+}
 if (kind === "old") {
   process.stderr.write("flag provided but not defined: -settings\n");
   process.exit(2);
 }
 console.log(JSON.stringify({
   conversation_id: id, status: failed ? "ERROR" : "SUCCESS",
-  response: failed ? "" : kind === "refused" ? "I can't make that picture." : "Generated: [dragon](file:///dragon_2.png)\n", error: failed,
+  response: failed || kind === "asked" ? "" : kind === "refused" ? "I can't make that picture." : "Generated: [dragon](file:///dragon_2.png)\n", error: failed,
 }));
 process.exit(failed ? 1 : 0);

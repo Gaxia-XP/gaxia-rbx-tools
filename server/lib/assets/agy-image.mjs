@@ -75,7 +75,9 @@ export async function agyImage({ prompt, shape, references = [] }, deps = {}) {
     // agy saves every image in a folder named after the conversation.
     const id = result.conversation_id;
     const bytes = CONVERSATION_ID.test(id || "") ? newestImage(join(agyHome(from), "antigravity-cli", "brain", id)) : null;
-    if (!bytes) throw new Error(`agy made no image: ${(result.error || result.response)?.slice(0, 400).trim() || stderr.trim().slice(-400) || "it gave no reason"}`);
+    // A refused tool ends the run, and agy's own words then advise switching the permissions off.
+    const refused = /required the "([^"]+)" permission/.exec(stderr)?.[1];
+    if (!bytes) throw new Error(`agy made no image: ${(result.error || result.response)?.slice(0, 400).trim() || (refused && `it wanted the ${refused} permission, which it doesn't get here`) || stderr.trim().slice(-400) || "it gave no reason"}`);
     return bytes;
   });
 }

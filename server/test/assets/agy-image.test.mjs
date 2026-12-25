@@ -107,6 +107,7 @@ test("an agy that can't make the image is an error that says why, never a switch
     ["signed-out", /agy login/],
     ["cloud", /isn't signed in with a Google plan/],
     ["refused", /I can't make that picture/],
+    ["asked", /it wanted the read_file permission, which it doesn't get here/],
     ["old", /flag provided but not defined/],
     ["odd-id", /made no image/],
   ];
@@ -117,7 +118,7 @@ test("an agy that can't make the image is an error that says why, never a switch
     assert.match(text, /Codex.*usage limit/, `${kind}: Codex's cause is there too`);
     assert.match(text, why, kind);
     assert.match(text, /No API key was used\. Tell the user/, kind);
-    assert.doesNotMatch(text, /player@example\.com/, kind);
+    assert.doesNotMatch(text, /player@example\.com|dangerously/, kind);
     if (["signed-out", "cloud"].includes(kind)) assert.equal(agyRuns().length, before, `${kind} never starts a run`);
   }
   const hung = await generate("hang", {}, { deps: { agyTimeoutMs: 1500 } });
