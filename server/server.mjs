@@ -46,7 +46,7 @@ import { runAssetInsert, runAssetScan } from "./lib/assets/asset-vet.mjs";
 import { labelUntrusted } from "./lib/luau/lures.mjs";
 import { runKitAudit } from "./lib/assets/kit-audit.mjs";
 import { runScriptLint } from "./lib/luau/luau-lint.mjs";
-import { burstGifSaver, captureViewport, diffViewport } from "./lib/studio/viewport-capture.mjs";
+import { burstGifSaver, captureViewport, diffViewport, inPlayNote } from "./lib/studio/viewport-capture.mjs";
 import { runScriptTypecheck } from "./lib/luau/luau-typecheck.mjs";
 import { runGaxiaInstall } from "./lib/luau/gaxia.mjs";
 import { runInstall } from "./lib/luau/kits.mjs";
@@ -297,13 +297,19 @@ async function captureTarget(studioTarget) {
 
 // view screenshot / diff: the plugin's own capture of the routed Studio's 3D view
 // (lib/studio/viewport-capture.mjs). The OS window capture below stays for `source: "window"`
-// (the whole window, with screen coordinates for playtest input) and for an older
-// plugin or Studio that can't capture.
+// (the whole window, with screen coordinates for playtest input), for an older
+// plugin or Studio that can't capture, and for a play test this Studio gives plugins no view of.
 async function pluginCapture(kind, a, studioTarget) {
   const pin = await pinnedSubmitter(studioTarget);
   if (pin.error) return { unsupported: true, error: pin.error.error || "no Studio to capture" };
   const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
-  return kind === "diff" ? diffViewport(send, a) : captureViewport(send, a, { saveGif: burstGifSaver(saveBurstGif) });
+  // Not for a cloud session: the user's whole Studio window goes there only when it is asked for.
+  const inPlay = process.env.ROBLOX_MCP_SESSION_KIND === "cloud" ? undefined : async () => {
+    const shot = await (kind === "diff" ? opWindowScreenshotDiff : opWindowScreenshot)({ ...a, region: undefined }, studioTarget);
+    if (shot.isError) throw new Error((shot.content || []).map((c) => c.text || "").join(" "));
+    return { ...shot, content: [{ type: "text", text: inPlayNote(a) }, ...(shot.content || [])] };
+  };
+  return kind === "diff" ? diffViewport(send, a, { inPlay }) : captureViewport(send, a, { saveGif: burstGifSaver(saveBurstGif), inPlay });
 }
 
 // A burst's GIF goes to a file the person can open or share.

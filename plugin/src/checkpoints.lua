@@ -468,8 +468,8 @@ end
 -- isn't identity was made.
 local function checkpointMatch(s: any): any
     local root: Instance = s.root
-    if root.Parent == nil then
-        -- deleted: an instance of its class at its path stands in
+    if not root:IsDescendantOf(game) then
+        -- deleted, or gone with an ancestor: an instance of its class at its path stands in
         local again = resolvePath(s.path)
         if not again or again == game or again.ClassName ~= root.ClassName then
             return { error = `the snapshot's root {s.path} no longer exists`, hint = "Re-create it (same path and class), then diff or restore again." }
@@ -1042,8 +1042,7 @@ local function checkpointApply(cx: any, plan: any): any
             table.insert(doomed, old)
         else
             pcall(function()
-                old.Parent = nil
-                old:Destroy()
+                old.Parent = nil -- left undestroyed, so undo can put it back
             end)
         end
         return new
@@ -1188,8 +1187,7 @@ local function checkpointApply(cx: any, plan: any): any
         end
         local n = 1 + #l:GetDescendants()
         local ok, err = pcall(function()
-            l.Parent = nil
-            l:Destroy()
+            l.Parent = nil -- left undestroyed, so undo can put it back
         end)
         if ok then
             destroyed += n
@@ -1200,7 +1198,6 @@ local function checkpointApply(cx: any, plan: any): any
     for _, old in doomed do
         pcall(function()
             old.Parent = nil
-            old:Destroy()
         end)
     end
     -- values: the root, then every pair and new instance, parents first
@@ -1258,7 +1255,7 @@ local function checkpointApply(cx: any, plan: any): any
     if next(swapped) then
         repoint(root)
         for _, l in cx.live do
-            if l.Parent ~= nil then
+            if l:IsDescendantOf(game) then -- not in what was removed: undo couldn't take that back
                 repoint(l)
             end
         end

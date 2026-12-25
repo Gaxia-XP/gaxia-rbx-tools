@@ -174,10 +174,11 @@ handlers.build_group = function(payload)
     return withRecording("MCP build group", function()
         local container = Instance.new(className)
         container.Name = tostring(payload.name or className)
+        -- In the place first: undo loses what was moved into a container that wasn't there yet.
+        container.Parent = parent
         for _, inst in ipairs(found) do
             inst.Parent = container
         end
-        container.Parent = parent
         local out: any = { path = pathOf(container), count = #found }
         if className == "Model" and payload.primary then
             local primary = primaryBefore
@@ -233,7 +234,9 @@ handlers.build_csg = function(payload)
         union.Parent = base.Parent
         if not payload.keep_originals then
             for _, p in ipairs(found) do
-                p:Destroy()
+                if p:IsDescendantOf(game) then -- not one that went with its ancestor
+                    p.Parent = nil -- undoable, unlike Destroy()
+                end
             end
         end
         return { ok = true, path = pathOf(union), bounds = boundsTable(union) }
@@ -599,9 +602,11 @@ handlers.build_scatter = function(payload)
         end
         local params = RaycastParams.new()
         params.FilterType = Enum.RaycastFilterType.Exclude
-        local exclude: { Instance } = { parent }
-        for _, t in ipairs(templates) do
-            table.insert(exclude, t)
+        -- Copies never land on what `parent` holds, unless it is Workspace, which
+        -- holds the ground too: then only the templates and this call's copies are left out.
+        local exclude: { Instance } = table.clone(templates)
+        if parent ~= workspace then
+            table.insert(exclude, parent)
         end
         params.FilterDescendantsInstances = exclude
         params.IgnoreWater = false
@@ -673,6 +678,9 @@ handlers.build_scatter = function(payload)
             end
             copy:PivotTo(CFrame.new(hit.Position + up * lift) * rot)
             copy.Parent = parent
+            if parent == workspace then
+                params:AddToFilter(copy)
+            end
             table.insert(placed, hit.Position)
         end
         for k, v in pairs(skipped) do
@@ -683,6 +691,9 @@ handlers.build_scatter = function(payload)
         local out: any = { ok = #placed > 0, placed = #placed, attempts = attempts, parent = pathOf(parent), skipped = skipped }
         if #placed < count then
             out.note = "placed fewer than asked; loosen spacing/max_slope/surfaces or widen min..max (y range must span the ground)"
+            if skipped.miss == attempts and parent ~= workspace then
+                out.note ..= `. Ground inside parent ({pathOf(parent)}) doesn't count: pass a folder that doesn't hold the ground`
+            end
         end
         return out
     end)
@@ -876,7 +887,7 @@ handlers.build_texture = function(payload)
             for _, part in ipairs(parts) do
                 for _, child in ipairs(part:GetChildren()) do
                     if child:IsA("Texture") and child.Name == name then
-                        child:Destroy()
+                        child.Parent = nil -- undoable, unlike Destroy()
                         removed += 1
                     end
                 end
@@ -923,7 +934,7 @@ handlers.build_texture = function(payload)
         for _, part in ipairs(parts) do
             for _, child in ipairs(part:GetChildren()) do
                 if child:IsA("Texture") and child.Name == name then
-                    child:Destroy()
+                    child.Parent = nil -- undoable, unlike Destroy()
                 end
             end
             if part.Transparency > 0 then

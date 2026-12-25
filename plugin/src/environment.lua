@@ -90,7 +90,7 @@ local function removeEnvironmentPart(name: string)
     if name == "clouds" then
         for _, c in ipairs(workspace.Terrain:GetChildren()) do
             if c:IsA("Clouds") then
-                c:Destroy()
+                c.Parent = nil -- undoable, unlike Destroy()
             end
         end
         return
@@ -101,7 +101,7 @@ local function removeEnvironmentPart(name: string)
     end
     for _, c in ipairs(Lighting:GetChildren()) do
         if c.ClassName == className then
-            c:Destroy()
+            c.Parent = nil -- undoable, unlike Destroy()
         end
     end
 end

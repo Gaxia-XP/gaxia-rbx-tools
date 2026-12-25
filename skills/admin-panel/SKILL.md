@@ -18,7 +18,7 @@ script install kit="admin-panel"
 This puts `ServerScriptService.AdminPanel` in the place (30 scripts). An existing copy is refused:
 ask the user before `force: true` (it overwrites the kit's own scripts; scripts they added stay).
 Then press Play: the place creator, and anyone in a Studio test, is Owner. Click the square on the
-right edge of the screen or press F2.
+right edge of the screen or press F4.
 
 Keep one copy per place, and don't rename the folder's children: the scripts find each other by path.
 `ReplicatedStorage.AdminPanel` is the kit's: when the place already has something by that name, the

@@ -2217,8 +2217,8 @@ export const RULES = [
   },
   {
     id: "too_large_to_vet", severity: "critical", kind: "capacity", applies_to: "structure",
-    why: "the asset is over the collection budget (about 6 MB), so it could not all be read",
-    fix: "reject it, or ask the user for a smaller asset",
+    why: "the asset is over the collection budget (about 900 KB of data, scripts included, which is what Studio can send at once), so it could not all be read",
+    fix: "reject it, ask the user for a smaller asset, or have them insert it in Studio and run asset kit_audit, which reads in pages",
     test: () => false,
   },
   {
@@ -2421,7 +2421,7 @@ const JUDGE_MS_PER_MB = 2000;
 
 /**
  * The judge's time budget for `input`: 5 s, plus 2 s per MB of source and
- * nodes, so a collect under the plugin's 6 MB budget can finish on a slow machine.
+ * nodes, so a big one (kit_audit judges its pages as one) can finish on a slow machine.
  */
 export function judgeBudgetMs(input) {
   let bytes = 0;

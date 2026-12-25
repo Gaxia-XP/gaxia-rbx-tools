@@ -178,7 +178,7 @@ check("restore: reply", r.ok and r.kept == 1 and r.patched == 3 and r.replaced =
 check("restore: not_restorable is a list, empty here", type(r.not_restorable) == "table" and next(r.not_restorable) == nil and r.not_restorable_hint == nil)
 check("restore: one recording, committed, and never Undo", recordings() == "begin MCP restore a|finish Commit", recordings())
 check("restore: patched in place, identity kept", f.p1.CFrame == CFrame.new(0, 1, 0) and f.p2.Color == GREEN and f.p1.Parent == f.T and f.p2.Parent == f.T)
-check("restore: the live-only part is destroyed", p4.Parent == nil and tree.state(p4).destroyed)
+check("restore: the live-only part is gone, but undo can put it back", p4.Parent == nil and not tree.state(p4).destroyed)
 check("restore: the script text, through the editor-aware writer", f.S.Source == "print(1)\n" and r.scripts and r.scripts[1].path == "Workspace.T.S"
     and r.scripts[1].hash == fnv1a("print(1)\n") and r.scripts[1].previous_hash == fnv1a("print(2)\n"))
 check("restore: the script's texts are kept for script revert", scriptSnapshots.get("Workspace.T.S", fnv1a("print(2)\n")) == "print(2)\n")
@@ -407,6 +407,30 @@ do
     tree.new("Model", "Gone", ws)
     r = diff("gone")
     check("a root re-created at the same path stands in", r.ok and counts(r) == "+0 -5 >0 ~0", counts(r))
+    -- the root goes with an ancestor, which is detached and keeps its children
+    local map = tree.new("Folder", "Map", ws)
+    tree.new("Model", "Inner", map)
+    snap("inner", "Workspace.Map.Inner")
+    map.Parent = nil
+    r = diff("inner")
+    check("a root that went with its ancestor is an error too", has(r.error, "Workspace.Map.Inner no longer exists"), r.error)
+    checkpointDrop("inner")
+end
+
+-- a restore leaves the references inside what it removes alone: undo puts that back as it was
+do
+    local TR = tree.new("Model", "TR", ws)
+    local X = tree.new("Part", "X", TR)
+    snap("tr", "Workspace.TR")
+    X.Parent = nil
+    local X2 = tree.new("Model", "X", TR) -- another class at the same path: X is made again
+    local extra = tree.new("Model", "Extra", TR)
+    local inside = tree.new("ObjectValue", "Ref", extra, { Value = X2 })
+    r = handlers.instance_restore({ snapshot = "tr" })
+    check("restore removes what was added, whole", extra.Parent == nil and inside.Parent == extra, r.errors and r.errors[1])
+    check("and keeps the references in it", inside.Value == X2)
+    TR.Parent = nil
+    checkpointDrop("tr")
 end
 
 -- shallow snapshots are unchanged, and share the names

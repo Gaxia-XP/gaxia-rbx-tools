@@ -506,7 +506,7 @@ local function mergeGui(inst: Instance, spec: any, tokens: { [string]: any }, er
         if c:IsA("GuiObject") and not claimed[c] then
             if counter.prune then
                 table.insert(counter.pruned, pathOf(c) :: string)
-                c:Destroy()
+                c.Parent = nil -- undoable, unlike Destroy()
             else
                 table.insert(counter.extra, pathOf(c) :: string)
             end
@@ -581,7 +581,7 @@ handlers.ui_build = function(payload)
             if payload.replace and type(spec) == "table" and spec.name then
                 local old = parent:FindFirstChild(tostring(spec.name))
                 if old then
-                    old:Destroy()
+                    old.Parent = nil -- undoable, unlike Destroy()
                 end
             end
             local deferred = {}
@@ -1518,7 +1518,7 @@ handlers.ui_style = function(payload)
             end
             for _, c in ipairs(sheet:GetChildren()) do
                 if c:IsA("StyleDerive") and not keep[c] then
-                    c:Destroy()
+                    c.Parent = nil -- undoable, unlike Destroy()
                 end
             end
         end
@@ -1606,8 +1606,8 @@ handlers.ui_style = function(payload)
             else
                 local count = 0
                 for _, d in ipairs(sheet:GetDescendants()) do
-                    if d:IsA("StyleRule") and d.Parent and (d :: any).Selector == s then
-                        d:Destroy()
+                    if d:IsA("StyleRule") and d:IsDescendantOf(sheet) and (d :: any).Selector == s then
+                        d.Parent = nil -- undoable, unlike Destroy()
                         count += 1
                     end
                 end
@@ -3588,8 +3588,7 @@ local function exportApply(root: Instance, sheetName: string, data: any, inferre
     local removed = 0
     for i = 1, #data.nodes do
         for _, c in ipairs(data.comps[i]) do
-            if c.inst.Parent == nil then
-                c.inst:Destroy()
+            if c.inst.Parent == nil then -- left detached, not destroyed, so undo can put it back
                 removed += 1
             end
         end

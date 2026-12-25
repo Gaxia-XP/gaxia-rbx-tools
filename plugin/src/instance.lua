@@ -219,7 +219,11 @@ handlers.instance_delete = function(payload)
             end
             local path = pathOf(inst)
             local ok, err = pcall(function()
-                inst:Destroy()
+                -- Not Destroy(): undo has to be able to put it back. What went with an
+                -- ancestor stays in it, or undo would bring the ancestor back without it.
+                if inst:IsDescendantOf(game) then
+                    inst.Parent = nil
+                end
             end)
             if ok then
                 deleted += 1

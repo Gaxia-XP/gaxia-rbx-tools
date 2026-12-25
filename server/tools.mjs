@@ -608,9 +608,9 @@ const PLAYTEST = {
   name: "playtest",
   description:
     "Run the game and act like a player.\n" +
-    "• start: begin a play test (`mode`); the character appears 1-3 s later. • stop: end it; send once (a stop with nothing running ends the NEXT test early).\n" +
+    "• start: begin a play test (`mode`); the character appears 1-3 s later. • stop: end this window's test (answers before it is gone).\n" +
     "• run: starts Play, runs `code`, stops, returns {success, value, error, logs, errors}. Players join after start: `Players:GetPlayers()[1] or Players.PlayerAdded:Wait()`. Set `timeout`; Studio answers nothing else while it runs. `client_code` also runs on the player's client → `client` {ok, value, error, logs}.\n" +
-    "• console: recent output, or `clear` it (do that right before a test).\n" +
+    "• console: recent output (in a test, its server's), or `clear` it (do that right before a test).\n" +
     "• input: keys, mouse, text and wheel in the test's client (VirtualInput), shown on screen, max 120 s. Aim: `gui` or x/y (view screenshot px). No Esc/Tab/F9/chat.\n" +
     "• player: live state of `player`: health, walk speed, position, velocity, leaderstats.\n" +
     "• move: Humanoid:Move the player (or `npc`) in world `direction`.\n" +

@@ -80,6 +80,8 @@ local game: any = {
             return place.starterPlayer
         elseif name == "ReplicatedStorage" then
             return place.rs
+        elseif name == "CoreGui" then
+            return { SetAttribute = function() end }
         end
         error("no fake service " .. name)
     end,
@@ -130,6 +132,15 @@ local HttpService = {
             error("not JSON: " .. tostring(text))
         end
         return value
+    end,
+}
+
+-- plugin settings, shared by the edit and play copies
+local studioId = "window-A"
+local settings: { [string]: any } = {}
+local plugin = {
+    SetSetting = function(_self: any, key: string, value: any)
+        settings[key] = value
     end,
 }
 

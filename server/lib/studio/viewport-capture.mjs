@@ -28,6 +28,25 @@ export function captureUnsupported(r) {
   return /unknown command|no handler|capture_viewport/i.test(String(r.error));
 }
 
+/**
+ * The result for a failed capture. While a play test runs, some Studio versions give
+ * plugins no view (CAPTURE_IN_PLAY): `opts.inPlay()`, if given, resolves to another
+ * capture (the local server's window capture) and is used instead.
+ */
+async function captureProblem(r, opts) {
+  if (captureUnsupported(r)) return { unsupported: true, error: r.error };
+  if (r.code !== "CAPTURE_IN_PLAY" || typeof opts.inPlay !== "function") return fail(r);
+  try { return await opts.inPlay(); } catch (e) { return fail({ ...r, window_error: e.message }); }
+}
+
+/** What the window capture that stands in for a play test's view must say about itself. */
+export function inPlayNote(a = {}) {
+  const lost = [a.frames > 1 && "one still instead of the burst", a.region && "without `region`, which is in game-view pixels"].filter(Boolean);
+  return "This is the whole Studio window (source \"window\"), not the game view alone: this Studio gives plugins no view while a play test runs."
+    + (lost.length ? ` It is ${lost.join(" and ")}.` : "")
+    + " Tell the user which capture you used. Its pixels are not the game view's: aim playtest input with `gui`, not with x/y read off this picture.";
+}
+
 function regionPayload(region) {
   const r = sanitizeRegion(region);
   if (!r || r.width <= 0 || r.height <= 0) return undefined;
@@ -68,7 +87,7 @@ export async function captureViewport(send, a = {}, opts = {}) {
   if (frames > 1) return burstViewport(send, { ...a, frames }, opts);
   const maxWidth = toInt(a.max_width, 1280, { min: 16, max: 4096 });
   const r = await requestFrames(send, { format: "png", max_width: maxWidth, region: regionPayload(a.region) });
-  if (r.error) return captureUnsupported(r) ? { unsupported: true, error: r.error } : fail(r);
+  if (r.error) return captureProblem(r, opts);
   const f = r.frames[0];
   const info = {
     source: "plugin",
@@ -101,11 +120,11 @@ export function rgbaDiff(a, b, threshold) {
 }
 
 /** view diff: two frames `delay_seconds` apart from the plugin, compared here. */
-export async function diffViewport(send, a = {}) {
+export async function diffViewport(send, a = {}, opts = {}) {
   const threshold = toInt(a.threshold, 10, { min: 0, max: 765 });
   const delay = Math.min(60, Math.max(0, Number(a.delay_seconds ?? 1) || 0));
   const r = await requestFrames(send, { format: "rgba", max_width: DIFF_WIDTH, frames: 2, delay_seconds: delay });
-  if (r.error) return captureUnsupported(r) ? { unsupported: true, error: r.error } : fail(r);
+  if (r.error) return captureProblem(r, opts);
   if (r.frames.length < 2) return fail({ error: "the plugin returned one frame; diff needs two" });
   const [f1, f2] = r.frames;
   const b1 = Buffer.from(f1.data, "base64");
@@ -143,7 +162,7 @@ export async function burstViewport(send, a = {}, opts = {}) {
   const interval = Math.min(5, Math.max(0, Number(a.interval ?? BURST_INTERVAL) || 0));
   const maxWidth = toInt(a.max_width, BURST_WIDTH, { min: 16, max: 800 });
   const r = await requestFrames(send, { format: "png", max_width: maxWidth, region: regionPayload(a.region), frames, interval });
-  if (r.error) return captureUnsupported(r) ? { unsupported: true, error: r.error } : fail(r);
+  if (r.error) return captureProblem(r, opts);
   let b;
   try {
     b = buildBurst(r.frames);

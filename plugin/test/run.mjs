@@ -207,6 +207,25 @@ export const chunks = {
     ...["diff_workspace", "instance_restore"].map(handler),
     read(join(here, "checkpoint.test.luau")),
   ].join("\n"),
+  // undo after a delete and a group: what Studio's history can put back (tree.undo in mocks.luau).
+  undo: () => [
+    read(join(here, "mocks.luau")),
+    "local tree = useInstanceTree()",
+    ...["splitPath", "listOf", "resolvePath", "pathOf", "resolveMany", "withErrors", "resolveRef", "sessionByThread", "openRecordings", "withRecording", "distinctTargets"].map(grab),
+    "local handlers: { [string]: (any) -> any } = {}",
+    ...["instance_delete", "build_group"].map(handler),
+    read(join(here, "undo.test.luau")),
+  ].join("\n"),
+  // build scatter: what its rays may hit.
+  scatter: () => [
+    read(join(here, "mocks.luau")),
+    ...["listOf", "isList", "num", "toVector3"].map(grab),
+    "handlers = {}",
+    handler("build_scatter"),
+    read(join(here, "scatter.test.luau")),
+  ].join("\n"),
+  // view screenshot's older route during a play test.
+  captureplay: () => [grab("legacyFrame"), read(join(here, "capture-play.test.luau"))].join("\n"),
   // asset vetting: the collector's caps, escape and budget, planInsert, ownership.
   vet: () => [
     ...["VET_BUDGET", "VET_MAX_NODES", "VET_STRING_CAP", "VET_SOURCE_CAP", "vetCut", "vetEscape", "vetString", "vetValue", "newVetCollect", "vetAddNode",
@@ -241,7 +260,7 @@ export const chunks = {
   // and the refusal while a test that playtest start began still runs.
   clientrun: () => [
     read(join(here, "client-run.mocks.luau")),
-    ...["playTestsStartedHere", "TEST_SCRIPT_NAME", "CLIENT_PREFIX", "CHAN_PREFIX", "clearRunLeftovers"].map(grab), // shared helpers
+    ...["playTestsStartedHere", "STOP_SIGNAL", "TEST_SCRIPT_NAME", "CLIENT_PREFIX", "CHAN_PREFIX", "clearRunLeftovers"].map(grab), // shared helpers
     ...["callWithTimeout", "countedTest"].map(grab),
     // the pre-playtest snapshot the handlers take first is tested in the checkpoint chunk
     "local function prePlaytestCheckpoint(): (any) -> any return function(r: any): any return r end end",
@@ -266,14 +285,13 @@ export const chunks = {
   // step prefix, undo/redo over own steps only, and the x-studio-play header.
   session: () => [
     read(join(here, "session.mocks.luau")),
-    ...["playTestsStartedHere", "playLink", "requestHeaders", "sessionByThread", "openRecordings", "withRecording"].map(grab),
+    ...["playTestsStartedHere", "playLink", "STOP_SIGNAL", "requestHeaders", "sessionByThread", "openRecordings", "withRecording"].map(grab),
     // the play-mode Server copy's top-level block, run on demand
-    grab("MCP_STOP_SIGNAL_KEY"),
     "local function startServerCopy()",
     section("Play-mode server context", "Path resolution"),
     "end",
     "local handlers: { [string]: (any) -> any } = {}",
-    ...["undo", "redo"].map(handler),
+    ...["__stop_play", "undo", "redo"].map(handler),
     ...["HANDLER_TIMEOUT_S", "WATCHDOG_POLL_S", "executeWithTimeout", "executeCommand", "postResult", "commandThread", "takeTurn", "serveCommand", "loop", "controlLoop"].map(grab),
     read(join(here, "session.test.luau")),
   ].join("\n"),
