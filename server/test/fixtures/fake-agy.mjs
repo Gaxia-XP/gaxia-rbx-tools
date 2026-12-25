@@ -9,12 +9,14 @@ const args = process.argv.slice(2);
 const kind = process.env.FAKE_AGY || "ok";
 const keys = Object.keys(process.env).filter((k) => k !== "AGY_CLI_DISABLE_AUTO_UPDATE" && /KEY|TOKEN|SECRET|^(OPENAI|ROBLOX|AGY|ANTIGRAVITY|GOOGLE|GEMINI|CLOUDSDK)_/i.test(k));
 const log = (entry) => appendFileSync(process.env.FAKE_AGY_LOG, `${JSON.stringify({ args, keys, updates: process.env.AGY_CLI_DISABLE_AUTO_UPDATE !== "true", cwd: process.cwd(), ...entry })}\n`);
+const USAGE = `Usage of agy:\n${"  --flag  What it does\n".repeat(40)}`;
 const png = (w, h) => encodePng(w, h, new Uint8Array(w * h * 4).fill(255));
 
 if (args[0] === "login") {
   log();
+  if (kind === "login-hang") await sleep(15_000);
   if (kind === "no-status") {
-    process.stderr.write("flag provided but not defined: -status\n");
+    process.stderr.write(`flag provided but not defined: -status\n${USAGE}`);
     process.exit(2);
   }
   if (kind === "signed-out") {
@@ -40,6 +42,11 @@ if (kind === "ok") {
   writeFileSync(join(dir, "dragon_1.png"), png(1, 1)); // an earlier try
   utimesSync(join(dir, "dragon_1.png"), 1, 1);
 }
+if (kind === "odd-id") { // a picture outside agy's folder, where that id points
+  const dir = join(process.env.USERPROFILE || process.env.HOME, ".gemini", "elsewhere");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "other.png"), png(1, 1));
+}
 if (failed) process.stderr.write(`error: ${failed}\n`);
 if (kind === "asked") {
   process.stderr.write('agy: no output produced — a tool required the "read_file" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. read_file(<target>)). Alternatively, re-run with --dangerously-skip-permissions to auto-approve all tools.\n');
@@ -47,11 +54,12 @@ if (kind === "asked") {
 if (kind === "asked-two") process.stderr.write('agy: no output produced — tools required the "read_file", "write_file" permissions that headless mode cannot prompt for, so they were auto-denied. Alternatively, re-run with --dangerously-skip-permissions to auto-approve all tools.\n');
 if (kind === "asked-approval") process.stderr.write('agy: the "X" tool(s) required approval that headless mode cannot prompt for, so they were auto-denied. Settings allow-rules do not apply; re-run with --dangerously-skip-permissions to auto-approve all tools.\n');
 if (kind === "old") {
-  process.stderr.write("flag provided but not defined: -settings\n");
+  process.stderr.write(`flag provided but not defined: -settings\n${USAGE}`);
   process.exit(2);
 }
-console.log(JSON.stringify({
+const result = {
   conversation_id: id, status: failed ? "ERROR" : "SUCCESS",
   response: failed || kind.startsWith("asked") ? "" : kind === "refused" ? "I can't make that picture." : "Generated: [dragon](file:///dragon_2.png)\n", error: failed,
-}));
+};
+console.log(value("--output-format") === "json" ? JSON.stringify(result) : result.response);
 process.exit(failed ? 1 : 0);

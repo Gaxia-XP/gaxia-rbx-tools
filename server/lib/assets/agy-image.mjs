@@ -30,6 +30,9 @@ const SETTINGS = {
   permissions: { deny: ["command(*)", "execute_url(*)", "read_url(*)", "mcp(*)"] },
 };
 
+// An agy that doesn't know a flag says so first and prints its whole usage after it.
+const whyFrom = (stderr) => /flag provided but not defined.*/.exec(stderr)?.[0] || stderr.trim().slice(-400) || "it gave no reason";
+
 const userHome = (env) => env.USERPROFILE || env.HOME || homedir();
 
 /** How to start agy: {exe, args}, or null when it isn't installed. */
@@ -55,10 +58,10 @@ export async function agyImage({ prompt, shape, references = [] }, deps = {}) {
   env.AGY_CLI_DISABLE_AUTO_UPDATE = "true"; // else a run can leave agy's updater behind
   return inOwnFolder("gaxia-agy-", async (cwd) => {
     // Without a sign-in agy would open one in the browser. What it prints names the account, so it isn't repeated.
-    const login = await runCli("agy", agy, ["login", "--status"], { env, cwd, timeoutMs: LOGIN_TIMEOUT_MS });
+    const login = await runCli("agy", agy, ["login", "--status"], { env, cwd, timeoutMs: deps.agyTimeoutMs ?? LOGIN_TIMEOUT_MS });
     if (login.late) throw new Error(login.late);
-    if (login.code === 1) throw new Error("agy is not signed in: the user runs `agy login` in a terminal");
-    if (login.code !== 0) throw new Error(`agy couldn't check its sign-in: ${login.stderr.trim().slice(-400) || "it gave no reason"}`);
+    if (login.code === 1) throw new Error(`agy is not signed in: the user runs \`agy login\` in a terminal (agy is at ${agy.exe}, if it isn't in PATH)`);
+    if (login.code !== 0) throw new Error(`agy couldn't check its sign-in: ${whyFrom(login.stderr)}`);
     if (!/\(Google OAuth\)/i.test(login.stdout)) throw new Error("agy isn't signed in with a Google plan, so an image could be billed per use");
     const settings = join(cwd, "settings.json");
     writeFileSync(settings, JSON.stringify(SETTINGS));
@@ -83,7 +86,7 @@ export async function agyImage({ prompt, shape, references = [] }, deps = {}) {
     const bytes = CONVERSATION_ID.test(id || "") ? newestImage(join(userHome(from), ".gemini", "antigravity-cli", "brain", id)) : null;
     // agy's own words about a refused tool advise switching the permissions off.
     const refused = /headless mode cannot prompt for/.test(stderr);
-    if (!bytes) throw new Error(`agy made no image: ${(result.error || result.response)?.slice(0, 400).trim() || (refused && "it wanted a permission that it doesn't get here") || stderr.trim().slice(-400) || "it gave no reason"}`);
+    if (!bytes) throw new Error(`agy made no image: ${(result.error || result.response)?.slice(0, 400).trim() || (refused && "it wanted a permission that it doesn't get here") || whyFrom(stderr)}`);
     return bytes;
   });
 }

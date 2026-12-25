@@ -116,6 +116,8 @@ A user with a Google Flow script of their own sets `ROBLOX_MCP_FLOW_CLI` to its 
 run: README, Configuration): it then comes first, and Codex when it can't.
 The last backup is the Antigravity CLI (`agy`) on the user's Google plan, when it is installed:
 the user runs `agy login`, and `agy login --status` must say "(Google OAuth)".
+When the terminal doesn't know `agy`, use its full path (on Windows `~\.gemini\bin\agy.exe` or
+`%LOCALAPPDATA%\agy\bin\agy.exe`).
 To pay per image instead, the user sets `OPENAI_API_KEY` (GPT Image) or `GEMINI_API_KEY`
 (Gemini image) and `ROBLOX_MCP_IMAGE_PROVIDER` (`openai` or `gemini`) in the environment that
 launches Claude Code; a key alone is never used. Without either, the design tool still

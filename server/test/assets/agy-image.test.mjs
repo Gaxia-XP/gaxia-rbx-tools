@@ -78,6 +78,7 @@ test("agy runs strict, in a folder of its own, without commands, web pages, MCP 
   assert.deepEqual(agyCalls().map((c) => c.updates), [false, false], "no updater is left behind");
   assert.ok(!args.some((a) => a.includes("dangerously")));
   for (const flag of ["--no-server", "--disable-slash-commands"]) assert.ok(args.includes(flag), flag);
+  assert.equal(args[args.indexOf("--print-timeout") + 1], "5m");
   const { permissions, ...rest } = settings;
   assert.deepEqual(rest, { agentMode: "", toolPermission: "strict", allowNonWorkspaceAccess: false, useG1Credits: false, modelProvider: "", gcp: {} });
   assert.deepEqual(permissions, { deny: ["command(*)", "execute_url(*)", "read_url(*)", "mcp(*)"] });
@@ -103,7 +104,7 @@ test("up to 3 PNG, JPEG or WebP board references go to agy, and nothing else doe
 test("an agy that can't make the image is an error that says why, never a switch to an API key", () => withBoard(async ({ generate, agyRuns }) => {
   const cases = [
     ["limit", /quota reached.*2026-12-28/],
-    ["signed-out", /agy login/],
+    ["signed-out", /`agy login`.*\(agy is at .*node/i],
     ["cloud", /isn't signed in with a Google plan/],
     ["refused", /I can't make that picture/],
     ["asked", /it wanted a permission that it doesn't get here/],
@@ -123,8 +124,10 @@ test("an agy that can't make the image is an error that says why, never a switch
     assert.doesNotMatch(text, /player@example\.com|dangerously/, kind);
     if (["signed-out", "cloud", "no-status"].includes(kind)) assert.equal(agyRuns().length, before, `${kind} never starts a run`);
   }
-  const hung = await generate("hang", {}, { deps: { agyTimeoutMs: 1500 } });
-  assert.match(hung.text, /agy gave no answer/);
+  for (const kind of ["hang", "login-hang"]) {
+    const { text } = await generate(kind, {}, { deps: { agyTimeoutMs: 1500 } });
+    assert.match(text, /agy gave no answer/, kind);
+  }
 }));
 
 test("without agy on this computer the error is Codex's alone, unless agy was named", () => withBoard(async ({ generate }) => {
