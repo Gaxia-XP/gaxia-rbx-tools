@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { createCommandQueue, readBody, watchdogBudget } from "../lib/broker/http-bridge.mjs";
 import { PLUGIN_TOKEN_RE, sha256Hex } from "./crypto.mjs";
-import { PLAY_REQUIRED, VIA_SERVER, WHILE_PLAYING, PLAY_SIDE, NO_PLAY_COPY, isPlaySide, pickPlayCopy, sideFrom } from "../lib/broker/play-route.mjs";
+import { PLAY_REQUIRED, VIA_SERVER, WHILE_PLAYING, PLAY_SIDE, NO_PLAY_COPY, isPlaySide, pickPlayCopy, sideFrom, testAround } from "../lib/broker/play-route.mjs";
 
 const STUDIO_ID_RE = /^[0-9a-fA-F:-]{8,64}$/;
 
@@ -214,11 +214,18 @@ export function createRelay({
   function playCopyFor(editKey, want, whilePlaying = false) {
     const edit = windows.get(editKey);
     if (!edit || edit.playCopy) return null;
-    const copies = [...windows.values()]
-      .filter((w) => w.deviceId === edit.deviceId && w.playCopy && live(w))
-      .map((w) => ({ id: w.studioId, side: w.side, parent: w.parent, place: w.placeId, seenAt: w.firstSeenAt }));
-    const id = pickPlayCopy({ id: edit.studioId, place: edit.placeId, playing: edit.play }, copies, want, whilePlaying);
+    const id = pickPlayCopy(editView(edit), liveCopies(edit), want, whilePlaying);
     return id ? `${edit.deviceId}/${id}` : null;
+  }
+  const editView = (edit) => ({ id: edit.studioId, place: edit.placeId, playing: edit.play });
+  const liveCopies = (edit) => [...windows.values()]
+    .filter((w) => w.deviceId === edit.deviceId && w.playCopy && live(w))
+    .map((w) => ({ id: w.studioId, side: w.side, parent: w.parent, place: w.placeId, seenAt: w.firstSeenAt }));
+
+  /** testAround for the Edit window `key`; false for a play copy. */
+  function hasTestAround(key) {
+    const edit = windows.get(key);
+    return !!edit && !edit.playCopy && testAround(editView(edit), liveCopies(edit));
   }
 
   /** Where `command` for the window `key` goes: its play copy for in-test commands. */
@@ -256,6 +263,7 @@ export function createRelay({
     listWindows,
     resolveTarget,
     playCopyFor,
+    hasTestAround,
     routeKey,
     forgetDevice,
     deviceFor,

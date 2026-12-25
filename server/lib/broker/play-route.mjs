@@ -36,13 +36,21 @@ export const VIA_SERVER = new Set(["virtual_input"]);
 export const WHILE_PLAYING = new Set(["get_console_output"]);
 export const TEST_LOG_WAIT_MS = 8_000;
 
-// What the Edit window does instead when the test's copy fails at it.
-export const EDIT_FALLBACK = new Set(["capture_viewport", ...WHILE_PLAYING]);
+/** Whether the Edit window does it instead when the test's copy fails. Clearing the Edit window's log wouldn't clear the test's. */
+export const editFallback = (type, payload) => type === "capture_viewport" || (WHILE_PLAYING.has(type) && payload?.clear !== true);
 
-/** The Edit window's answer to a WHILE_PLAYING command sent while a test was reported, saying whose log it is. */
+/**
+ * Whether `edit` ({ id, place, playing }) has a test, or had one moments ago: it says so, or a live
+ * copy (as in pickPlayCopy) is its own. Its report can be a whole long-poll old, so right after the
+ * user presses Play only the copy shows the test.
+ */
+export const testAround = (edit, copies) =>
+  edit.playing || copies.some((c) => (c.parent ? c.parent === edit.id : (c.place ?? 0) === (edit.place ?? 0)));
+
+/** The Edit window's answer to a WHILE_PLAYING command with a test around, saying whose log it is. */
 export const asEditLog = (r) => (r && !r.error ? {
   ...r,
-  note: "This is the Edit window's log, not the test's: the running test's server did not answer (it may still be starting, or have just ended). While the test runs, try again.",
+  note: "This is the Edit window's log, not a test's: the test's server gave no log (it may still be starting, be busy, or have just ended). While the test runs, try again.",
 } : r);
 
 export const NO_PLAY_COPY =

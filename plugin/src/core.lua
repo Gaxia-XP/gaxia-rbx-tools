@@ -193,7 +193,7 @@ local STOP_SIGNAL = {
     stampedHere = function(value: any): number?
         local at, started = string.match(if type(value) == "string" then value else "", "^(%d+)|(%d+%.%d+)$")
         local mine = DateTime.now().UnixTimestampMillis / 1000 - os.clock()
-        return if at and math.abs((tonumber(started) or 0) - mine) < 0.2 then tonumber(at) else nil
+        return if at and math.abs((tonumber(started) or 0) - mine) < 0.05 then tonumber(at) else nil
     end,
     -- Call first thing when starting a test: forgets a stop meant for an earlier one, and
     -- adds this studioId to the ids that started tests in this window. They are kept on

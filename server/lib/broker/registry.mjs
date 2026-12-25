@@ -9,7 +9,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { classify, splitPath, isPrefix } from "./effects.mjs";
-import { isPlaySide, pickPlayCopy } from "./play-route.mjs";
+import { isPlaySide, pickPlayCopy, testAround } from "./play-route.mjs";
 
 // ── Thresholds (spec §3.6 authoritative table) ──
 export const DEFAULT_THRESHOLDS = Object.freeze({
@@ -173,10 +173,17 @@ export function createRegistry({
   function playCopyOf(studioId, want, t = now(), whilePlaying = false) {
     const st = studios.get(studioId);
     if (!st || isPlayCopy(st)) return null;
-    const copies = [...studios.values()]
-      .filter((c) => isPlayCopy(c) && studioLive(c, t, () => false))
-      .map((c) => ({ id: c.studioId, side: c.side, parent: c.parentId, place: c.placeId, seenAt: c.firstSeenAt }));
-    return pickPlayCopy({ id: studioId, place: st.placeId, playing: !!currentPlay(st, t) }, copies, want, whilePlaying);
+    return pickPlayCopy(editView(st, t), liveCopies(t), want, whilePlaying);
+  }
+  const editView = (st, t) => ({ id: st.studioId, place: st.placeId, playing: !!currentPlay(st, t) });
+  const liveCopies = (t) => [...studios.values()]
+    .filter((c) => isPlayCopy(c) && studioLive(c, t, () => false))
+    .map((c) => ({ id: c.studioId, side: c.side, parent: c.parentId, place: c.placeId, seenAt: c.firstSeenAt }));
+
+  /** testAround for the Edit window `studioId`; false for a play copy. */
+  function hasTestAround(studioId, t = now()) {
+    const st = studios.get(studioId);
+    return !!st && !isPlayCopy(st) && testAround(editView(st, t), liveCopies(t));
   }
 
   function touchSession(sessionId, t = now()) {
@@ -861,7 +868,6 @@ export function createRegistry({
     if (st.play && !st.playHeaderSeen && t - st.play.since >= TH.PLAY_BACKSTOP_MS) st.play = null;
     return st.play;
   }
-  const reportsPlay = (studioId, t = now()) => { const st = studios.get(studioId); return !!st && !!currentPlay(st, t); };
   const playView = (p, t) => (p ? { held_by: p.sessionId ? who(p.sessionId) : null, kind: p.kind, since: p.since, running_ms: t - p.since } : null);
 
   // x-studio-play on a command poll: "1" = a test runs, "0" = none. Absent = old plugin.
@@ -1121,7 +1127,7 @@ export function createRegistry({
     pair, unpair, attach, detach, detachStudio, pairStudioToSession, unpairStudio,
     // shared studio
     join, isShared, roleIn: (sessionId, studioId) => roleIn(sessionId, studios.get(studioId)),
-    drainNotices, acquireLeases, releaseLeases, gate, reconcilePlay, settlePlay, studioView, resetStudio, playCopyOf, reportsPlay,
+    drainNotices, acquireLeases, releaseLeases, gate, reconcilePlay, settlePlay, studioView, resetStudio, playCopyOf, hasTestAround,
     // claims
     acquireClaim, releaseClaim, getActiveClaim, enqueueGate,
     // advanced

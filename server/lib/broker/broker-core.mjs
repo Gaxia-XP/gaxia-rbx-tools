@@ -26,7 +26,7 @@ import {
   createCommandQueue,
 } from "./http-bridge.mjs";
 import { classify } from "./effects.mjs";
-import { EDIT_FALLBACK, NO_PLAY_COPY, PLAY_REQUIRED, PLAY_SIDE, TEST_LOG_WAIT_MS, VIA_SERVER, WHILE_PLAYING, asEditLog, sideFrom } from "./play-route.mjs";
+import { NO_PLAY_COPY, PLAY_REQUIRED, PLAY_SIDE, TEST_LOG_WAIT_MS, VIA_SERVER, WHILE_PLAYING, asEditLog, editFallback, sideFrom } from "./play-route.mjs";
 
 // ── Constants (spec §3.6 authoritative table) ──
 const QUEUE_GRACE_MS = 120_000; // queue-wait budget on top of the call's own timeout (Shared Studio D6)
@@ -765,7 +765,7 @@ export function createBrokerCore({
         // the plugin; the gate above still checks the session against its Edit window.
         let runOn = studioId;
         const side = PLAY_SIDE[b.type];
-        const testLog = WHILE_PLAYING.has(b.type) && registry.reportsPlay(studioId, t);
+        const testLog = WHILE_PLAYING.has(b.type) && registry.hasTestAround(studioId, t);
         if (side) {
           const copy = registry.playCopyOf(studioId, side, t, WHILE_PLAYING.has(b.type))
             ?? (side === "client" && VIA_SERVER.has(b.type) ? registry.playCopyOf(studioId, "server", t) : null);
@@ -782,9 +782,10 @@ export function createBrokerCore({
           { id, sessionId: b.session_id, effect: gate.effect, paths: gate.paths, playSet: gate.playSet, noGrace: brief });
         // The caller hung up: a queued command is withdrawn (it never runs); a
         // delivered one is left to finish (orphaned).
-        let answered = false;
+        let answered = false, gone = false;
         res.on("close", () => {
           if (answered) return;
+          gone = true;
           const e = inFlight.get(id);
           if (!e) return;
           if (e.deliveredAt == null) {
@@ -796,7 +797,7 @@ export function createBrokerCore({
         });
         // A screenshot the test's client can't take, or a log its server doesn't send, comes from the Edit window instead.
         let answeredBy = runOn;
-        const retried = (r) => runOn !== studioId && EDIT_FALLBACK.has(b.type) && r && r.error
+        const retried = (r) => runOn !== studioId && !gone && editFallback(b.type, b.payload) && r && r.error
           ? enqueue({ id: answeredBy = studioId, queue: cmdQueue(studioId) }, b.type, b.payload, timeoutMs,
             { id: randomUUID(), sessionId: b.session_id, effect: gate.effect, paths: gate.paths }).promise
           : r;

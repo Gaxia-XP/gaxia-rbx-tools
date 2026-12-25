@@ -20,7 +20,7 @@ function startCore(opts = {}) {
   let t = 1_000_000;
   const clock = { read: () => t, adv: (d) => (t += d) };
   const registry = createRegistry({ now: clock.read, thresholds: {} });
-  const core = createBrokerCore({ registry, now: clock.read, brandPrefix: "[shared]", queueGraceMs: opts.queueGraceMs ?? 120_000, lateResultMs: opts.lateResultMs ?? 35_000 });
+  const core = createBrokerCore({ registry, now: clock.read, brandPrefix: "[shared]", queueGraceMs: opts.queueGraceMs ?? 120_000, lateResultMs: opts.lateResultMs ?? 35_000, testLogWaitMs: opts.testLogWaitMs });
   return new Promise((resolve) => {
     core.httpServer.listen(0, "127.0.0.1", () => {
       resolve({ port: core.httpServer.address().port, core, registry, clock, close: () => core.httpServer.close() });
@@ -657,6 +657,33 @@ test("console in a test: a copy that never answers gives way to the Edit window'
       assert.match((await p).json.note, /Edit window's log/);
     } finally { ctx.close(); }
   }
+});
+
+test("console clear in a test: a copy that doesn't answer is an error; the Edit window's log is left alone", async () => {
+  const ctx = await brokerInTest({ testLogWaitMs: 60 });
+  try {
+    ctx.addCopy();
+    const r = (await ctx.submit(A, "get_console_output", { clear: true })).json;
+    assert.equal(r.code, "QUEUE_TIMEOUT");
+    assert.equal(ctx.pending().length, 0);
+  } finally { ctx.close(); }
+});
+
+test("console: a test the Edit window hasn't reported yet is noted; the test's own copy, named as target, is not", async () => {
+  const ctx = await sharedBroker();
+  try {
+    // the user pressed Play while the Edit window's poll (x-studio-play 0) was parked: only the copy polls
+    ctx.registry.upsertStudio({ studioId: COPY, label: "Game", side: "play_server", parentId: null }, ctx.clock.read());
+    assert.match((await ctx.roundTrip(A, "get_console_output", {}, { messages: [] })).res.note, /Edit window's log/);
+    ctx.registry.reconcilePlay(COPY, "1", ctx.clock.read());
+    const p = ctx.submit(A, "get_console_output", {}, { target: COPY });
+    await waitFor(() => ctx.core._internals.cmdQueue(COPY).pending.length > 0);
+    const cmd = (await req(ctx.port, { path: "/studio/poll", headers: { "x-studio-id": COPY, "x-studio-side": "play_server" } })).json;
+    await req(ctx.port, { method: "POST", path: `/studio/result/${cmd.id}`, headers: { "x-studio-id": COPY }, body: { messages: [], from: "play server" } });
+    const r = (await p).json;
+    assert.equal(r.from, "play server");
+    assert.equal(r.note, undefined);
+  } finally { ctx.close(); }
 });
 
 test("console: with a test but no copy yet the result says it is the Edit window's log; with no test it says nothing", async () => {

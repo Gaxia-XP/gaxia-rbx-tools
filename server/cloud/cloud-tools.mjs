@@ -16,7 +16,7 @@ import { createScriptHashes, SCRIPT_HASH_COMMANDS } from "../lib/luau/script-has
 import { elicitorFor, runGuardedCall, GUARDED_COMMANDS } from "../lib/luau/script-guard.mjs";
 import { labelUntrusted } from "../lib/luau/lures.mjs";
 import { versionHint } from "../lib/version.mjs";
-import { EDIT_FALLBACK, TEST_LOG_WAIT_MS, WHILE_PLAYING, asEditLog } from "../lib/broker/play-route.mjs";
+import { TEST_LOG_WAIT_MS, WHILE_PLAYING, asEditLog, editFallback } from "../lib/broker/play-route.mjs";
 import { searchCreatorStore } from "../lib/assets/creator-store.mjs";
 import { runMonetize, openCloudKey, missingKey } from "../lib/assets/monetize.mjs";
 import { runUikit } from "../lib/uikit/index.mjs";
@@ -112,10 +112,11 @@ export function createCloudRunner({ relay, user, server = null, store = null, en
     const route = relay.routeKey(key, command);
     if (route.error) return route;
     const onCopy = route.key !== key;
-    const testLog = WHILE_PLAYING.has(command) && !!relay.windows.get(key)?.play;
-    const result = await relay.submit(route.key, command, payload, onCopy && testLog ? Math.min(timeoutMs, TEST_LOG_WAIT_MS) : timeoutMs);
+    const testLog = WHILE_PLAYING.has(command) && relay.hasTestAround(key);
+    // one timer here covers both taking the command and answering it
+    const result = await relay.submit(route.key, command, payload, onCopy && testLog ? Math.min(timeoutMs, 2 * TEST_LOG_WAIT_MS) : timeoutMs);
     if (!onCopy) return testLog ? asEditLog(result) : result;
-    if (!EDIT_FALLBACK.has(command) || !result || !result.error) return result;
+    if (!editFallback(command, payload) || !result || !result.error) return result;
     const edit = await relay.submit(key, command, payload, timeoutMs);
     return testLog ? asEditLog(edit) : edit;
   }
