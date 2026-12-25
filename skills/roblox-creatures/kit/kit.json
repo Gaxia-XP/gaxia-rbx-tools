@@ -1,0 +1,6 @@
+{
+  "name": "ice-dragon",
+  "parent": "ReplicatedStorage",
+  "summary": "Client controller for an animated dragon: 16 clips, particle, trail and light effects, sounds, ice left by its breath, and a hit signal for attacks. Needs the dragon's model and Gaxia.",
+  "next": "This is the code only. Read skills/roblox-creatures/ice-dragon/playbook.md: get the model into the place, then set the uploaded texture and sound ids in IceDragon.Cues."
+}

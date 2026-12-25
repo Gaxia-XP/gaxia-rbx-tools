@@ -10,7 +10,8 @@
 // luau-lsp can't see without a sourcemap; those two diagnostics are ignored.
 // A kit (skills/<skill>/kit, installed by `script install`) is many scripts that require each
 // other: each file is compiled alone, then the kit is type-checked as one project, placed where
-// it installs, and nothing is ignored.
+// it installs, and nothing is ignored but the require of the Gaxia packages (`script install_gaxia`
+// puts them in the place; they aren't source files here).
 // skillExamples() is the same corpus for other checks (server/test/luau/script-guard.test.mjs).
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, readdirSync, statSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -114,7 +115,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       checked++;
       const out = run(process.env.LUAU_LSP || "luau-lsp", ["analyze", "--platform=roblox", "--flag:LuauSolverV2=false", `--definitions=@roblox=${defs}`, `--sourcemap=${map}`, relative(process.cwd(), join(kit.dir, kit.root))]);
       for (const line of out.split("\n")) {
-        if (/\(\d+,\d+\): \w+:/.test(line)) problems.push(`kit ${kit.name}: ${line.trim()}`);
+        if (/\(\d+,\d+\): \w+:/.test(line) && !PLACE_REQUIRE.test(line)) problems.push(`kit ${kit.name}: ${line.trim()}`);
       }
     }
   } finally {

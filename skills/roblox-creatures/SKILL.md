@@ -1,6 +1,6 @@
 ---
 name: roblox-creatures
-description: "Creature-specific construction case studies for armored fish, pleated fins, fleshy feet, gill fans and soft-facet pets, plus a scripted Blender kit that builds a Soft Facet creature from a six-view sheet. Use for Riftjaw, Peony Betta, Axolotl or similar anatomy after choosing a modeling route."
+description: "Creature case studies and ready-made creature templates. A finished, owner-approved animated ice dragon to reuse or turn into another dragon, wyvern, drake or boss (skinned mesh, rig, 16 clips, particle effects, sounds, controller kit, build scripts, playbook, pitfalls), a scripted Blender kit that builds a Soft Facet creature from a six-view sheet, and studies of armored fish, pleated fins, fleshy feet and gill fans. Use when a game needs an animated creature or monster, a dragon, wings, flight, a breath attack or a tail swipe, or for Riftjaw, Peony Betta, Axolotl or similar anatomy. Thai triggers: มังกร, ปั้นมังกร, สัตว์ประหลาด, มอนสเตอร์, บอส, ท่าบิน, พ่นไฟ, พ่นน้ำแข็ง."
 ---
 
 # Creature case studies
@@ -8,6 +8,20 @@ description: "Creature-specific construction case studies for armored fish, plea
 Identify the anatomy in the request and pick the closest example below. For a new animal, decide its counts, proportions and posture from its own reference. Transfer only the relevant technique. If the user asks for a concept first, use reference-design and finish at the concept. For a revision, start with the approved views and compare the whole asset again after each local change.
 
 Use only the relevant anatomy. For a Soft Facet creature from a six-view sheet, start with [the scripted kit](#soft-facet-creatures-from-a-view-sheet). For the shared workflow see [reference design](../reference-design/SKILL.md), [modeling](../modeling/SKILL.md), [baking](../model-baking/SKILL.md) and [reference matching](../reference-matching/SKILL.md). When the working project has a `Creature-Workflow` archive, consult its index, approved views, per-creature history and exact version scripts. Keep the archive intact. Work in a new version and record source roles, decisions, settings, images and outstanding differences. The examples below are historical study models, sometimes above production budgets.
+
+## Animated creature: the ice dragon template
+
+`ice-dragon/` is a complete game creature that the owner passed: a low-poly dragon with a skinned mesh, 64 bones, 16 clips, effects, sounds and a controller. For a dragon, a wyvern, a winged or four-legged monster, or any creature with a breath, claw or tail attack, **start from it instead of an empty file**.
+
+- [Playbook](ice-dragon/playbook.md): see it in Studio without an upload, put it in a game, make another creature from it. Read this first.
+- [Do, don't and pitfalls](ice-dragon/dos-and-donts.md): read it before you pose or change anything.
+- [Guide](ice-dragon/guide.md): how each step works, with the numbers.
+
+```
+python skills/roblox-creatures/ice-dragon/source/make.py new <your folder> EmberDragon
+```
+
+Its style is faceted low poly with light edge lines. For soft bodies use the Soft Facet kit below; it has no rig or clips, and this template shows how to add them.
 
 ## Riftjaw
 
