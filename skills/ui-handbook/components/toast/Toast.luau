@@ -22,7 +22,7 @@ export type Kind = string -- "info" | "good" | "bad" | "warn" or your own key in
 export type Spec = {
 	parent: GuiObject,
 	anchor: ("Top" | "TopRight" | "TopLeft")?,
-	max: number?, -- toasts on screen at once (default 3)
+	max: number?, -- toasts on screen at once (default 3, at least 1)
 	duration: number?, -- seconds (default 3)
 	width: number?, -- share of the parent's width (default 0.42)
 	height: number?, -- one toast's share of the parent's height (default 0.075)
@@ -62,7 +62,7 @@ type Item = { frame: Frame, label: TextLabel, text: string, token: number }
 
 function Toast.new(spec: Spec): Toast
 	local anchor = spec.anchor or "Top"
-	local max = spec.max or 3
+	local max = math.max(spec.max or 3, 1)
 	local kinds = spec.kinds or Toast.DEFAULT_KINDS
 	local font = spec.font or Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold)
 	local height = spec.height or 0.075
@@ -178,7 +178,7 @@ function Toast.new(spec: Spec): Toast
 		label.TextColor3 = Color3.new(1, 1, 1)
 		label.Text = message
 		local limit = Instance.new("UITextSizeConstraint")
-		limit.MinTextSize = 12
+		limit.MinTextSize = 14
 		limit.MaxTextSize = 40
 		limit.Parent = label
 		label.Parent = frame
@@ -191,6 +191,9 @@ function Toast.new(spec: Spec): Toast
 			label.FontFace = spec.font or t.font
 		end
 		frame.Parent = stack
+		if not label.TextFits then -- too long for one line at 14 px: room for two
+			floor.MinSize = Vector2.new(0, 50)
+		end
 		local item: Item = { frame = frame, label = label, text = message, token = 0 }
 		table.insert(items, item)
 		if Motion then
