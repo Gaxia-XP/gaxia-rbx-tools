@@ -21,6 +21,7 @@ Code is done when it runs where it should, trusts nothing from the client, follo
 | `receipts.md` | auditing Developer Product receipts, "paid but got nothing" or "got it twice", before a launch |
 | `streaming.md` | StreamingEnabled is on or coming; client code touching Workspace; server code moving characters; pop-in or nil-on-client bugs |
 | `input-actions.md` | controls, keybinds, gamepad or touch support, remapping, or converting ContextActionService / UserInputService code |
+| `dash.md` | a dash, lunge or dodge: uneven distance, late start, or the character hops at a wall (ready module) |
 | `live-config-and-analytics.md` | values that change without a restart, A/B tests, adding or auditing analytics |
 | `permissions-and-open-cloud.md` | before an upload, publish, product change, DataStore, MemoryStore or HTTP call; on any 401, 403, scope or capability error |
 | `unit-tests.md` | unit tests asked for, or pure logic changed (economy math, curves, drop tables, validation) |
