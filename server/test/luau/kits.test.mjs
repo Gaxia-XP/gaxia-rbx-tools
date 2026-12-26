@@ -123,7 +123,7 @@ test("a parent where the kit's server scripts never run is refused before Studio
   for (const path of ["ServerStorage", "ServerStorage.ServerScriptService", "Workspace.Map", "ServerScriptServiceOld", "game.ReplicatedStorage"]) {
     const studio = fakeStudio(new Set([path]));
     const no = await runInstall({ kit: "admin-panel", path }, { send: studio.send });
-    assert.match(no.error, /admin-panel only runs under ServerScriptService/, path);
+    assert.match(no.error, /admin-panel belongs under ServerScriptService/, path);
     assert.match(no.hint, /inside ServerScriptService/);
     assert.equal(studio.calls.length, 0);
   }

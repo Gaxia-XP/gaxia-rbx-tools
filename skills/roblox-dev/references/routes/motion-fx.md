@@ -13,6 +13,7 @@ Character and creature animation, emotes, rigs, moving machines, sounds and musi
 | The work is | Load | Read |
 |---|---|---|
 | Rig, keyframes, emote, NPC motion | `gaxia-rbx-tools:animation` | `production-flow.md` (which tool animates what) |
+| A creature's walk, flight, breath, claw or tail clips with their effects and sounds | `gaxia-rbx-tools:roblox-creatures` | `roblox-creatures/ice-dragon/playbook.md`, `dos-and-donts.md` |
 | Animation made in Blender | `blender-modeling/references/blender-to-roblox-animation.md` | — |
 | R6 clips from scratch in a Rojo project | `animation/references/scripted-r6-clips.md` | — |
 | Sound, music, ambience | `gaxia-rbx-tools:audio-vfx` | — |

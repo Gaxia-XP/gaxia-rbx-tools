@@ -1,0 +1,35 @@
+{
+  "name": "IceDragon",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "IceDragon": { "$path": "src/IceDragon" },
+      "IceDragonPreview": { "$path": "../build/IceDragonPreview.rbxm" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "IceDragonDemo": { "$path": "src/Demo" }
+      }
+    },
+    "ServerScriptService": {
+      "DemoStage": { "$path": "src/DemoStage.server.luau" }
+    },
+    "Workspace": { "$properties": { "StreamingEnabled": false } },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future",
+        "ClockTime": 15,
+        "GeographicLatitude": -10,
+        "Brightness": 2.1,
+        "EnvironmentDiffuseScale": 0.35,
+        "EnvironmentSpecularScale": 0.2,
+        "Ambient": [0.36, 0.37, 0.4],
+        "OutdoorAmbient": [0.47, 0.48, 0.52],
+        "ExposureCompensation": 0,
+        "ShadowSoftness": 0.15,
+        "GlobalShadows": true,
+        "ColorShift_Top": [0, 0, 0]
+      }
+    }
+  }
+}
