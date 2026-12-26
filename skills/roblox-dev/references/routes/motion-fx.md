@@ -5,7 +5,7 @@ Character and creature animation, emotes, rigs, moving machines, sounds and musi
 ## Intake (ask only what is still unknown)
 1. **What moves or plays, and when:** the trigger (spawn, catch, purchase, night) and how long it lasts.
 2. **Tool:**
-   - animation: Studio keyframes, or Blender (`blender-modeling/references/blender-to-roblox-animation.md`, then `animation create` and `animation publish`; group-owned with `ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group`);
+   - animation: Studio keyframes, or Blender (`blender-modeling/references/blender-to-roblox-animation.md`, then `animation create` and `animation publish`; group-owned when a group owns the open place);
    - sound: existing verified ids, or new ones.
 3. **Budget:** mobile particle and sound limits. Should it be client-only? Ask only for a large or always-on effect.
 

@@ -165,7 +165,7 @@ A sprite on a `GuiObject` host (a UI burst) is the same `attach`, with `{ pxSize
 ## 5. Rules
 
 - **Never upload without the owner's OK for that upload.** Say which files and how many.
-- **Group-owned games.** User-owned images do not load in a group-owned game. Before the first upload, check the place's owner with `script run` (`return game.CreatorType.Name .. " " .. game.CreatorId`). If it is a Group, the environment must be `ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group` with the group's id in `ROBLOX_OPEN_CLOUD_CREATOR_ID`; if it is not, stop and tell the owner what to set instead of making a user-owned asset. The env names are in `skills/orchestrator/references/multi-studio.md`.
+- **Group-owned games.** User-owned images do not load in a group-owned game. `asset upload` gives the file to the group that owns the open place, so keep that place open in Studio and check `owner` in the result. If the key may not create assets for the group, the error says so: tell the owner instead of making a user-owned asset. The env names are in `skills/orchestrator/references/multi-studio.md`.
 - **Pixel size.** `pxStuds` (default 0.145 stud per art pixel, so the 38 px stock dummy is about a 5.5-stud avatar) lives in the manifest once per game; change it there and re-run `export` or `record` to regenerate the module. Sprites and flipbooks both follow the new value (the module computes each flipbook's `size` from it).
 - **House look.** For a game whose style guide wants 12 fps and the master palette, export with `--fps 12` and `--palette` (see the pixelfx exception in `style-pixel.md`).
 - **Do not run** the roblox-vfx-art gates (T1, T2, PX.ink, PX.margin) on pixel-fx sheets: the CLI's own limits replace them.

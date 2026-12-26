@@ -420,7 +420,7 @@ const ANIMATION = {
     "• preview: pose `rig` with `animation` or `asset_id` at `time`, or play it for `play_seconds`. Works in Edit mode.\n" +
     "• stop: stop previews on `rig` and restore its rest pose.\n" +
     "• info: keyframe times, markers, length, loop, priority of `animation`.\n" +
-    "• publish: upload `animation` via Open Cloud (needs ROBLOX_OPEN_CLOUD_API_KEY/CREATOR_ID) and return its id; without a key, opens Studio's publish dialog for the user.\n" +
+    "• publish: upload `animation` via Open Cloud (needs ROBLOX_OPEN_CLOUD_API_KEY/CREATOR_ID) for the open place's group, else the configured creator, and return its id and `owner`; without a key, opens Studio's publish dialog for the user.\n" +
     "R15 pose rotation (rest = [0,0,0]): +X swings a hanging limb forward, -X bends the knee, +Y turns left, +Z raises the right arm sideways (-Z left). Limits: animation skill §3.",
   inputSchema: {
     type: "object",
@@ -512,7 +512,7 @@ const ASSET = {
     "• insert: `asset_id` (a model, mesh part, decal or package: the user's own or a free store one) into `parent` at its saved position; scripts are stripped by default for assets you don't own. Returns the vetting `verdict` (clean/review/reject) and `findings`; a decal also returns its `image` id (for ImageLabel.Image).\n" +
     "• scan: vet what is under `path` in place (verdict + findings, one page per call: pass back `cursor`).\n" +
     "• kit_audit: read-only audit of a kit already in the place (layout, remote code, allow-lists, foreign ids, notices, setup instructions) with a rebuild plan.\n" +
-    "• upload: a local `file` via Open Cloud (needs ROBLOX_OPEN_CLOUD_API_KEY + ROBLOX_OPEN_CLOUD_CREATOR_ID): .png/.jpg/.bmp/.tga → Decal (+ image id), .mp3/.ogg/.wav/.flac → Audio, .fbx/.glb/.gltf/.obj/.rbxm → Model, .rbxm with `asset_type: Animation`. Returns the asset id.\n" +
+    "• upload: a local `file` via Open Cloud (needs ROBLOX_OPEN_CLOUD_API_KEY + ROBLOX_OPEN_CLOUD_CREATOR_ID): .png/.jpg/.bmp/.tga → Decal (+ image id), .mp3/.ogg/.wav/.flac → Audio, .fbx/.glb/.gltf/.obj/.rbxm → Model, .rbxm with `asset_type: Animation`. The open place's group owns it, else (or with no Studio connected) the configured creator; the result names the `owner`.\n" +
     "• import: a Blender .glb `file` as a mesh under `parent`, via Open Cloud (the asset belongs to the open place's group, else to the configured creator), or without keys as an EditableMesh (geometry only, of the first mesh's first material).\n" +
     UNTRUSTED,
   inputSchema: {

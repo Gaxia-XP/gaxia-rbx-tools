@@ -72,7 +72,7 @@ The owner praised this loop and asked that the skill keep it. Before any compare
 - **The key comes only from the env var** `ROBLOX_OPEN_CLOUD_API_KEY`. Never echo it; pipe upload output through `grep -viE 'token|key'`.
 - **Log every id** in `upload-log.txt` and in `models/asset-ids.md`, with the names actually used in Studio (check the staged names after insert; don't write the planned ones).
 - **Upload group-owned** (`creationContext.creator.groupId`).
-- **Check the creator before `asset upload`.** The tool uploads as the env creator (`ROBLOX_OPEN_CLOUD_CREATOR_ID` / `_TYPE`). Read `game.CreatorType` and `game.CreatorId` in `script run`; when the place is group-owned and the env creator is a user, use the group route in `studio-gotchas.md` (the `asset upload` line) instead.
+- **Open the game's place before `asset upload`.** A group's open place makes the group the owner; with no Studio connected the env creator (`ROBLOX_OPEN_CLOUD_CREATOR_ID` / `_TYPE`) owns the file. Check `owner` in the result.
 
 ## 6. Swap into the place
 Follow `art-swap.md` step by step: snapshot, stage, archive, place, keep FX and tags, `Placeholder = false`, set PrimaryPart, then verify.

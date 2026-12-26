@@ -38,7 +38,7 @@ The preview is for Studio on this PC only. Don't publish it: `IceDragonPreview` 
 
 ## B. Put it in a game
 1. **Ask the user for the uploads first**, as one list: 2 meshes with one texture, 9 effect pictures, 16 animations, 3 sounds, and which account or group owns them. A group game can't use a user's animations. Uploads for the group Gaxia Studio exist already: [use those ids](#ids-of-the-group-gaxia-studio).
-   `asset upload` and `animation publish` give the file to the owner set in `ROBLOX_OPEN_CLOUD_CREATOR_ID` and `ROBLOX_OPEN_CLOUD_CREATOR_TYPE`, whatever place is open. For a group's game both must name the group: check them before the first upload.
+   `asset upload` and `animation publish` give the file to the group that owns the open place, else to the owner set in `ROBLOX_OPEN_CLOUD_CREATOR_ID` and `ROBLOX_OPEN_CLOUD_CREATOR_TYPE`. For a group's game, open its place before the first upload and check `owner` in the result.
 2. **Code:** `script install_gaxia` (the kit needs Gaxia), then `script install kit="ice-dragon"` → `ReplicatedStorage.IceDragon`.
 3. **Mesh:** `asset upload` of `assets/IceDragon.fbx` (it becomes a Model asset), then `asset insert` of its id: a Model with the MeshPart `Dragon`. Nobody has to use Studio's 3D Importer. Then make this model, which is what the controller expects (`source/place/src/Preview.luau` builds the same one):
    - Model `IceDragon`, PrimaryPart `RootPart`: an invisible part of 4.5 × 5 × 12 studs, its middle 5 studs above the feet (attribute `HipHeight` = 5);
