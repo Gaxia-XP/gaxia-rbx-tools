@@ -48,13 +48,14 @@ local stop: (() -> ())? = nil
 -- False when it can't be pushed now.
 return function(dir: Vector3, speed: number, duration: number): boolean
 	const character = Players.LocalPlayer.Character
-	const hum = character and character:FindFirstChildOfClass("Humanoid")
+	if not character then return false end
+	const hum = character:FindFirstChildOfClass("Humanoid")
 	const root = hum and hum.RootPart
 	if not hum or not root or hum.Health <= 0 or root.Anchored then return false end
 	if stop then stop() end
 
 	const params = RaycastParams.new()
-	params.FilterDescendantsInstances = { character :: Instance }
+	params.FilterDescendantsInstances = { character }
 	params.RespectCanCollide = true
 	params.CollisionGroup = root.CollisionGroup
 	-- a little smaller than the root: a cast doesn't see what its box already touches
