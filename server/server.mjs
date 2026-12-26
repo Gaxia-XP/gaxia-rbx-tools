@@ -386,29 +386,68 @@ async function opWindowScreenshotDiff(a, studioTarget) {
   };
 }
 
+// The credentials for an upload into the open place behind `send`: {creds}, or {problem}
+// when its Studio doesn't say who owns the place (then nothing may be uploaded).
+async function openPlaceCreds(configured, send) {
+  const place = await send("plugin_info", {}, 8_000);
+  if (!place || place.error || place.fanout) return { problem: { ...place, error: `Nothing was uploaded: Studio didn't say who owns the open place (${place?.error ?? "no single Studio answered"}).` } };
+  if (typeof place.creator_type !== "string") return { problem: { error: "Nothing was uploaded: the Studio plugin is too old to say who owns the open place. Run the gaxia-rbx-tools:setup skill (or sync-plugin.ps1), then reload the plugin in Studio." } };
+  return { creds: credsForPlace(configured, place) };
+}
+
+// Upload with openPlaceCreds' `creds` and wait for the asset id.
+async function uploadAs(creds, configured, file) {
+  try {
+    const { operationId, assetType } = await uploadAsset({ ...creds, ...file });
+    const { assetId } = await pollOperation({ apiKey: creds.apiKey, operationId });
+    return { assetId, assetType, owner: { type: creds.creatorType, id: creds.creatorId } };
+  } catch (e) {
+    if (creds === configured || !/HTTP 40[0-4]/.test(e.message)) throw e;
+    throw new Error(`${e.message}. The open place belongs to group ${creds.creatorId}, so the upload goes to that group: the Open Cloud key must be allowed to create assets for it.`);
+  }
+}
+
+// A failed listing is not "none": then a place may be open.
+async function noStudioConnected() {
+  if (!BROKER_MODE) return !(await getStatus()).pluginConnected;
+  const { studios } = await listStudios();
+  return Array.isArray(studios) && studios.length === 0;
+}
+
 // Upload a local file through Open Cloud; images are resolved to their image id
 // (a Decal id doesn't display in ImageLabel.Image) when the plugin is connected.
+// With no Studio connected the configured creator owns the asset.
 async function opAssetUpload(a, studioTarget) {
-  const creds = openCloudCreds();
-  if (!creds) {
+  const configured = openCloudCreds();
+  if (!configured) {
     return jsonResult({
       ok: false,
       error: "Open Cloud isn't configured: set ROBLOX_OPEN_CLOUD_API_KEY and ROBLOX_OPEN_CLOUD_CREATOR_ID (and ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group for a group) in the Windows user environment (on another system, where this server is started), then restart the app that runs it.",
     });
   }
-  const { operationId, assetType } = await uploadAsset({
-    ...creds, filePath: a.file, displayName: a.name, description: a.description ?? "", assetType: a.asset_type,
+  let creds = configured;
+  let send = null;
+  if (!(await noStudioConnected())) {
+    const pin = await pinnedSubmitter(studioTarget);
+    if (pin.error) return jsonResult({ ...pin.error, ok: false, error: `Nothing was uploaded: no single Studio says who owns the open place (${pin.error.code}: ${pin.error.message ?? pin.error.error}). Pass studio_target, or studio attach first.` });
+    send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+    const open = await openPlaceCreds(configured, send);
+    if (open.problem) return jsonResult({ ...open.problem, ok: false });
+    creds = open.creds;
+  }
+  const { assetId, assetType, owner } = await uploadAs(creds, configured, {
+    filePath: a.file, displayName: a.name, description: a.description ?? "", assetType: a.asset_type,
   });
-  const { assetId } = await pollOperation({ apiKey: creds.apiKey, operationId });
-  const out = { ok: true, asset_type: assetType, asset_id: assetId };
+  const out = { ok: true, asset_type: assetType, asset_id: assetId, owner };
+  if (!send) out.note = "No Studio is connected, so the asset went to the configured creator; a group's game can't load a user's asset.";
   if (assetType === "Decal") {
     out.decal_id = assetId;
-    const r = await runPlugin("resolve_image_id", { decal_id: Number(assetId) }, studioTarget, 60_000);
+    const r = send && await send("resolve_image_id", { decal_id: Number(assetId) }, 60_000);
     if (r && r.image_id) {
       out.image_id = r.image_id;
       out.image = `rbxassetid://${r.image_id}`;
     } else {
-      out.note = `Uploaded as Decal ${assetId}. Couldn't resolve its image id yet (${r?.error || "plugin not reachable"}); retry asset upload later or look it up with asset insert.`;
+      out.note = [out.note, `Uploaded as Decal ${assetId}. Couldn't resolve its image id yet (${r?.error || "plugin not reachable"}); retry asset upload later or look it up with asset insert.`].filter(Boolean).join(" ");
     }
   } else if (assetType === "Audio") {
     out.sound = `rbxassetid://${assetId}`;
@@ -477,18 +516,9 @@ async function opAssetImport(a, studioTarget) {
     const pin = await pinnedSubmitter(studioTarget);
     if (pin.error) return jsonResult({ ok: false, via: "open_cloud", ...pin.error });
     const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
-    const place = await send("plugin_info", {}, 8_000);
-    if (!place || place.error || place.fanout) return jsonResult({ ...place, ok: false, via: "open_cloud", error: `Nothing was uploaded: Studio didn't say who owns the open place (${place?.error ?? "no single Studio answered"}).` });
-    if (typeof place.creator_type !== "string") return jsonResult({ ok: false, via: "open_cloud", error: "Nothing was uploaded: the Studio plugin is too old to say who owns the open place. Run the gaxia-rbx-tools:setup skill (or sync-plugin.ps1), then reload the plugin in Studio." });
-    const creds = credsForPlace(configured, place);
-    let assetId;
-    try {
-      const { operationId } = await uploadAsset({ ...creds, filePath: a.local_path, bytes: a.bytes, displayName: a.name || "BlenderModel", assetType: "Model" });
-      ({ assetId } = await pollOperation({ apiKey: creds.apiKey, operationId }));
-    } catch (e) {
-      if (creds === configured || !/HTTP 40[0-4]/.test(e.message)) throw e;
-      throw new Error(`${e.message}. The open place belongs to group ${creds.creatorId}, so the upload goes to that group: the Open Cloud key must be allowed to create assets for it.`);
-    }
+    const { creds, problem } = await openPlaceCreds(configured, send);
+    if (problem) return jsonResult({ ...problem, ok: false, via: "open_cloud" });
+    const { assetId } = await uploadAs(creds, configured, { filePath: a.local_path, bytes: a.bytes, displayName: a.name || "BlenderModel", assetType: "Model" });
     // the upload goes through the same vetted insert as asset insert (keep: it's the user's own)
     const result = await runAssetInsert({ asset_id: Number(assetId), parent: a.parent_path || "Workspace", name: a.name, uploaded: true }, { send });
     return jsonResult({ ...result, via: "open_cloud", asset_id: assetId });
@@ -505,27 +535,29 @@ async function opAssetImport(a, studioTarget) {
 // Cloud uploads it as an Animation. Without Open Cloud, Studio's own publish
 // dialog opens for the user.
 async function opAnimPublish(a, studioTarget) {
-  const creds = openCloudCreds();
+  const configured = openCloudCreds();
   const pin = await pinnedSubmitter(studioTarget);
   if (pin.error) return jsonResult({ ok: false, ...pin.error });
-  if (!creds) {
+  if (!configured) {
     const r = await pin.submit("anim_publish_dialog", { animation: a.animation }, 30_000);
     return jsonResult({
       ...withHints(r),
       note: "Open Cloud isn't configured, so Studio's publish dialog was opened. Ask the user to finish it and give you the animation id (or set ROBLOX_OPEN_CLOUD_API_KEY + ROBLOX_OPEN_CLOUD_CREATOR_ID to publish automatically).",
     });
   }
-  const ser = withHints(await pin.submit("anim_serialize", { animation: a.animation }, 60_000));
+  const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+  const { creds, problem } = await openPlaceCreds(configured, send);
+  if (problem) return jsonResult({ ...problem, ok: false });
+  const ser = await send("anim_serialize", { animation: a.animation }, 60_000);
   if (!ser || ser.error || !ser.base64) return jsonResult({ ok: false, step: "serialize", ...ser });
   const file = join(tmpdir(), `mcp_anim_${randomUUID()}.rbxm`);
   writeFileSync(file, Buffer.from(ser.base64, "base64"));
   try {
-    const { operationId } = await uploadAsset({
-      ...creds, filePath: file, displayName: a.name || ser.name || "Animation",
+    const { assetId, owner } = await uploadAs(creds, configured, {
+      filePath: file, displayName: a.name || ser.name || "Animation",
       description: a.description ?? "", assetType: "Animation",
     });
-    const { assetId } = await pollOperation({ apiKey: creds.apiKey, operationId });
-    return jsonResult({ ok: true, asset_id: assetId, animation_id: `rbxassetid://${assetId}`, name: ser.name });
+    return jsonResult({ ok: true, asset_id: assetId, animation_id: `rbxassetid://${assetId}`, name: ser.name, owner });
   } finally {
     try { unlinkSync(file); } catch {}
   }
