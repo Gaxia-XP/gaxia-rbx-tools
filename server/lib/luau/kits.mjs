@@ -5,7 +5,8 @@
  * A kit is skills/<skill>/kit/: kit.json plus one folder in Rojo's file layout
  * (Name.server.luau = Script, Name.client.luau = LocalScript, Name.luau =
  * ModuleScript, a folder with init.* = a script with children, any other
- * folder = Folder). kit.json: { name, parent, summary, next }.
+ * folder = Folder). kit.json: { name, parent, summary, next, gaxia? }
+ * (gaxia: true = its scripts require the Gaxia packages).
  *
  * The install uses plugin commands that already exist (inspect,
  * instance_create, script_write), so it needs no plugin change. The sources
@@ -49,7 +50,7 @@ export function kitTree(dir, name) {
   return node;
 }
 
-/** Every kit under `skillsDir`: { name, skill, dir, parent, summary, next, root } (root = its one folder). */
+/** Every kit under `skillsDir`: { name, skill, dir, parent, summary, next, gaxia, root } (root = its one folder). */
 export function listKits(skillsDir = SKILLS_DIR) {
   const kits = [];
   for (const skill of readdirSync(skillsDir).sort()) {
@@ -59,7 +60,7 @@ export function listKits(skillsDir = SKILLS_DIR) {
     const meta = JSON.parse(readFileSync(manifest, "utf8"));
     const roots = readdirSync(dir).filter((e) => statSync(join(dir, e)).isDirectory());
     if (roots.length !== 1) throw new Error(`kit ${skill}: kit/ must hold kit.json and exactly one folder, found ${roots.length}`);
-    kits.push({ name: meta.name, skill, dir, parent: meta.parent, summary: meta.summary, next: meta.next, root: roots[0] });
+    kits.push({ name: meta.name, skill, dir, parent: meta.parent, summary: meta.summary, next: meta.next, gaxia: meta.gaxia === true, root: roots[0] });
   }
   return kits;
 }
@@ -85,7 +86,7 @@ const failed = (step, r) => ({ error: `script install: ${step} failed: ${r?.erro
 
 /**
  * Installs the kit `a.kit` under `a.path` (default: the kit's own parent). Another path must be inside
- * that parent: elsewhere (ServerStorage, say) the kit's server scripts would never run.
+ * that parent: elsewhere a kit's server scripts never run, or its own docs and requires miss it.
  * An existing copy is left alone unless `a.force`; then its scripts are overwritten and anything
  * the user added stays. send(command, payload, timeoutMs) reaches the pinned Studio.
  */
@@ -97,7 +98,7 @@ export async function runInstall(a, { send, skillsDir }) {
   }
   const parent = (a.path ?? kit.parent).replace(/^game\./i, "");
   if (parent !== kit.parent && !parent.startsWith(`${kit.parent}.`)) {
-    return { error: `script install: ${kit.name} only runs under ${kit.parent}, not ${parent}`, hint: `leave path out, or name a folder inside ${kit.parent}` };
+    return { error: `script install: ${kit.name} belongs under ${kit.parent}, not ${parent}`, hint: `leave path out, or name a folder inside ${kit.parent}` };
   }
   const plan = planInstall(kitTree(join(kit.dir, kit.root), kit.root), parent);
   const target = `${parent}.${kit.root}`;
@@ -108,7 +109,7 @@ export async function runInstall(a, { send, skillsDir }) {
   const missing = new Set(seen.items.filter((i) => i.exists === false).map((i) => i.path));
   if (missing.has(parent)) return { error: `script install: parent not found: ${parent}` };
   if (target !== home && !missing.has(home)) {
-    return { error: "exists", path: home, hint: `this place already has the kit at ${home}, and two copies stop each other. Move that one in Studio, or install without path` };
+    return { error: "exists", path: home, hint: `this place already has the kit at ${home}, and one place needs only one copy. Move that one in Studio, or install without path` };
   }
   const present = plan.folders.length + plan.scripts.length - [...plan.folders, ...plan.scripts].filter((x) => missing.has(x.path)).length;
   if (present > 0 && a.force !== true) {
