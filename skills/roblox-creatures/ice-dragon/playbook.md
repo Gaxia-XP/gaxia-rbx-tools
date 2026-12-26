@@ -20,7 +20,7 @@ There is no `svg`: `source/fxart.py` draws the effect pictures, so change them t
 **Not proven yet.** Tell the user, and check it the first time:
 - Nothing has been uploaded, so the import steps below are a plan, not a test.
 - It ran at 110 fps and more on a PC. No phone has measured it, and one dragon has 32 emitters: measure before you put several on screen.
-- Nobody has judged the sounds by ear. `Step` and `Thud` have almost all their energy below 200 Hz, which a phone's speaker hardly plays.
+- Nobody has judged the sounds by ear. `Step` and `Thud` got a body at 450 to 2000 Hz for phone speakers (5 to 6 dB more than before, measured through a filter that stands in for one, not on a phone).
 - Which way the mesh faces after the import (step B.4).
 
 ## A. See it first (10 minutes, nothing uploaded)

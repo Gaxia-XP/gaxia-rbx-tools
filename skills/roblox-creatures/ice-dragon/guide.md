@@ -33,6 +33,7 @@ Everything is made by scripts from measured numbers, so a fix is a number and a 
 
 ## 5. Sounds (`sfx.py`, `Cues.sounds`)
 - Library sounds first; made here only what the library lacked: a breath that loops without a seam, a paw in snow, a heavy landing.
+- A heavy hit made only of a sub tone and crunch loses its weight on a phone: its speaker plays little below about 450 Hz. `hit()` adds overtones of the sub tone and a short knock at 300 to 1400 Hz, and turns the sub down to make room.
 - Library files start with silence or a slow build-up. `starts` skips it per file; without it the roar comes a second after the mouth opens. `length` fades long recordings.
 - Slower playback makes a creature bigger (roar 0.8 to 0.86, death 0.55 to 0.6).
 
