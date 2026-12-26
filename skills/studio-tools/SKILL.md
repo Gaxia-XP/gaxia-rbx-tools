@@ -193,6 +193,7 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 - Burst VFX presets (explosion, hit, dust, confetti, light_flash) show nothing until emitted (`vfx emit`). Their emitters carry an `EmitCount` attribute, so scripts play them with `emitter:Emit(emitter:GetAttribute("EmitCount"))`.
 - `build lint` issues: `hover_gap` is a part, or a group of touching parts, 0.05–0.5 studs above a surface; an anchored structure higher than that with nothing holding it up is `floating`. Loose parts are unanchored parts nothing holds. The attribute `FloatsOnPurpose = true` (floating, hover gaps) or `OverlapsOnPurpose = true` (hidden, poke-through, clipping parts) on a part, or on a model or folder it is in, skips it; parts at Transparency 0.9 or more never count as overlaps. `shadow_lights` flags 5+ shadow-casting lights reaching one spot. The part budget counts all of Workspace even when `paths` is one zone: 5,000 parts for a small map, 20,000 for a large one.
 - `playtest walk`'s NPC jumps at the edge before each jump waypoint of its path.
+- **No frames in a test** (client `ViewportSize` 1×1, `RenderStepped` never fires, an old picture, walking and input tests fail): first check that the PC's screen is on and the Studio window isn't minimized, before you suspect the code or ask for a Studio restart. How: `references/virtual-input.md` §3 "Studio doesn't draw".
 
 ## 11. Meshes (`mesh`)
 
@@ -249,6 +250,7 @@ For a static Blender preview with baked corner colors use [the vertex package ro
 
 | Error | Next step |
 |---|---|
+| `VIEW_NOT_READY` | The game view has no size: check that the PC's screen is on and Studio isn't minimized (`references/virtual-input.md` §3), then ask the user for one click in the game view. |
 | `… missing \`x\`` / `unknown action` | The call was refused before Studio; the message lists what's needed or the valid actions. |
 | `path not found` / `not found: …` | `explore find`; check case and duplicate names. |
 | `X.Prop: can't convert …` / `no property` | Fix the value per §3, or check the property name with `explore inspect properties=[…]`. |
