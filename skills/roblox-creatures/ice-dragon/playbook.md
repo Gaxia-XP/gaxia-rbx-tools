@@ -17,11 +17,13 @@ There is no `svg`: `source/fxart.py` draws the effect pictures, so change them t
 
 **Tried once on another creature** (2026-12-25, one run each, the same brief for a black and orange fire dragon with 2 clips): without the template 13 minutes for a mesh, clips and effect data that nothing plays yet; with it 17 minutes for a dragon that breathes fire in Studio, once the review place was fixed for fewer clips. Pictures: `review/without-with.jpg`. It keeps the ice dragon's body, so change `shape.py` when the creature must look like a different animal.
 
+**Uploaded and tested in Studio** (2026-12-26, a local place): all 30 files went up through Open Cloud into a group and part B worked with them. The FBX kept its skin, the 64 bones, the texture, the size and the direction; every clip put the bones within 0.02 studs of the preview's; effects, crystals and sounds came from the uploaded files.
+
 **Not proven yet.** Tell the user, and check it the first time:
-- Nothing has been uploaded, so the import steps below are a plan, not a test.
+- It has not run in a published game.
+- The files went up with a script that calls the same uploader as `asset upload`, with the group as the owner. `animation publish` has not been tried on these clips.
 - It ran at 110 fps and more on a PC. No phone has measured it, and one dragon has 32 emitters: measure before you put several on screen.
 - The owner chose the low, soft `Step` and `Thud` by ear on 2026-12-26, out of three versions. Their body for phone speakers was measured through a filter that stands in for one, not on a phone. Nobody has judged the other sounds by ear.
-- Which way the mesh faces after the import (step B.4).
 
 ## A. See it first (10 minutes, nothing uploaded)
 ```
@@ -35,9 +37,10 @@ powershell -ExecutionPolicy Bypass -File place/open.ps1
 The preview is for Studio on this PC only. Don't publish it: `IceDragonPreview` builds the mesh in memory, and `rbxasset://` pictures don't exist for players.
 
 ## B. Put it in a game
-1. **Ask the user for the uploads first**, as one list: 2 meshes with one texture, 9 effect pictures, 16 animations, 3 sounds, and which account or group owns them. A group game can't use a user's animations.
+1. **Ask the user for the uploads first**, as one list: 2 meshes with one texture, 9 effect pictures, 16 animations, 3 sounds, and which account or group owns them. A group game can't use a user's animations. Uploads for the group Gaxia Studio exist already: [use those ids](#ids-of-the-group-gaxia-studio).
+   `asset upload` and `animation publish` give the file to the owner set in `ROBLOX_OPEN_CLOUD_CREATOR_ID` and `ROBLOX_OPEN_CLOUD_CREATOR_TYPE`, whatever place is open. For a group's game both must name the group: check them before the first upload.
 2. **Code:** `script install_gaxia` (the kit needs Gaxia), then `script install kit="ice-dragon"` → `ReplicatedStorage.IceDragon`.
-3. **Mesh:** the user imports `assets/IceDragon.fbx` with Studio's 3D Importer (skinned meshes are a manual step). Then make this model, which is what the controller expects (`source/place/src/Preview.luau` builds the same one):
+3. **Mesh:** `asset upload` of `assets/IceDragon.fbx` (it becomes a Model asset), then `asset insert` of its id: a Model with the MeshPart `Dragon`. Nobody has to use Studio's 3D Importer. Then make this model, which is what the controller expects (`source/place/src/Preview.luau` builds the same one):
    - Model `IceDragon`, PrimaryPart `RootPart`: an invisible part of 4.5 × 5 × 12 studs, its middle 5 studs above the feet (attribute `HipHeight` = 5);
    - MeshPart `Dragon` with the 64 bones, joined to `RootPart` by a Motor6D that is also called `Dragon`, looking along −Z. Its `C0` is `CFrame.new(0, 1.79, 2.70)`: the mesh's middle is not over the feet (another creature: `center` in `build/clips_rbx.json`, less the `HipHeight` in Y);
    - `RootPart` anchored, because a script moves the dragon; the mesh unanchored; collision, touch and query off on both (add your own hit boxes);
@@ -45,10 +48,10 @@ The preview is for Studio on this PC only. Don't publish it: `IceDragonPreview` 
    - a Folder `Animations` with one `Animation` per clip, named after the clip;
    - `ModelStreamingMode` = `Atomic`, so that a client gets the dragon whole.
 
-   Import `assets/IceDragonCrystal.fbx` too, give it the dragon's texture, name the MeshPart `Crystal` and put it inside the module `ReplicatedStorage.IceDragon`: every dragon then uses it. Without it the breath leaves frost but no crystals.
-4. **Check the import before you animate:** size 31.2 × 13.6 × 24.5 studs (the FBX is written at scale 0.01, like the Blender add-on's; nobody has imported it yet, so correct the scale in the importer if the size differs), every bone's rest `CFrame` without rotation, and the nose along −Z: in the MeshPart's own axes the bone `Head` is at −Z and `ArmL` at −X. In the FBX the nose points along +Z, so it may arrive backwards. Then import it again with the other direction under File Transform > World Forward (`Front` is the default); don't turn the model by hand, because every clip and effect would still point the other way. The clips assume bones that rest unrotated, and Blender's FBX turns the axes. If a bone carries a rotation, the clips play twisted: stop and fix the rig (or the clips in `export.py`), not the poses.
+   Upload and insert `assets/IceDragonCrystal.fbx` too, set its `TextureID` to the dragon's (it arrives without one), name the MeshPart `Crystal` and put it inside the module `ReplicatedStorage.IceDragon`: every dragon then uses it. Without it the breath leaves frost but no crystals.
+4. **Check the import before you animate:** size 31.2 × 13.6 × 24.5 studs, 64 bones, every bone's rest `CFrame` without rotation, and the nose along −Z: in the MeshPart's own axes the bone `Head` is at −Z and `ArmL` at −X. The ice dragon arrived like this; a creature of your own may not. If it arrives backwards, turn the axes in `fbx.py` and upload again, not the model by hand, because every clip and effect would still point the other way. If a bone carries a rotation, the clips play twisted: fix the rig (or the clips in `export.py`), not the poses.
 5. **Clips:** put `assets/IceDragonClips.rbxm` in `ServerStorage.RBX_ANIMSAVES`, then `animation publish` one clip (`Idle`), play it on the imported rig, and publish the other 15 only when it looks right. Set each id as the `AnimationId` of the `Animation` with that name in the model's folder `Animations`: the controller knows the clips by these ids.
-6. **Pictures and sounds:** `asset upload`, then set the image ids in `Cues.textures` (`Shard`, `Chip`, `Puff`, `Flake`, `Ring`, `Streak`, `Sweep`, `Frost`, `Wave`) and the three `rbxasset://` ids in `Cues.sounds` (`BreathLoop.ogg` for `Breath`, `Step.ogg`, `Thud.ogg`). While `Cues.textures` is empty the kit warns and no particle shows.
+6. **Pictures and sounds:** `asset upload`, then set the image ids (not the decal ids) in `Cues.textures` (`Shard`, `Chip`, `Puff`, `Flake`, `Ring`, `Streak`, `Sweep`, `Frost`, `Wave`) and the three `rbxasset://` ids in `Cues.sounds` (`BreathLoop.ogg` for `Breath`, `Step.ogg`, `Thud.ogg`). While `Cues.textures` is empty the kit warns and no particle shows. New sounds stay in review for some minutes.
 7. **Use it**, in a LocalScript:
 
 ```luau
@@ -78,6 +81,16 @@ The server moves the dragon and decides the damage; it can play the clips too, b
 - **Stun or interrupt:** `dragon.tracks.IceBreath:Stop()`. Its effects and sound stop with it.
 - **Death:** `dragon:play("Death")` stops every other clip and keeps the dragon down until the next `play`. When the server plays Death, the server must hold it: stop the other tracks, and `track:AdjustSpeed(0)` about 0.5 s before the end.
 - **Leaving:** the effects pause while the model is out of the workspace (streamed out) and go on when it is back. They clean themselves up when the model is destroyed; `dragon:destroy()` does it while the model stays.
+
+### Ids of the group Gaxia Studio
+Uploaded on 2026-12-26 for the games of the group Gaxia Studio (545435604). Use them there and upload nothing again; another owner's game needs its own uploads.
+
+| Kind | Name and id |
+|---|---|
+| Models | `IceDragon` 87095972274473, `IceDragonCrystal` 127005496623604 (the dragon's texture: 127119496309952) |
+| Clips | `Idle` 118016809684637, `Walk` 137916336298423, `Run` 85823936351729, `TakeOff` 87657050146962, `Hover` 135424410109709, `Fly` 76775932584040, `Glide` 73945369612116, `Land` 79414659157678, `Roar` 87427174124298, `IceBreath` 91092327362415, `Claw` 104509228629685, `Bite` 87420047164575, `TailSwipe` 132551775387108, `Hurt` 132082508348120, `Sleep` 75659350829767, `Death` 99419458897630 |
+| `Cues.textures` (image ids) | `Shard` 97440326936548, `Chip` 88876146396505, `Puff` 90892076337732, `Flake` 81910860281474, `Ring` 77763945986337, `Streak` 79820827311705, `Sweep` 90615010774248, `Frost` 123966048327138, `Wave` 90988552825917 |
+| `Cues.sounds` | `Breath` 96455680378552, `Step` 87799421781207, `Thud` 106055582294884 |
 
 ## C. Make another creature
 1. `python make.py new <folder> EmberDragon`: everything is renamed, so both can live in one place.
