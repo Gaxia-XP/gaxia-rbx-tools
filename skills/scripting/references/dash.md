@@ -122,15 +122,22 @@ end
 
 ```lua
 -- client: the button
-local started = isReady() and not waitingForServer and Dash(flatLook, stats.Speed, stats.Duration)
-AbilityRemote:FireServer(started)
+local askedAt = -math.huge -- a dash that started and the server hasn't answered yet
+player:GetAttributeChangedSignal("AbilityReadyAt"):Connect(function() askedAt = -math.huge end)
+
+local function press()
+	local waitingForServer = os.clock() - askedAt < 5
+	local started = isReady() and not waitingForServer and Dash(flatLook, stats.Speed, stats.Duration)
+	if started then askedAt = os.clock() end -- before the remote: a second press must not dash again
+	AbilityRemote:FireServer(started)
+end
 
 -- server: movement is not its job, the cooldown is
 if not started or now < readyAt or humanoid.Health <= 0 then refuse(player) return end
 player:SetAttribute("AbilityReadyAt", now + stats.Cooldown)
 ```
 
-- `isReady` compares `workspace:GetServerTimeNow()` with the attribute; `waitingForServer` ends when the attribute changes, or after 5 s (a refused use changes nothing).
+- `isReady` compares `workspace:GetServerTimeNow()` with the attribute; the wait for the server ends when the attribute changes, or after 5 s (a refused use changes nothing).
 - Don't raise `WalkSpeed` for the dash: it reaches the client late, stays a moment too long and gives a player holding the stick extra distance.
 - A speed or teleport check must allow the dash. Gaxia's needs two fast samples 0.5 s apart and a jump of 50 studs, so 14 studs in 0.2 s passes. Longer or repeated dashes: allow them on the server while the ability runs.
 - A cheater can move without the button either way: the cooldown protects the ability's effects, the speed check the movement (`security.md`).
