@@ -4,11 +4,12 @@
 -- Location : ReplicatedStorage/IceDragon
 -- Purpose  : Plays the dragon's clips and, on this client, the effects and sounds that belong to
 --            them. It listens to the Animator, so a clip played by the server gets its effects too.
--- API      : IceDragon.new(model, textures?, crystal?) -> Dragon
--- Cost     : see Effects; between markers a dragon costs one PreSimulation connection.
+-- API      : IceDragon.new(model, textures?, crystal?) -> Dragon (waits for the model's parts)
+-- Cost     : see Effects; between markers a dragon costs its share of one PreSimulation connection.
 -- ============================================================
 
 const ReplicatedStorage = game:GetService("ReplicatedStorage")
+const RunService = game:GetService("RunService")
 
 const Gaxia = require(ReplicatedStorage.__GaxPkgs)
 const Effects = require(script.Effects)
@@ -24,16 +25,20 @@ export type Dragon = {
 	--- there, then call `impact` where it was really touched.
 	hit: typeof(Gaxia.Signal.new()),
 	--- Plays a clip. A looping clip replaces the looping clip before it; others play on top.
+	--- Death stops every other clip and stays down until the next `play`.
 	play: (self: Dragon, name: string, fade: number?) -> AnimationTrack,
 	--- The burst and sound of an attack that touched something at `position`.
 	impact: (self: Dragon, position: Vector3) -> (),
-	--- Stops everything and removes the effects; the model stays.
+	--- Stops everything and removes the effects; the model stays. Runs by itself when the model is destroyed.
 	destroy: (self: Dragon) -> (),
 }
 
-type Handler = (fx: Effects.Effects, clip: string, hit: (clip: string, at: CFrame) -> ()) -> ()
+type Trove = typeof(Gaxia.Trove.new())
+type Hold = (stream: string, on: boolean) -> ()
+type Handler = (fx: Effects.Effects, clip: string, hold: Hold, hit: (clip: string, at: CFrame) -> ()) -> ()
 
 const NEAR_FLOOR = 16 -- studs under the body in which a wing beat still stirs the snow
+const LYING_STILL = 0.5 -- seconds at the end of Death in which nothing moves any more
 
 local function step(point: string): Handler
 	return function(fx: Effects.Effects): ()
@@ -76,45 +81,44 @@ const handlers: { [string]: Handler } = {
 		slam(fx)
 		fx.play("Thud")
 	end,
-	Inhale = function(fx: Effects.Effects): ()
-		fx.set("Inhale", true)
+	Inhale = function(fx: Effects.Effects, _: string, hold: Hold): ()
+		hold("Inhale", true)
 		fx.play("Inhale")
 	end,
-	Roar = function(fx: Effects.Effects): ()
-		fx.set("Inhale", false)
+	Roar = function(fx: Effects.Effects, _: string, hold: Hold): ()
+		hold("Inhale", false)
 		fx.fire("Roar")
-		fx.set("RoarStream", true)
+		hold("RoarStream", true)
 		fx.play("Roar")
 	end,
-	RoarEnd = function(fx: Effects.Effects): ()
-		fx.set("RoarStream", false)
+	RoarEnd = function(_: Effects.Effects, _: string, hold: Hold): ()
+		hold("RoarStream", false)
 	end,
-	BreathStart = function(fx: Effects.Effects): ()
-		fx.set("Inhale", false)
-		fx.set("Breath", true)
+	BreathStart = function(fx: Effects.Effects, _: string, hold: Hold): ()
+		hold("Inhale", false)
+		hold("Breath", true)
 		fx.play("Breath")
 		fx.play("IceCrack")
 	end,
-	BreathEnd = function(fx: Effects.Effects): ()
-		fx.set("Breath", false)
-		fx.hush("Breath")
+	BreathEnd = function(_: Effects.Effects, _: string, hold: Hold): ()
+		hold("Breath", false)
 	end,
-	Whoosh = function(fx: Effects.Effects, clip: string): ()
+	Whoosh = function(fx: Effects.Effects, clip: string, hold: Hold): ()
 		if clip == "Claw" then
-			fx.set("ClawTrail", true)
+			hold("ClawTrail", true)
 		elseif clip == "TailSwipe" then
-			fx.set("TailTrail", true)
+			hold("TailTrail", true)
 		else
 			fx.play("Growl")
 		end
 		fx.play("Whoosh")
 	end,
-	Hit = function(fx: Effects.Effects, clip: string, hit: (clip: string, at: CFrame) -> ()): ()
+	Hit = function(fx: Effects.Effects, clip: string, _: Hold, hit: (clip: string, at: CFrame) -> ()): ()
 		hit(clip, fx.point(if clip == "Claw" then "PawFR" elseif clip == "TailSwipe" then "TailTip" else "Mouth"))
 	end,
-	SwingEnd = function(fx: Effects.Effects): ()
-		fx.set("ClawTrail", false)
-		fx.set("TailTrail", false)
+	SwingEnd = function(_: Effects.Effects, _: string, hold: Hold): ()
+		hold("ClawTrail", false)
+		hold("TailTrail", false)
 	end,
 	Hurt = function(fx: Effects.Effects): ()
 		fx.fire("Hurt")
@@ -137,86 +141,145 @@ const handlers: { [string]: Handler } = {
 --- The clips that loop: a track only knows this by itself once its asset has loaded.
 const LOOPS: { [string]: boolean } = { Idle = true, Walk = true, Run = true, Hover = true, Fly = true, Glide = true, Sleep = true }
 
---- What a clip switches on; all of it goes off when the clip stops early (stun, death).
-const streamsOf: { [string]: { string } } = {
-	Roar = { "Inhale", "RoarStream" },
-	IceBreath = { "Inhale", "Breath" },
-	Claw = { "ClawTrail" },
-	TailSwipe = { "TailTrail" },
-}
+--- What a clip shows for as long as it runs; everything else hangs on the markers.
+const WHILE_RUNNING: { [string]: string } = { Fly = "WingTrail", Glide = "WingTrail" }
 
-const NO_STREAMS: { string } = {}
+--- Keeps a fallen dragon down: a clip that ends gives the pose back to the clip below it.
+local function holdEnd(track: AnimationTrack): ()
+	while track.IsPlaying and (track.Length == 0 or track.TimePosition < track.Length - LYING_STILL) do
+		RunService.PreSimulation:Wait()
+	end
+	if track.IsPlaying then
+		track:AdjustSpeed(0)
+	end
+end
 
 const IceDragon = {}
 
 --- Takes over a dragon model (PrimaryPart "RootPart", MeshPart "Dragon", an Animator, a folder
---- "Animations" of Animation objects named after the clips). `textures` and `crystal` are only for
---- the no-upload preview; by default Cues and the model's own "Crystal" are used.
+--- "Animations" of Animation objects named after the clips), and waits for the parts that stream in
+--- later. A clip that already runs gets its effects from its next marker on. `textures` and `crystal` are only for the no-upload preview; by default Cues and a MeshPart
+--- "Crystal" inside this module are used.
 function IceDragon.new(model: Model, textures: { [string]: Content }?, crystal: MeshPart?): Dragon
 	const trove = Gaxia.Trove.new()
+	const fx = Effects.new(model, trove, textures, crystal or script:FindFirstChild("Crystal") :: MeshPart?)
+	const animations = model:WaitForChild("Animations"):GetChildren()
 	const animator = model:FindFirstChildWhichIsA("Animator", true) :: Animator
-	const fx = Effects.new(model, trove, textures, crystal or model:FindFirstChild("Crystal") :: MeshPart?)
-	const hit = Gaxia.Signal.new()
+	assert(animator, `{model:GetFullName()} has no Animator`)
+	const hit = trove:Add(Gaxia.Signal.new())
 	local function onHit(clip: string, at: CFrame): ()
 		hit:Fire(clip, at)
 	end
 
-	const hooked: { [AnimationTrack]: boolean } = {}
+	const tracks: { [string]: AnimationTrack } = {}
+	const nameOf: { [string]: string } = {} -- animation id -> clip
+	--- A track the server plays reaches this client under the name "Animation": only its id says what it is.
+	local function clipOf(track: AnimationTrack): string
+		const animation = track.Animation
+		return (animation and nameOf[animation.AnimationId]) or track.Name
+	end
+
+	const heldBy: { [string]: { [AnimationTrack]: boolean } } = {} -- stream -> the tracks that want it on
+	local function show(stream: string): ()
+		const on = next(heldBy[stream]) ~= nil
+		fx.set(stream, on)
+		if stream == "Breath" and not on then
+			fx.hush("Breath")
+		end
+	end
+	local function holder(track: AnimationTrack): Hold
+		return function(stream: string, on: boolean): ()
+			const tracksOn = heldBy[stream] or {}
+			heldBy[stream] = tracksOn
+			tracksOn[track] = if on then true else nil
+			show(stream)
+		end
+	end
+	--- Whatever stopped without saying so (while the model was streamed out) lets go of its streams.
+	local function release(stopped: AnimationTrack?): ()
+		for stream, tracksOn in heldBy do
+			for track in tracksOn do
+				if track == stopped or not track.IsPlaying then
+					tracksOn[track] = nil
+				end
+			end
+			show(stream)
+		end
+	end
+
+	const hooked: { [AnimationTrack]: Trove } = {}
+	const holds: { [AnimationTrack]: Hold } = {}
 	local function hook(track: AnimationTrack): ()
 		if hooked[track] then
 			return
 		end
-		hooked[track] = true
-		const clip = track.Name
+		const links = trove:Extend()
+		hooked[track] = links
+		const clip = clipOf(track)
+		const hold = holder(track)
+		holds[track] = hold
 		for marker, handler in handlers do
-			trove:Connect(track:GetMarkerReachedSignal(marker), function(): ()
+			links:Connect(track:GetMarkerReachedSignal(marker), function(): ()
 				if track.WeightTarget > 0.01 then
-					handler(fx, clip, onHit)
+					handler(fx, clip, hold, onHit)
 				end
 			end)
 		end
-		trove:Connect(track.Stopped, function(): ()
-			for _, name in streamsOf[clip] or NO_STREAMS do
-				fx.set(name, false)
-			end
-			if clip == "IceBreath" then
-				fx.hush("Breath")
+		links:Connect(track.Stopped, function(): ()
+			release(track)
+			if tracks[clip] ~= track then -- not ours: let go of it, AnimationPlayed brings it back
+				hooked[track] = nil
+				holds[track] = nil
+				trove:Remove(links)
 			end
 		end)
-		if clip == "Fly" or clip == "Glide" then
-			trove:Connect(track:GetPropertyChangedSignal("IsPlaying"), function(): ()
-				fx.set("WingTrail", track.IsPlaying)
-			end)
+	end
+	local function onPlayed(track: AnimationTrack): ()
+		hook(track)
+		const stream = WHILE_RUNNING[clipOf(track)]
+		if stream then
+			holds[track](stream, true)
 		end
 	end
 
-	const tracks: { [string]: AnimationTrack } = {}
-	for _, animation in (model:FindFirstChild("Animations") :: Folder):GetChildren() do
+	for _, animation in animations do
 		if animation:IsA("Animation") then
 			const track = animator:LoadAnimation(animation)
 			track.Name = animation.Name
 			track.Looped = LOOPS[animation.Name] == true
+			nameOf[animation.AnimationId] = animation.Name
 			tracks[animation.Name] = track
 			hook(track)
 		end
 	end
-	trove:Connect(animator.AnimationPlayed, hook) -- clips the server or other scripts play
+	trove:Connect(animator.AnimationPlayed, onPlayed) -- clips the server or other scripts play
+	for _, track in animator:GetPlayingAnimationTracks() do -- and those that already run
+		onPlayed(track)
+	end
+
+	trove:Connect(model.AncestryChanged, function(): ()
+		if model:IsDescendantOf(workspace) then
+			release()
+		end
+	end)
 
 	const self = { model = model, effects = fx, tracks = tracks, hit = hit } :: Dragon
 
 	function self.play(_: Dragon, name: string, fade: number?): AnimationTrack
 		const track = assert(tracks[name], `the dragon has no clip {name}`)
-		if track.Looped then
-			for other, playing in tracks do
-				if other ~= name and playing.IsPlaying and playing.Looped then
-					playing:Stop(fade or 0.3)
-				end
-			end
-			if track.IsPlaying then
-				return track
+		const dying = name == "Death"
+		for other, playing in tracks do
+			if other ~= name and playing.IsPlaying and (dying or other == "Death" or (track.Looped and playing.Looped)) then
+				playing:Stop(fade or 0.3)
 			end
 		end
+		if track.Looped and track.IsPlaying then
+			return track
+		end
 		track:Play(fade or 0.15)
+		if dying then
+			task.spawn(holdEnd, track)
+		end
 		return track
 	end
 
@@ -225,12 +288,20 @@ function IceDragon.new(model: Model, textures: { [string]: Content }?, crystal: 
 		fx.play("Shatter")
 	end
 
+	local gone = false
 	function self.destroy(_: Dragon): ()
+		if gone then
+			return
+		end
+		gone = true
 		for _, track in tracks do
 			track:Stop(0)
 		end
 		trove:Destroy()
 	end
+	trove:Connect(model.Destroying, function(): ()
+		self:destroy()
+	end)
 
 	return self
 end

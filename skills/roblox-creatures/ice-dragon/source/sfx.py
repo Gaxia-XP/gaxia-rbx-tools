@@ -6,7 +6,7 @@ def bp(x, a, b, o=2): return sosfiltfilt(butter(o, [a, b], "band", fs=SR, output
 def lp(x, a, o=2): return sosfiltfilt(butter(o, a, "low", fs=SR, output="sos"), x)
 def out(n, x, loop=False):
     x = x / np.abs(x).max() * .89; w = wave.open(f"sfx/{n}.wav", "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((x * 32767).astype("<i2").tobytes()); w.close()
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"sfx/{n}.wav", "-c:a", "libvorbis", "-q:a", "5", f"sfx/{n}.ogg"], check=True); print(n, round(len(x) / SR, 2), "s  rms", round(float(np.sqrt((x**2).mean())), 3))
+    subprocess.run([os.environ.get("FFMPEG") or "ffmpeg", "-v", "error", "-y", "-i", f"sfx/{n}.wav", "-c:a", "libvorbis", "-q:a", "5", f"sfx/{n}.ogg"], check=True); print(n, round(len(x) / SR, 2), "s  rms", round(float(np.sqrt((x**2).mean())), 3))
 def crackle(n, count, lo=2500, hi=9000):
     """Little ice ticks: short ringing clicks."""
     x = np.zeros(n)

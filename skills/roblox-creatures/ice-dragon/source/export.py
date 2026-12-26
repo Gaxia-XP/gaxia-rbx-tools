@@ -23,9 +23,12 @@ def mesh(V, T, UV, N, W=None):
     return bytes(b)
 put("Mesh", mesh(V - c, T, UV, N, J["weights"]))
 # Ice crystals for the ground: the tail cluster itself, stood on end, so they carry the dragon's own look and texture
-own = [max(w, key=w.get) for w in J["weights"]]; keep = [k for k, t in enumerate(T) if J["cls"][k] == "horn" and all(own[i] == "Tail6" for i in t)]; t = T[keep]; u = np.unique(t); P = V[u]; re = {a: k for k, a in enumerate(u)}
+own = [max(w, key=w.get) for w in J["weights"]]; keep = [k for k, t in enumerate(T) if J["cls"][k] == "horn" and all(own[i] == "Tail6" for i in t)]
+if not keep: raise SystemExit("export.py: the ice crystal is cut from the 'horn' pieces on the bone Tail6 and there are none. Name another class and bone in the line above")
+t = T[keep]; u = np.unique(t); P = V[u]; re = {a: k for k, a in enumerate(u)}
 back = np.stack([P[:, 0], P[:, 2], -P[:, 1]], 1); base = np.percentile(back[:, 1], 12); print("crystal", len(keep), "triangles, size", np.round(np.ptp(back, 0), 2)); cc = (back.min(0) + back.max(0)) / 2
 rn = np.stack([N[keep][:, 0], N[keep][:, 2], -N[keep][:, 1]], 1); put("Crystal", mesh(back - cc, np.vectorize(re.get)(t), UV[keep], rn))
+np.savez("build/crystal.npz", V=back - cc, T=np.vectorize(re.get)(t), UV=UV[keep], N=rn)                             # for fbx.py
 im = np.asarray(Image.open("build/Dragon_Color.png").convert("RGB")); put("Color", im.transpose(2, 0, 1).tobytes())
 D = json.load(open("build/clips.json")); out = {}
 def reduce(q, p, must, tol=.7, tp=.02):

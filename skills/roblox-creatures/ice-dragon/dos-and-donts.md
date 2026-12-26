@@ -42,9 +42,15 @@ Every line comes from a fault that a review or a measurement found while this dr
 | Jagged chest border | the plates cut through the body's facets | plate skirts, and the body tucked in under them |
 | A pale spur over the front leg, dark slits beside the plates | the skirts ride out over the leg, and the tuck is too deep | sink the last corners into the leg, ease the tuck out at the edge |
 | The head floats or the claws sink in lying poses | angles set by eye | change them against the numbers from `check.py` |
-| Planted feet slide in Walk or Run | the model moves at another speed than the clip | Walk 2.4, Run 10 studs per second, or scale the track's speed with it |
+| Planted feet slide in Walk or Run | the model moves at another speed than the clip | Walk 2.4, Run 15.5 studs per second, or scale the track's speed with it |
 | The tail burst seems late | the tip moves almost 4 studs per frame, so one frame after the contact it is already past | put the marker where the tip is fastest, and the burst on the target, not on the tail |
-| `lune` refuses to run in the new folder | aftman and rokit only run tools that the folder lists | `make.py` calls the installed file itself; or set `LUNE` |
+| Clips the server plays have no effects | such a track reaches the client under the name `Animation` | know the clip by `track.Animation.AnimationId`; the controller does |
+| The dead dragon stands up again | a clip that ends gives the pose back to the clip below it | stop the other tracks and `AdjustSpeed(0)` just before the end; `play("Death")` does both |
+| A sound that starts again soon after it stopped is silent | the old fade is still running on it | keep the fade's tween and cancel it before `Play` |
+| Emitters go on after the creature is gone | the effects live beside the model, not in it | clean up on `model.Destroying`, pause when the model leaves the workspace |
+| The ice falls through the floor or stops players | a cloned MeshPart is unanchored and collides | anchor the clones; collision, touch and query off |
+| Clips look broken after a change in `shape.py` | they were solved on the old skeleton | run `clips` after `mesh`; `look` and `place` stop until you do |
+| `lune` refuses to run in the new folder | aftman and rokit only run tools that the folder lists | `make.py` calls the installed file itself; or set `LUNE` (`ROJO` for rojo) |
 
 ## Still weak in the approved version
 The owner passed it with these. Improve them if the next creature needs the clip.

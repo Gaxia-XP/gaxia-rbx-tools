@@ -28,7 +28,8 @@ Everything is made by scripts from measured numbers, so a fix is a number and a 
 - `Cues.luau` is data. An effect is a list of layers; a layer has a point on the rig, a picture, a count or a rate, and curves for size and fade. The breath shows how to stack them: soft mist outside, shards inside, thin fast streaks as the core, flakes last.
 - Points are offsets from a bone, −Z being where it aims. The hosts follow the animated bones every frame with one `BulkMoveTo`.
 - Everything is built once and reused. Firing an effect creates only tweens.
-- The breath asks the world where it lands (a ray every 0.075 s) and leaves crystals and frost there, oldest reused first.
+- The breath asks the world where it lands (a ray every 0.075 s) and leaves crystals and frost there, oldest reused first. Both lie along the slope they land on.
+- One `PreSimulation` connection serves every dragon and skips those farther than `Cues.range` from the camera.
 
 ## 5. Sounds (`sfx.py`, `Cues.sounds`)
 - Library sounds first; made here only what the library lacked: a breath that loops without a seam, a paw in snow, a heavy landing.

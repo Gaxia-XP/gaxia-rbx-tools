@@ -27,12 +27,34 @@ test("every picture and home-made sound the cues name is a file in assets/", () 
 test("every marker in the clips has a handler in the controller, and the loop table matches the clips", () => {
   const anim = read("ice-dragon", "source", "anim.py");
   const controller = read("kit", "IceDragon", "init.luau");
+  const start = controller.indexOf("const handlers");
+  const handlers = controller.slice(start, controller.indexOf("\n}", start));
   const table = anim.slice(anim.indexOf("CLIPS = {"), anim.indexOf("PRI = {"));
   const clips = [...table.matchAll(/"(\w+)": \([\d.]+, (True|False), \w+, \{([^}]*)\}/g)];
   assert.equal(clips.length, 16);
   for (const [, clip, loops, markers] of clips) {
     assert.equal(new RegExp(`\\b${clip} = true`).test(controller.match(/const LOOPS[^\n]*/)[0]), loops === "True", `${clip}: LOOPS`);
-    for (const marker of names(markers, /"(\w+)":/g)) assert.match(controller, new RegExp(`\\n\\t${marker} = `), `${clip}: a handler for ${marker}`);
+    for (const marker of names(markers, /"(\w+)":/g)) assert.match(handlers, new RegExp(`\\n\\t${marker} = `), `${clip}: a handler for ${marker}`);
+  }
+});
+
+test("every bone the effects hang on is a bone of the rig", () => {
+  const shape = read("ice-dragon", "source", "shape.py");
+  const body = shape.slice(shape.indexOf("def bones"), shape.indexOf("return b\n"));
+  const tails = body.match(/enumerate\(\(([^)]+)\)\)/)[1].split(",").length;
+  const fingers = shape.slice(shape.indexOf("FINGERS = "), shape.indexOf("KNEE_TRAIL")).match(/\[W_,/g).length;
+  // three ways to write a name there: ("Head", | f"F{k+1}a{n}", | "Arm" + n,
+  const rig = [...body.matchAll(/\((f?)"([\w{}+]+)"( \+ n)?, /g)].map(([, , name, side]) => new RegExp(`^${name.replace("{i+1}", `[1-${tails}]`).replace("{k+1}", `[1-${fingers}]`).replace("{n}", "[LR]")}${side ? "[LR]" : ""}$`));
+  assert.ok(rig.length > 20);
+  const used = names(cues, /bone = "(\w+)"/g);
+  assert.ok(used.size > 5);
+  for (const bone of used) assert.ok(rig.some((name) => name.test(bone)), bone);
+});
+
+test("the models and clips the playbook tells the user to import are there", () => {
+  for (const file of ["IceDragon.fbx", "IceDragonCrystal.fbx", "IceDragonClips.rbxm", "IceDragonPreview.rbxm", "Dragon_Color.png"]) {
+    assert.ok(existsSync(join(skill, "ice-dragon", "assets", file)), file);
+    assert.ok(read("ice-dragon", "playbook.md").includes(file), `the playbook names ${file}`);
   }
 });
 

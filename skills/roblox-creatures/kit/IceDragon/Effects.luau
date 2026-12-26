@@ -6,8 +6,9 @@
 -- Purpose  : Builds every emitter, trail, light, ice crystal and sound of one dragon once, then
 --            fires them. Client only: nothing here touches gameplay.
 -- API      : Effects.new(model, trove, textures?) -> Effects (see the type)
--- Cost     : about 45 emitters, 6 trails and 26 pooled parts per dragon, made up front.
+-- Cost     : 32 emitters, 6 trails, 26 pooled parts and 37 sounds per dragon, made up front.
 --            Firing allocates nothing but tweens; the breath peaks near 130 live particles.
+--            One PreSimulation connection serves all dragons and skips those beyond Cues.range.
 -- ============================================================
 
 const RunService = game:GetService("RunService")
@@ -19,6 +20,7 @@ const Cues = require(script.Parent.Cues)
 
 type Trove = typeof(Gaxia.Trove.new())
 type Burst = { emitter: ParticleEmitter, count: number, delay: number }
+type Update = (dt: number, eye: Vector3) -> ()
 type Voices = { list: { Sound }, next: number, cue: Cues.SoundCue }
 
 --- The effects of one dragon.
@@ -45,6 +47,37 @@ const BREATH_STEP = 0.075 -- seconds between two ground hits of the breath
 const BREATH_REACH = 75 -- studs
 const NO_EMITTERS: { ParticleEmitter } = {}
 const NO_TRAILS: { Trail } = {}
+
+const live: { Update } = {} -- the dragons in the world
+local stepping: RBXScriptConnection? = nil
+
+local function step(dt: number): ()
+	const camera = workspace.CurrentCamera
+	const eye = if camera then camera.CFrame.Position else Vector3.zero
+	for _, update in live do
+		update(dt, eye)
+	end
+end
+
+local function unwatch(update: Update): ()
+	const index = table.find(live, update)
+	if index then
+		table.remove(live, index)
+	end
+	if #live == 0 and stepping then
+		stepping:Disconnect()
+		stepping = nil
+	end
+end
+
+local function watch(update: Update): ()
+	if not table.find(live, update) then
+		live[#live + 1] = update
+	end
+	if not stepping then
+		stepping = RunService.PreSimulation:Connect(step)
+	end
+end
 
 local function sequence(keys: { { number } }): NumberSequence
 	const points = table.create(#keys) :: { NumberSequenceKeypoint }
@@ -73,7 +106,7 @@ local function buildEmitter(name: string, layer: Cues.Layer, texture: Content): 
 	emitter.Name = `{name}_{layer.texture}`
 	emitter.Enabled = false
 	emitter.TextureContent = texture
-	if layer.texture == "Puff" then
+	if Cues.flipbooks[layer.texture] then
 		emitter.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid2x2
 		emitter.FlipbookMode = Enum.ParticleFlipbookMode.Random
 		emitter.FlipbookFramerate = NumberRange.new(0)
@@ -118,10 +151,11 @@ end
 const Module = {}
 
 --- Builds the effects of `model`. `textures` replaces the uploaded ids in Cues (used by the preview);
---- `crystal` is the ice crystal mesh. Everything made here is cleaned up with `trove`.
+--- `crystal` is the ice crystal mesh. Everything made here is cleaned up with `trove`. Yields until the
+--- dragon's parts have streamed in.
 function Module.new(model: Model, trove: Trove, textures: { [string]: Content }?, crystal: MeshPart?): Effects
-	const mesh = model:FindFirstChild("Dragon") :: MeshPart
-	const rootPart = model.PrimaryPart :: BasePart
+	const mesh = model:WaitForChild("Dragon") :: MeshPart
+	const rootPart = model:WaitForChild("RootPart") :: BasePart
 	const folder = trove:Add(Instance.new("Folder") :: Instance)
 	folder.Name = "IceDragonEffects"
 	const params = RaycastParams.new()
@@ -237,7 +271,8 @@ function Module.new(model: Model, trove: Trove, textures: { [string]: Content }?
 		for index = 1, Cues.crystalPool do
 			const copy = crystal:Clone()
 			copy.CFrame = PARKED
-			copy.CastShadow = false
+			copy.Anchored = true
+			copy.CanCollide, copy.CanQuery, copy.CanTouch, copy.CastShadow = false, false, false, false
 			copy.Parent = folder
 			crystals[index] = copy
 		end
@@ -263,7 +298,7 @@ function Module.new(model: Model, trove: Trove, textures: { [string]: Content }?
 			-- leans away from the dragon, like ice pushed up by the blast
 			const lean = CFrame.fromAxisAngle(Vector3.yAxis:Cross(away).Unit, math.rad(12 + math.random() * 22))
 			const up = lean * CFrame.Angles(0, math.random() * 6.28, 0)
-			const base = CFrame.new(at.Position + Vector3.new(math.random() * 5 - 2.5, 0, math.random() * 5 - 2.5)) * up
+			const base = CFrame.new(at * Vector3.new(math.random() * 5 - 2.5, 0, math.random() * 5 - 2.5)) * up
 			part.CFrame = base * CFrame.new(0, -size.Y * 0.7, 0)
 			TweenService:Create(part, RISE, { CFrame = base * CFrame.new(0, size.Y * 0.3, 0) }):Play()
 			const token = os.clock()
@@ -276,6 +311,9 @@ function Module.new(model: Model, trove: Trove, textures: { [string]: Content }?
 		end
 	end
 	local function frost(at: CFrame, width: number): ()
+		if #patches == 0 then
+			return
+		end
 		const patch = patches[nextPatch]
 		nextPatch = nextPatch % #patches + 1
 		patch.tween:Cancel()
@@ -307,13 +345,16 @@ function Module.new(model: Model, trove: Trove, textures: { [string]: Content }?
 
 	const self = {} :: Effects
 
+	--- A frame that lies on what a ray hit: up along the surface, turned the way the dragon looks.
+	local function onSurface(hit: RaycastResult): CFrame
+		const right = rootPart.CFrame.LookVector:Cross(hit.Normal)
+		-- a dragon that points straight at the surface has no direction along it
+		return CFrame.fromMatrix(hit.Position, if right.Magnitude > 1e-3 then right.Unit else rootPart.CFrame.RightVector, hit.Normal)
+	end
+
 	function self.floor(position: Vector3, reach: number): CFrame?
 		const hit = workspace:Raycast(position, Vector3.yAxis * -reach, params)
-		if not hit then
-			return nil
-		end
-		const look = rootPart.CFrame.LookVector
-		return CFrame.fromMatrix(hit.Position, hit.Normal:Cross(look).Unit * -1, hit.Normal)
+		return if hit then onSurface(hit) else nil
 	end
 
 	function self.point(name: string): CFrame
@@ -334,6 +375,7 @@ function Module.new(model: Model, trove: Trove, textures: { [string]: Content }?
 		end
 	end
 
+	const lit: { [string]: boolean } = { Inhale = false, Breath = false }
 	local breathing = false
 	local sinceHit = 0
 	function self.set(name: string, on: boolean): ()
@@ -349,9 +391,19 @@ function Module.new(model: Model, trove: Trove, textures: { [string]: Content }?
 			breathing = on
 			sinceHit = -0.3 -- the first shards need this long to reach the floor
 		end
-		if name == "Breath" or name == "Inhale" then
-			light.Enabled = on
+		if lit[name] ~= nil then
+			lit[name] = on
+			light.Enabled = lit.Inhale or lit.Breath
 		end
+	end
+
+	const fades: { [Sound]: Tween } = {}
+	local function fadeOut(sound: Sound, after: number): Tween
+		const tween =
+			TweenService:Create(sound, TweenInfo.new(0.35, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, 0, false, after), { Volume = 0 })
+		fades[sound] = tween
+		tween:Play()
+		return tween
 	end
 
 	function self.play(name: string): ()
@@ -360,25 +412,41 @@ function Module.new(model: Model, trove: Trove, textures: { [string]: Content }?
 		const sound = set.list[index]
 		set.next = set.next % #set.list + 1
 		const cue = set.cue
+		const fading = fades[sound]
+		if fading then -- a fade still running would silence the new sound
+			fading:Cancel()
+			fades[sound] = nil
+		end
 		sound.PlaybackSpeed = cue.speed.Min + math.random() * (cue.speed.Max - cue.speed.Min)
 		sound.Volume = cue.volume
 		sound.TimePosition = if cue.starts then cue.starts[(index - 1) % #cue.ids + 1] else 0
 		sound:Play()
 		if cue.length then
-			TweenService
-				:Create(sound, TweenInfo.new(0.35, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, 0, false, cue.length), { Volume = 0 })
-				:Play()
+			fadeOut(sound, cue.length)
 		end
 	end
 
 	function self.hush(name: string): ()
 		for _, sound in voices[name].list do
-			TweenService:Create(sound, TweenInfo.new(0.35), { Volume = 0 }):Play()
-			task.delay(0.36, sound.Stop, sound)
+			const tween = fadeOut(sound, 0)
+			task.delay(0.36, function(): ()
+				if fades[sound] == tween then
+					sound:Stop()
+				end
+			end)
 		end
 	end
 
-	trove:Connect(RunService.PreSimulation, function(dt: number): ()
+	local near = false
+	local function update(dt: number, eye: Vector3): ()
+		const inRange = (rootPart.Position - eye).Magnitude < Cues.range * (if near then 1.1 else 1)
+		if inRange ~= near then
+			near = inRange
+			folder.Parent = if near then workspace else nil
+		end
+		if not near then
+			return
+		end
 		for index, bone in bones do
 			frames[index] = bone.TransformedWorldCFrame * offsets[index]
 		end
@@ -390,10 +458,12 @@ function Module.new(model: Model, trove: Trove, textures: { [string]: Content }?
 				const mouth = self.point("Mouth")
 				const hit = workspace:Raycast(mouth.Position, mouth.LookVector * BREATH_REACH, params)
 				if hit then
-					const at = CFrame.new(hit.Position)
+					const level = hit.Normal.Y > 0.7
+					const at = if level then onSurface(hit) else CFrame.new(hit.Position)
 					self.fire("BreathHit", at)
-					if hit.Normal.Y > 0.7 then
-						freeze(at, (mouth.LookVector * Vector3.new(1, 0, 1)).Unit)
+					if level then
+						const away = mouth.LookVector * Vector3.new(1, 0, 1)
+						freeze(at, if away.Magnitude > 1e-3 then away.Unit else Vector3.xAxis)
 						if math.random() < 0.45 then
 							frost(at, 9 + math.random() * 5)
 						end
@@ -401,10 +471,39 @@ function Module.new(model: Model, trove: Trove, textures: { [string]: Content }?
 				end
 			end
 		end
-	end)
+	end
 
-	folder.Parent = workspace
+	--- The model came into the world or left it (streamed out, or put away by a script). Its clips stand
+	--- still while it is away, so the streams stay as they are and only stop being drawn.
+	const resting: { Sound } = {}
+	local function placed(): ()
+		if model:IsDescendantOf(workspace) then
+			near = true
+			folder.Parent = workspace
+			watch(update)
+			for _, sound in resting do
+				if breathing then
+					sound:Resume()
+				end
+			end
+			table.clear(resting)
+			return
+		end
+		unwatch(update)
+		folder.Parent = nil
+		for _, set in voices do
+			if set.cue.looped and set.list[1].IsPlaying then
+				set.list[1]:Pause()
+				resting[#resting + 1] = set.list[1]
+			end
+		end
+	end
+	trove:Connect(model.AncestryChanged, placed)
+	trove:Add(function(): ()
+		unwatch(update)
+	end)
 	self.set("Aura", true)
+	placed()
 	return self
 end
 

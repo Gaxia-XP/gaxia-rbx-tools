@@ -5,13 +5,13 @@ A finished, animated game creature: the owner passed version 5 on 2026-12-25. Re
 | Part | Where |
 |---|---|
 | The approved look | `ref/` (the pictures it was built from), `review/` (Studio stills, a 46 s film without sound, the tail hit frame by frame, version 3 beside version 5) |
-| Assets | `assets/`: `IceDragonPreview.rbxm` (the model, rig, texture and clips, shown without an upload), `IceDragonClips.rbxm` (16 KeyframeSequences), `IceDragon.fbx` (skinned mesh with its texture), `Dragon_Color.png`, `textures/` (9 effect pictures), `sounds/` (3 oggs made here; the other sounds are Roblox library ids in `Cues`) |
+| Assets | `assets/`: `IceDragonPreview.rbxm` (the model, rig, texture and clips, shown without an upload), `IceDragonClips.rbxm` (16 KeyframeSequences), `IceDragon.fbx` (skinned mesh with its texture), `IceDragonCrystal.fbx` (the ice the breath leaves, 98 triangles, same texture), `Dragon_Color.png`, `textures/` (9 effect pictures), `sounds/` (3 oggs made here; the other sounds are Roblox library ids in `Cues`) |
 | Drop-in code | the kit `ice-dragon` (`../kit/IceDragon`): controller, effects engine, and `Cues`, the one file of numbers to tune |
 | The scripts that make all of it | `source/`, run by `make.py` |
 
 There is no `svg`: `source/fxart.py` draws the effect pictures, so change them there.
 
-**Numbers:** 4,638 triangles, 3,059 vertices, 64 bones, at most 4 weights per vertex, one 1024 texture, 31.2 × 24.5 × 13.6 studs with the wings spread. About 45 emitters, 6 trails and 26 pooled parts per dragon.
+**Numbers:** 4,638 triangles, 3,059 vertices, 64 bones, at most 4 weights per vertex, one 1024 texture, 31.2 × 24.5 × 13.6 studs with the wings spread. 32 emitters, 6 trails, 26 pooled parts and 37 sounds per dragon, switched off beyond 400 studs from the camera (`Cues.range`).
 
 **Clips:** Idle, Walk, Run, TakeOff, Hover, Fly, Glide, Land, Roar, IceBreath, Claw, Bite, TailSwipe, Hurt, Sleep, Death.
 
@@ -19,8 +19,9 @@ There is no `svg`: `source/fxart.py` draws the effect pictures, so change them t
 
 **Not proven yet.** Tell the user, and check it the first time:
 - Nothing has been uploaded, so the import steps below are a plan, not a test.
-- It ran at 110 fps and more on a PC. No phone has measured it, and one dragon has about 45 emitters: measure before you put several on screen.
-- Nobody has judged the sounds by ear.
+- It ran at 110 fps and more on a PC. No phone has measured it, and one dragon has 32 emitters: measure before you put several on screen.
+- Nobody has judged the sounds by ear. `Step` and `Thud` have almost all their energy below 200 Hz, which a phone's speaker hardly plays.
+- Which way the mesh faces after the import (step B.4).
 
 ## A. See it first (10 minutes, nothing uploaded)
 ```
@@ -34,16 +35,19 @@ powershell -ExecutionPolicy Bypass -File place/open.ps1
 The preview is for Studio on this PC only. Don't publish it: `IceDragonPreview` builds the mesh in memory, and `rbxasset://` pictures don't exist for players.
 
 ## B. Put it in a game
-1. **Ask the user for the uploads first**, as one list: 1 mesh with its texture, 9 effect pictures, 16 animations, 3 sounds, and which account or group owns them. A group game can't use a user's animations.
+1. **Ask the user for the uploads first**, as one list: 2 meshes with one texture, 9 effect pictures, 16 animations, 3 sounds, and which account or group owns them. A group game can't use a user's animations.
 2. **Code:** `script install_gaxia` (the kit needs Gaxia), then `script install kit="ice-dragon"` → `ReplicatedStorage.IceDragon`.
 3. **Mesh:** the user imports `assets/IceDragon.fbx` with Studio's 3D Importer (skinned meshes are a manual step). Then make this model, which is what the controller expects (`source/place/src/Preview.luau` builds the same one):
    - Model `IceDragon`, PrimaryPart `RootPart`: an invisible part of 4.5 × 5 × 12 studs, its middle 5 studs above the feet (attribute `HipHeight` = 5);
-   - MeshPart `Dragon` with the 64 bones, joined to `RootPart` by a Motor6D that is also called `Dragon`, looking along −Z;
+   - MeshPart `Dragon` with the 64 bones, joined to `RootPart` by a Motor6D that is also called `Dragon`, looking along −Z. Its `C0` is `CFrame.new(0, 1.79, 2.70)`: the mesh's middle is not over the feet (another creature: `center` in `build/clips_rbx.json`, less the `HipHeight` in Y);
+   - `RootPart` anchored, because a script moves the dragon; the mesh unanchored; collision, touch and query off on both (add your own hit boxes);
    - an `AnimationController` with an `Animator`;
    - a Folder `Animations` with one `Animation` per clip, named after the clip;
-   - optional: a MeshPart `Crystal`, the ice that the breath leaves on the ground.
-4. **Check the import before you animate:** size 31.2 × 13.6 × 24.5 studs (the FBX is written at scale 0.01, like the Blender add-on's; nobody has imported it yet, so correct the scale in the importer if the size differs), nose along −Z, every bone's rest `CFrame` without rotation. The clips assume bones that rest unrotated, and Blender's FBX turns the axes. If a bone carries a rotation, the clips play twisted: stop and fix the rig (or the clips in `export.py`), not the poses.
-5. **Clips:** put `assets/IceDragonClips.rbxm` in `ServerStorage.RBX_ANIMSAVES`, then `animation publish` one clip (`Idle`), play it on the imported rig, and publish the other 15 only when it looks right.
+   - `ModelStreamingMode` = `Atomic`, so that a client gets the dragon whole.
+
+   Import `assets/IceDragonCrystal.fbx` too, give it the dragon's texture, name the MeshPart `Crystal` and put it inside the module `ReplicatedStorage.IceDragon`: every dragon then uses it. Without it the breath leaves frost but no crystals.
+4. **Check the import before you animate:** size 31.2 × 13.6 × 24.5 studs (the FBX is written at scale 0.01, like the Blender add-on's; nobody has imported it yet, so correct the scale in the importer if the size differs), every bone's rest `CFrame` without rotation, and the nose along −Z: in the MeshPart's own axes the bone `Head` is at −Z and `ArmL` at −X. In the FBX the nose points along +Z, so it may arrive backwards. Then import it again with the other direction under File Transform > World Forward (`Front` is the default); don't turn the model by hand, because every clip and effect would still point the other way. The clips assume bones that rest unrotated, and Blender's FBX turns the axes. If a bone carries a rotation, the clips play twisted: stop and fix the rig (or the clips in `export.py`), not the poses.
+5. **Clips:** put `assets/IceDragonClips.rbxm` in `ServerStorage.RBX_ANIMSAVES`, then `animation publish` one clip (`Idle`), play it on the imported rig, and publish the other 15 only when it looks right. Set each id as the `AnimationId` of the `Animation` with that name in the model's folder `Animations`: the controller knows the clips by these ids.
 6. **Pictures and sounds:** `asset upload`, then set the image ids in `Cues.textures` (`Shard`, `Chip`, `Puff`, `Flake`, `Ring`, `Streak`, `Sweep`, `Frost`, `Wave`) and the three `rbxasset://` ids in `Cues.sounds` (`BreathLoop.ogg` for `Breath`, `Step.ogg`, `Thud.ogg`). While `Cues.textures` is empty the kit warns and no particle shows.
 7. **Use it**, in a LocalScript:
 
@@ -58,35 +62,44 @@ dragon:play("Idle")
 dragon.hit:Connect(function(clip: string, at: CFrame): ()
 	const params = OverlapParams.new()
 	params.FilterDescendantsInstances = { dragon.model }
-	const touched = workspace:GetPartBoundsInRadius(at.Position, 3, params)
-	if #touched > 0 then
-		dragon:impact(at.Position)
+	for _, part in workspace:GetPartBoundsInRadius(at.Position, 3, params) do
+		const target = part:FindFirstAncestorWhichIsA("Model")
+		if target and target:FindFirstChildWhichIsA("Humanoid") then -- not the floor or a wall
+			dragon:impact(at.Position)
+			return
+		end
 	end
 end)
 dragon:play("TailSwipe")
 ```
 
-The server moves the dragon and decides the damage; it can play the clips too, because the controller listens to the `Animator` and adds the effects on each client. The clips stay in place: move the model at 2.4 studs/s for Walk, 10 for Run, 30 for Fly and 26 for Glide, or the feet slide.
+The server moves the dragon and decides the damage; it can play the clips too, because the controller listens to the `Animator`, knows each clip by its `AnimationId` and adds the effects on each client. The clips stay in place: move the model at 2.4 studs/s for Walk, 15.5 for Run, 30 for Fly and 26 for Glide, or the feet slide.
+
+- **Stun or interrupt:** `dragon.tracks.IceBreath:Stop()`. Its effects and sound stop with it.
+- **Death:** `dragon:play("Death")` stops every other clip and keeps the dragon down until the next `play`. When the server plays Death, the server must hold it: stop the other tracks, and `track:AdjustSpeed(0)` about 0.5 s before the end.
+- **Leaving:** the effects pause while the model is out of the workspace (streamed out) and go on when it is back. They clean themselves up when the model is destroyed; `dragon:destroy()` does it while the model stays.
 
 ## C. Make another creature
 1. `python make.py new <folder> EmberDragon`: everything is renamed, so both can live in one place.
 2. Put the new approved pictures in `ref/`. No picture yet: [reference design](../../reference-design/SKILL.md) first. If nobody can approve one, list the look you chose from the brief in your report.
-3. Change as little as the pictures allow, in this order:
+3. A name that the template's own scripts use (`Demo`, `Effects`, `Frost`) is refused. Run `new` from the plugin's `source/`, not from a copy.
+4. Change as little as the pictures allow, in this order:
 
 | What differs | Change | Cost |
 |---|---|---|
 | Colours | see [Recolour](#recolour): five places in `build.py`, not only the palette | half an hour |
 | Element (fire, poison) | see [Change the element](#change-the-element) | under an hour |
-| Proportions, same anatomy | the numbers in `shape.py`, measured on the picture (see the guide, step 1). Bones, weights and clips follow | an hour, then look at every clip |
-| Horns, crest, plates, claws | the pieces in `build.py` | an hour or more |
-| Fewer clips | keep the ones you need: after the `CLIPS` table in `anim.py`, `CLIPS = {n: CLIPS[n] for n in ("Idle", "IceBreath")}`. `look` and the review buttons follow | a minute |
+| Proportions, same anatomy | the numbers in `shape.py`, measured on the picture (see the guide, step 1), then `mesh` **and** `clips`: the clips are solved on the skeleton | an hour, then look at every clip |
+| Horns, crest, plates, claws | the pieces in `build.py`. The ice crystals are cut from the spikes on the last tail bone: with a plain tail, name another piece in `export.py` (the line under "Ice crystals") | an hour or more |
+| Fewer clips | keep the ones you need: after the `CLIPS` table in `anim.py`, `CLIPS = {n: CLIPS[n] for n in ("Idle", "IceBreath")}`. `look` and the review buttons follow. Keep `Idle`, and `Hover` when you keep `TakeOff`: the clips return to them | a minute |
 | Folded wings at rest | `stand(2)` leaves them half open. Tighter: in `WING[2]` of `anim.py`, Arm `(.50, .72, .42)`, Fore `(.10, -.72, .66)`, Hand `(-.04, .94, -.30), (.16, 0, -1)`; then look from above too | minutes |
 | A clip's feel | its function in `anim.py`: seconds, curve keys, markers | minutes each |
-| No wings, two legs, another number of tail bones | `bones()` in `shape.py`, then every clip that names a removed bone in `anim.py`, the points and trails in `Cues.luau`, `LOOK` in `make.py` | treat it as new work: the anatomy is not a parameter |
+| No wings, two legs, another number of tail bones | `bones()` in `shape.py`, then every clip that names a removed bone in `anim.py`, the points and trails in `Cues.luau`, `LOOK` in `make.py`, `Tail6` in `export.py` | treat it as new work: the anatomy is not a parameter |
 
-4. After each change run only the steps it touches: `mesh` (shape, colour), `clips` (poses), `fx`, then `look`. **Open `renders/look.jpg` beside the reference every time**: it shows the poses that went wrong before, from the cameras that showed it.
-5. `python make.py place`, `open.ps1`, press Play, watch every button, and read the console.
-6. Get an independent look: `roblox-visual-reviewer` with the references and the stills only, at most three rounds, then the user.
+5. After each change run only the steps it touches: `mesh` then `clips` (`shape.py`), `mesh` (`body.py`, `build.py`), `clips` (`anim.py`), `fx` (`fxart.py`, `sfx.py`), then `look`. `look` and `place` stop when a mesh or pose script is newer than what was made from it, `place` also for the pictures and sounds. **Open `renders/look.jpg` beside the reference every time**: it shows the poses that went wrong before, from the cameras that showed it.
+6. `python make.py place`, `open.ps1`, press Play, watch every button, and read the console.
+7. Get an independent look: `roblox-visual-reviewer` with the references and the stills only, at most three rounds, then the user.
+8. **Into a game:** follow part B with your folder's files. `script install` only knows the ice dragon, so in step B.2 write the three files of `place/src/EmberDragon/` with `script write` instead: `init.luau` as the ModuleScript `ReplicatedStorage.EmberDragon`, `Effects.luau` and `Cues.luau` inside it. The rest: `build/EmberDragon.fbx`, `build/EmberDragonCrystal.fbx`, `build/EmberDragonClips.rbxm`, `tex/` and `sfx/`.
 
 ### Recolour
 Everything the ice look depends on. Search for these names:
@@ -100,7 +113,7 @@ One colour texture can't glow. For glowing parts say so to the user, and use str
 ### Change the element
 - `Cues.luau`: the layers of `Inhale`, `Breath`, `BreathHit`, `Impact` and `Step`; `colors` for a flame that goes from yellow to smoke; `light`; the sounds of the breath. `crystalPool = 0` when nothing should grow out of the ground.
 - `init.luau`: `BreathStart` also plays `IceCrack`; take that line out.
-- **Keep the names when you can.** Renaming the clip `IceBreath` touches `anim.py`, `init.luau` (`streamsOf`, `Stopped`) and the demo's labels. Renaming a picture touches `fxart.py`, `Cues.luau`, `Effects.luau` (`Sweep`, `Frost`) and the list at the end of `Preview.luau`.
+- **Keep the names when you can.** Renaming the clip `IceBreath` touches `anim.py`, `init.luau` (`streamsOf`, `Stopped`) and the demo's labels. Renaming a picture touches `fxart.py`, `Cues.luau` (also `flipbooks`, if it is a 2 × 2 sheet), `Effects.luau` (`Sweep`, `Frost`) and the list at the end of `Preview.luau`.
 - Check how far the breath reaches: at a steep head angle it hits the floor right in front of the feet. Aim with the `Head` angle in `breath()`.
 
 ## D. Done when

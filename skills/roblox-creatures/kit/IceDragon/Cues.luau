@@ -188,4 +188,8 @@ return table.freeze({
 	--- Ice crystals and frost patches the breath can leave at once.
 	crystalPool = 18,
 	frostPool = 8,
+	--- Textures drawn as a 2 x 2 sheet of four pictures; each particle shows one of them.
+	flipbooks = table.freeze({ Puff = true }) :: { [string]: boolean },
+	--- Studs from the camera beyond which a dragon's particles, trails and ice are switched off.
+	range = 400,
 })

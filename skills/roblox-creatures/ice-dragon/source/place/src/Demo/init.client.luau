@@ -21,7 +21,7 @@ const LABELS: { { string } } = {
 	{ "Claw", "ตะปบ" }, { "Bite", "กัด" }, { "TailSwipe", "ฟาดหาง" }, { "Hurt", "โดนตี" }, { "Sleep", "นอน" }, { "Death", "ตาย" },
 }
 --- Circles for the moving clips: studs per second, radius, height.
-const PATHS: { [string]: { number } } = { Walk = { 2.4, 16, 0 }, Run = { 10, 26, 0 }, Fly = { 30, 48, 20 }, Glide = { 26, 48, 20 } }
+const PATHS: { [string]: { number } } = { Walk = { 2.4, 16, 0 }, Run = { 15.5, 26, 0 }, Fly = { 30, 48, 20 }, Glide = { 26, 48, 20 } }
 --- Where the practice post stands for each attack, from the dragon's middle.
 const POSTS: { [string]: Vector3 } = { Claw = Vector3.new(0.5, 1.9, -7.5), Bite = Vector3.new(0, 4.9, -12.2), TailSwipe = Vector3.new(-7.6, 3, 10) }
 
@@ -35,7 +35,6 @@ const dragon = IceDragon.new(model, textures, ReplicatedStorage.IceDragonPreview
 local height = 0
 local path: { number }? = nil
 local angle = 0
-local token = 0
 
 const post = Instance.new("Part")
 post.Name = "PracticePost"
@@ -57,13 +56,17 @@ const lift = Instance.new("NumberValue")
 lift.Changed:Connect(function(value: number): ()
 	height = value
 end)
+local rising: Tween? = nil
 local function rise(to: number, seconds: number, delay: number, style: Enum.EasingStyle): ()
-	TweenService:Create(lift, TweenInfo.new(seconds, style, Enum.EasingDirection.InOut, 0, false, delay), { Value = to }):Play()
+	const tween = TweenService:Create(lift, TweenInfo.new(seconds, style, Enum.EasingDirection.InOut, 0, false, delay), { Value = to })
+	rising = tween
+	tween:Play()
 end
 
 local function show(name: string): ()
-	token += 1
-	const mine = token
+	if rising then
+		rising:Cancel()
+	end
 	path = PATHS[name]
 	post.Parent = nil
 	if path then
@@ -88,23 +91,10 @@ local function show(name: string): ()
 		post.CFrame = CFrame.new(at)
 		post.Parent = workspace
 	end
-	for _, other in { "Death", "Sleep" } do
-		if other ~= name and dragon.tracks[other] then
-			dragon.tracks[other]:Stop(0.2)
-		end
-	end
 	const track: AnimationTrack = dragon:play(name)
-	if not track.Looped then
-		if name ~= "Death" then
-			dragon:play(if name == "TakeOff" then "Hover" else "Idle")
-			return
-		end
-		-- the fallen dragon stays down until the next button
-		task.delay(track.Length - 0.05, function(): ()
-			if token == mine then
-				track:AdjustSpeed(0)
-			end
-		end)
+	const after = if name == "TakeOff" and dragon.tracks.Hover then "Hover" else "Idle"
+	if not track.Looped and name ~= "Death" and dragon.tracks[after] then
+		dragon:play(after)
 	end
 end
 
@@ -196,5 +186,7 @@ workspace:GetAttributeChangedSignal("Show"):Connect(function(): ()
 		show(name)
 	end
 end)
-show("Idle")
+if dragon.tracks.Idle then
+	show("Idle")
+end
 workspace:SetAttribute("DragonReady", true)
