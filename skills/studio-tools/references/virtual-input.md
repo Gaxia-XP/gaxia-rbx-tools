@@ -1,6 +1,6 @@
 # In-game input with VirtualInput
 
-`playtest input` is the one tool for in-game input: keys, clicks, drags, typing and the scroll wheel, sent with VirtualInput by the test's client copy of the plugin. The OS mouse and keyboard are never touched, and it works with Studio covered or minimized, on the local and the cloud server alike. Every step shows in the game view, so the person watching sees what was pressed: keycaps bottom-left (lit while held), a cursor ring that moves to each point and pulses on a click, and a short note for typed text and the wheel. They fade out about a second after the last step. Load this page for what `playtest input` still doesn't cover: pinch or pan, double-clicks and mouse-look.
+`playtest input` is the one tool for in-game input: keys, clicks, drags, typing and the scroll wheel, sent with VirtualInput by the test's client copy of the plugin. The OS mouse and keyboard are never touched, and it works with Studio covered, on the local and the cloud server alike (minimized, or with the PC's screen off, Studio may not draw at all: §3). Every step shows in the game view, so the person watching sees what was pressed: keycaps bottom-left (lit while held), a cursor ring that moves to each point and pulses on a click, and a short note for typed text and the wheel. They fade out about a second after the last step. Load this page for what `playtest input` still doesn't cover: pinch or pan, double-clicks and mouse-look.
 
 ## 1. `playtest input`
 
@@ -28,8 +28,27 @@
 Every call can return without error and still do nothing. Check all three, in one call:
 
 1. `Players.LocalPlayer` exists: the code runs on the client.
-2. `workspace.CurrentCamera.ViewportSize.X > 1`. If nobody has clicked the game view since Studio started, the client's viewport is 1×1 and the mouse sits at (−1, −1): prompts never show and input goes nowhere. One real click in the game view fixes it (bringing the window forward doesn't). Ask the user for that click. Humanoid `MoveTo` and `Touched` still work without it.
+2. `workspace.CurrentCamera.ViewportSize.X > 1`. If the PC's screen is off or the window is minimized, see "Studio doesn't draw" below first. If nobody has clicked the game view since Studio started, the client's viewport is 1×1 and the mouse sits at (−1, −1): prompts never show and input goes nowhere. One real click in the game view fixes it (bringing the window forward doesn't). Ask the user for that click. Humanoid `MoveTo` and `Touched` still work without it.
 3. `CreateVirtualInput()` succeeds.
+
+### Studio doesn't draw: check the screen and the window first
+
+**Symptom:** during a test the client's `ViewportSize` is 1×1 and `RenderStepped` never fires (count it for 2 s: 0), a window capture shows an old picture, and tests that steer the player with input, click or use the camera fail while server-only tests pass (`MoveTo` still works).
+
+**Cause:** the PC's screen is off (Windows turns it off after some minutes without mouse or keyboard input), or the Studio window is minimized (not measured, but check it too). Studio itself isn't broken. Seen 2026-12-26: the screen had been off for hours, and the agent blamed a covered window, changed Studio settings and asked for a restart; moving the mouse was enough.
+
+**Check both before anything else**, on the PC Studio runs on. This PowerShell only reads:
+
+```powershell
+Add-Type 'using System; using System.Runtime.InteropServices; public class Win { [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h); }'
+Get-Process RobloxStudioBeta | Where-Object MainWindowHandle -ne 0 | ForEach-Object { "minimized=$([Win]::IsIconic($_.MainWindowHandle))  $($_.MainWindowTitle)" }
+$e = Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 566 } -MaxEvents 1 -ErrorAction SilentlyContinue
+if ($e) { $d = ([xml]$e.ToXml()).Event.EventData.Data | Where-Object Name -eq 'NextSessionType'; "screen $(if ($d.'#text' -eq '1') { 'OFF' } else { 'on' }) since $($e.TimeCreated)" } else { 'screen: unknown, ask the user' }
+```
+
+**Fix:** ask the user to wake the screen (move the mouse) or restore the window, then count frames again. Don't restore or focus the window yourself, and don't change their power settings. Only when the screen is on, the window is open and there are still no frames, go on to the click of check 2, then a Studio restart.
+
+Before a long series of tests, tell the user the screen has to stay on: it can go off halfway, and every later test fails the same way.
 
 ## 4. API facts
 
