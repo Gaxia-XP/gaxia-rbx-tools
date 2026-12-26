@@ -197,12 +197,9 @@ test("design sketch, list, and show round-trip through the manifest", () => {
   }
 });
 
-test("design generate picks a provider from the keys and saves the concept", async () => {
-  assert.equal(pickProvider(undefined, { OPENAI_API_KEY: "k" }).provider, "openai");
-  assert.equal(pickProvider(undefined, { GEMINI_API_KEY: "g" }).provider, "gemini");
+test("design generate uses an API key only for the provider named, and saves the concept", async () => {
   assert.equal(pickProvider("gemini", { OPENAI_API_KEY: "k", GEMINI_API_KEY: "g" }).provider, "gemini");
   assert.match(pickProvider("openai", {}).error, /OPENAI_API_KEY/);
-  assert.match(pickProvider(undefined, {}).error, /no image provider/);
   assert.equal(buildOpenAIRequest("castle", "1536x1024", {}).body.size, "1536x1024");
   const g = buildGeminiRequest("castle", "1024x1536", [{ mime: "image/png", bytes: PNG }], {});
   assert.equal(g.body.contents[0].parts.length, 2);
@@ -211,11 +208,11 @@ test("design generate picks a provider from the keys and saves the concept", asy
   const dir = tmp();
   try {
     const fetchImpl = async () => new Response(JSON.stringify({ data: [{ b64_json: PNG.toString("base64") }] }), { status: 200 });
-    const r = await designGenerate({ prompt: "low-poly castle, front view", name: "castle" }, { dir, env: { OPENAI_API_KEY: "k" }, fetchImpl });
+    const r = await designGenerate({ prompt: "low-poly castle, front view", name: "castle", provider: "openai" }, { dir, env: { OPENAI_API_KEY: "k" }, fetchImpl });
     const saved = JSON.parse(r.content[0].text).saved;
     assert.equal(saved.provider, "openai");
     assert.equal(r.content[1].type, "image");
-    const none = await designGenerate({ prompt: "x" }, { dir, env: {}, fetchImpl });
+    const none = await designGenerate({ prompt: "x", provider: "openai" }, { dir, env: {}, fetchImpl });
     assert.equal(none.isError, true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -233,8 +230,8 @@ test("design generate says which model is retired or unknown, how to change it, 
   const run = (env, status, error) => designGenerate({ prompt: "castle" }, {
     dir: "unused", env, fetchImpl: async () => new Response(JSON.stringify({ error }), { status }),
   });
-  const openai = { OPENAI_API_KEY: "k", ROBLOX_MCP_OPENAI_IMAGE_MODEL: "old-o" };
-  const gemini = { GEMINI_API_KEY: "g", ROBLOX_MCP_GEMINI_IMAGE_MODEL: "old-g" };
+  const openai = { OPENAI_API_KEY: "k", ROBLOX_MCP_IMAGE_PROVIDER: "openai", ROBLOX_MCP_OPENAI_IMAGE_MODEL: "old-o" };
+  const gemini = { GEMINI_API_KEY: "g", ROBLOX_MCP_IMAGE_PROVIDER: "gemini", ROBLOX_MCP_GEMINI_IMAGE_MODEL: "old-g" };
   for (const [env, status, error, model, envVar] of [
     [openai, 404, { code: "model_not_found", message: "The model 'old-o' does not exist." }, /old-o/, /ROBLOX_MCP_OPENAI_IMAGE_MODEL/],
     [openai, 400, { code: "invalid_value", param: "model", message: "Invalid value." }, /old-o/, /ROBLOX_MCP_OPENAI_IMAGE_MODEL/],
@@ -265,7 +262,7 @@ test("design generate skips Gemini's thought parts and saves the final image", a
     const image = (bytes) => ({ inlineData: { mimeType: "image/png", data: bytes.toString("base64") } });
     const parts = [{ thought: true, text: "planning" }, { thought: true, ...image(draft) }, { text: "Done." }, image(PNG)];
     const fetchImpl = async () => new Response(JSON.stringify({ candidates: [{ content: { parts } }] }), { status: 200 });
-    const r = await designGenerate({ prompt: "castle" }, { dir, env: { GEMINI_API_KEY: "g" }, fetchImpl });
+    const r = await designGenerate({ prompt: "castle", provider: "gemini" }, { dir, env: { GEMINI_API_KEY: "g" }, fetchImpl });
     const saved = JSON.parse(r.content[0].text).saved;
     assert.equal(saved.size, "2x2");
     assert.equal(saved.model_note, "Done.");
@@ -285,7 +282,7 @@ test("design generate only sends images saved on the board to the provider", asy
       sent.push(JSON.parse(init.body));
       return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: PNG.toString("base64") } }] } }] }), { status: 200 });
     };
-    const env = { GEMINI_API_KEY: "g" };
+    const env = { GEMINI_API_KEY: "g", ROBLOX_MCP_IMAGE_PROVIDER: "gemini" };
     for (const ref of [secret, join(tmpdir(), "elsewhere.png"), "nope"]) {
       const r = await designGenerate({ prompt: "castle", references: [ref] }, { dir, env, fetchImpl });
       assert.equal(r.isError, true, ref);

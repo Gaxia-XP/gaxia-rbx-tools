@@ -142,7 +142,7 @@ Plugin **auto-connect เอง** เมื่อ Studio เปิด — ไม
 ```
 ถ้ามี `hint` บอกว่า plugin เก่ากว่า server → รัน `.\sync-plugin.ps1` (หรือ `/gaxia-rbx-tools:setup`) แล้ว reload plugin ใน Studio
 
-**ออปชัน — ให้ AI gen ภาพ concept ได้:** ตั้ง env `OPENAI_API_KEY` หรือ `GEMINI_API_KEY` ก่อนเปิด Claude Code (ไม่ตั้งก็ยังหา reference จากเว็บและวาด sketch ได้)
+**ออปชัน — ให้ AI gen ภาพ concept ได้:** ติดตั้ง Codex CLI (`npm install -g @openai/codex`) แล้วรัน `codex login` ด้วยบัญชี ChatGPT (ไม่มีก็ยังหา reference จากเว็บและวาด sketch ได้)
 
 ### 3. สั่งงาน
 
@@ -179,7 +179,7 @@ Orchestrator จะ:
 |---|---|
 | Tool ใดๆ คืน `"timeout"` | สั่ง AI เรียก `studio` action `status` ก่อน — ถ้า `pluginConnected: false` → ตรวจว่า Studio เปิดอยู่ และ Output มี `[Gaxia RBX Tools] Connected` หรือไม่ (แผง Gaxia RBX Tools จะบอกสาเหตุถ้ายังต่อไม่ติด) |
 | Output แจ้ง `Http requests are not enabled` | ลืมเปิด HTTP ในขั้น 4 |
-| `design generate` ใช้ไม่ได้ (ไม่มี key) | ตั้ง `OPENAI_API_KEY` หรือ `GEMINI_API_KEY` แล้วเปิด Claude Code ใหม่ — หรือใช้ `design fetch` (reference จากเว็บ) / `design sketch` (วาดเอง) แทน |
+| `design generate` ใช้ไม่ได้ (ไม่พบ Codex หรือยังไม่ได้ login) | รัน `npm install -g @openai/codex` แล้ว `codex login` ด้วยบัญชี ChatGPT — หรือใช้ `design fetch` (reference จากเว็บ) / `design sketch` (วาดเอง) แทน |
 | `/mcp` ไม่เห็น `roblox` | ติดตั้งแบบ plugin (ทางลัด) หรือ `claude mcp add --scope user roblox ...` (ขั้น 5) |
 | Plugin โหลดเก่า (ฟีเจอร์ใหม่ไม่ขึ้น, error `unknown command`, หรือ `studio status` มี `hint` ว่า plugin เก่ากว่า server) | รัน `.\sync-plugin.ps1` แล้ว reload plugin ใน Studio (Plugins tab → คลิกขวา MultiAIPlugin → Reload) หรือปิด/เปิด Studio |
 | ไม่เห็นกลุ่ม Gaxia RBX Tools ใน Studio | ไฟล์ `.lua` ไม่ได้อยู่ใน plugins folder → รัน sync-plugin.ps1 |
