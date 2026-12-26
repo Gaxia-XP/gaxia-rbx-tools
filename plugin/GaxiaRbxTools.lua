@@ -40,7 +40,7 @@ end)
 
 -- Must match the MCP server's version (server/server.mjs SERVER_VERSION); the
 -- server's studio status reports a mismatch as "plugin outdated".
-local PLUGIN_VERSION = "8.17.1"
+local PLUGIN_VERSION = "8.18.0"
 
 local SERVER_URL = "http://localhost:8765" -- Studio refuses HttpService requests to private IPs such as 127.0.0.1 ("Request to private/reserved IP addresses is not allowed"); the name localhost still works
 local POLL_INTERVAL = 0.5
