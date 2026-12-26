@@ -36,7 +36,7 @@ Every line comes from a fault that a review or a measurement found while this dr
 | Snow clouds are cut off flat at the floor | the sprite's lower half is under the ground | lift the emitter (`lift`), accelerate upwards, spread only sideways |
 | The roar's ring crosses the face | the effect starts at the mouth bone | a second point ahead of the muzzle |
 | The mouth glows white | a PointLight right inside it | range 12, brightness 0.45 |
-| Steps and landings sound thin on a phone | all their weight is below 200 Hz | overtones and a knock at 300 to 1400 Hz (`knock` in `sfx.py`) |
+| Steps and landings sound thin on a phone | all their weight is below 200 Hz | overtones and a knock at 160 to 1100 Hz (`knock` and `body` in `sfx.py`) |
 | The roar sounds late | silence at the head of the library file | `starts` in the sound cue |
 | A clip plays once although it should loop | a track doesn't know that it loops until its asset has loaded | set `track.Looped` from a table |
 | The breath or a trail stays on after a stun | the end marker never came, because the clip was stopped | switch off all streams of a clip in `track.Stopped` |
