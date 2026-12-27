@@ -5,7 +5,7 @@ Character and creature animation, emotes, rigs, moving machines, sounds and musi
 ## Intake (ask only what is still unknown)
 1. **What moves or plays, and when:** the trigger (spawn, catch, purchase, night) and how long it lasts.
 2. **Tool:**
-   - animation: Studio keyframes, or Blender (`blender-modeling/references/blender-to-roblox-animation.md`, then `animation create` and `animation publish`; group-owned with `ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group`);
+   - animation: Studio keyframes, or Blender (`blender-modeling/references/blender-to-roblox-animation.md`, then `animation create` and `animation publish`; group-owned when a group owns the open place);
    - sound: existing verified ids, or new ones.
 3. **Budget:** mobile particle and sound limits. Should it be client-only? Ask only for a large or always-on effect.
 
@@ -13,6 +13,7 @@ Character and creature animation, emotes, rigs, moving machines, sounds and musi
 | The work is | Load | Read |
 |---|---|---|
 | Rig, keyframes, emote, NPC motion | `gaxia-rbx-tools:animation` | `production-flow.md` (which tool animates what) |
+| A creature's walk, flight, breath, claw or tail clips with their effects and sounds | `gaxia-rbx-tools:roblox-creatures` | `roblox-creatures/ice-dragon/playbook.md`, `dos-and-donts.md` |
 | Animation made in Blender | `blender-modeling/references/blender-to-roblox-animation.md` | — |
 | R6 clips from scratch in a Rojo project | `animation/references/scripted-r6-clips.md` | — |
 | Sound, music, ambience | `gaxia-rbx-tools:audio-vfx` | — |

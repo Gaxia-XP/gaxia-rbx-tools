@@ -20,6 +20,7 @@
 - **Wave/blink phase** must travel with the runner: phase for platform i = −(i−1)·Δ (Δ = 0.4). With the wrong sign, CP5→CP6 was impossible.
 - **Hits on CFrame-driven parts**: `Touched` is unreliable, so query a box (`GetPartBoundsInBox`) every frame.
 - **Knockback**: PlatformStand for 0.6 s, +30 upward, 0.8 s debounce. Tune strength in playtests (a sweeper went from 55 to 40).
+- **Dash, lunge, dodge**: the client runs it, the server keeps the cooldown; module and tests in the scripting skill's `references/dash.md`.
 - **Pad trigger zones**: build them from the world AABB with a generous height. A rotated cylinder's local-axis zone was 0.4 studs tall and never fired.
 - **Guided launches**: disable controls and drive `humanoid:Move(dir)` until landing.
 

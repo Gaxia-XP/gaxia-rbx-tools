@@ -23,7 +23,7 @@ Write down, and agree with the user when the request is open-ended:
 |---|---|
 | Player-like character | `animation rig kind=R15` (or `R6`) builds a character standing at `position`; `user_id` uses that avatar. The result's `tree` lists the pose names. |
 | Doors, turrets, machines, creatures made of parts | `animation rig kind=custom root=<anchored base part> joints=[{part0, part1, pivot: [x,y,z]}]`. Put `pivot` on the hinge (a door's hinge edge, a knee, a turret's base). It removes welds between each pair and unanchors everything but the root; a `warning` lists parts not connected to the root. |
-| Skinned mesh (one deforming mesh) | In Blender: `blender_animation armature template=r15` (or `bones`), then `bind`, check `bones_without_weights`, animate with `keyframe`, export FBX with `animation: true`, and import with Studio's 3D Importer (a manual step for the user). |
+| Skinned mesh (one deforming mesh) | In Blender: `blender_animation armature template=r15` (or `bones`), then `bind`, check `bones_without_weights`, animate with `keyframe`, export FBX with `animation: true`. The mesh comes in through Studio's 3D Importer (a manual step for the user) or, with Open Cloud keys and the user's OK, `asset upload` of the `.fbx` (a Model), then `asset insert`: on 2026-12-26 an FBX uploaded that way kept its skin, 64 bones, texture, size and direction. Animations inside an uploaded FBX are untried: those clips went up as separate `.rbxm` KeyframeSequences. |
 | Player-like character keyed in Blender (better curves, IK and constraints) | `blender_animation armature template=r15` (bone names = the R15 part names), key it, export FBX with `animation: true`. The user imports it on the rig with the Animation Editor's ⋯ → Import → From FBX Animation (a manual step). Keys arrive baked on every frame, so finish the easing in Blender; then `animation publish`. |
 | Part rig keyed in Blender (splines, Cycles), no manual import | Export the rig's joints with `script run`, key it in Blender, sample to keyframes, then `animation create`: the blender-modeling skill's `references/blender-to-roblox-animation.md`. |
 | R6 character, whole clips from scratch, files in a Rojo project | Motion as code in headless Blender, `.rbxmx` clips through `script sync`: `references/scripted-r6-clips.md` (planted feet, walks matched to speed, held props, death poses that stay down, side-by-side checks). |
@@ -135,8 +135,7 @@ Keep the pelvis low enough that `|v| < L1 + L2`: a wider stance needs the pelvis
    - After publishing, run the same read on the `rbxassetid://` id.
 5. `animation stop` restores the rest pose. `animation info` confirms times, markers, loop, priority.
 6. **Publish**: `animation publish animation=<KeyframeSequence>` uploads through Open Cloud and returns `rbxassetid://…`. Without keys it opens Studio's publish dialog; ask the user for the id when they finish.
-   - The upload belongs to the Open Cloud key's creator. A clip owned by someone other than the game's owner won't play there (for example a user key for a group game).
-   - For a group game, publish from a `script run` with `AssetService:CreateAssetAsync(ks, Enum.AssetType.Animation, {Name, Description, CreatorId = groupId, CreatorType = Enum.AssetCreatorType.Group})`. It returns the result and the id.
+   - The clip belongs to the group that owns the open place, else to the configured creator; `owner` in the result says which. A clip owned by someone other than the game's owner won't play there.
 
 Saved sequences live in `ServerStorage.RBX_ANIMSAVES.<rig>`, where Studio's Animation Editor opens them for hand-polishing.
 

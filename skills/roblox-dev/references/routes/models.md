@@ -20,6 +20,7 @@ Make-and-place requests stay in this lane; run the world lane's done checks on t
 | Studio sculpt (rocks, trees, huts, creatures) | `gaxia-rbx-tools:mesh-modeling` | `persistent-meshes.md` (McpMesh boxes after a restart) |
 | Blender model, UV, textures | `gaxia-rbx-tools:blender-modeling` | `persistent-meshes.md` (Open Cloud / CreateAssetAsync upload) |
 | Soft Facet style (faceted pastel with soft edge lines) | `gaxia-rbx-tools:blender-modeling` | `soft-facet.md` |
+| An animated creature (dragon, winged or four-legged monster, boss) | `gaxia-rbx-tools:roblox-creatures` (start from its ice dragon template) | `roblox-creatures/ice-dragon/playbook.md` |
 | Replacing part-built art with meshes | `gaxia-rbx-tools:building` | `art-swap.md` |
 | A free model or Creator Store asset | `gaxia-rbx-tools:asset-vetting` | — |
 | Rigging or animating the model | the motion-fx lane | `motion-fx.md` |

@@ -182,16 +182,19 @@ do
     check("command poll: x-studio-play 1 while running", net.gets[1].headers["x-studio-play"] == "1")
     fakePlaying = false
 
-    -- a test the user started: the Server copy's fresh "<time>|<place>" in MultiAI_PlayRunning
-    local here = "0:Place1"
+    -- a test the user started: the Server copy's fresh "<time>|<window start>" in MultiAI_PlayRunning
+    local here = string.match(STOP_SIGNAL.stamp(), "|(.*)$")
+    game.Name = "Game" -- what Studio calls a local file's place inside its test
+    check("the window's stamp is the same inside its test", string.match(STOP_SIGNAL.stamp(), "|(.*)$") == here)
+    game.Name = "Place1"
     settings.MultiAI_PlayRunning = `{os.time() - 2}|{here}`
     check("x-studio-play 1 while MultiAI_PlayRunning is fresh", requestHeaders("", true)["x-studio-play"] == "1")
     settings.MultiAI_PlayRunning = `{os.time() - 10}|{here}`
     check("x-studio-play 1 at exactly 10 s old", requestHeaders("", true)["x-studio-play"] == "1")
     settings.MultiAI_PlayRunning = `{os.time() - 11}|{here}`
     check("x-studio-play 0 once MultiAI_PlayRunning is older than 10 s", requestHeaders("", true)["x-studio-play"] == "0")
-    settings.MultiAI_PlayRunning = `{os.time() - 2}|0:OtherPlace`
-    check("x-studio-play 0 for a test in another window's place", requestHeaders("", true)["x-studio-play"] == "0")
+    settings.MultiAI_PlayRunning = `{os.time() - 2}|{(tonumber(here) :: number) + 1}`
+    check("x-studio-play 0 for a test in another window", requestHeaders("", true)["x-studio-play"] == "0")
     settings.MultiAI_PlayRunning = false
     check("x-studio-play 0 once MultiAI_PlayRunning is cleared", requestHeaders("", true)["x-studio-play"] == "0")
     settings.MultiAI_PlayRunning = "junk"
@@ -285,8 +288,7 @@ do
     StudioTestService.GetTestArgs = nil
     coroutine.resume(spawned[1])
     local first = settings.MultiAI_PlayRunning
-    local t0, place0 = string.match(if type(first) == "string" then first else "", "^(%d+)|(.*)$")
-    check("the Server copy writes the time and place at once", t0 ~= nil and math.abs(tonumber(t0) :: number - os.time()) <= 1 and place0 == "0:Place1", first)
+    check("the Server copy writes its window's stamp at once", math.abs((STOP_SIGNAL.stampedHere(first) or 0) - os.time()) <= 1, first)
     check("the Server copy refreshes every 3 s", waits[1] == 3, waits[1])
     settings.MultiAI_PlayRunning = 0
     coroutine.resume(spawned[1])
@@ -338,16 +340,21 @@ do
     check("two windows' stops don't overwrite each other", tick("window-A") == 1 and tick("window-B") == 1)
     stop("window-A", 0)
     check("a stop with no test of its own spares a test another window started", tick("window-B") == 0)
-    check("it ends a test of this place started from Studio's buttons", tick(nil) == 1)
-    settings[STOP_SIGNAL.place] = `{os.time()}|0:Other place`
-    check("not one of another place", tick(nil) == 0)
-    settings[STOP_SIGNAL.place] = `{os.time() - 60}|0:Place1`
+    check("it ends a test started from Studio's buttons in its window", tick(nil) == 1)
+    stop("window-A", 0)
+    game.Name = "Game"
+    check("also when the place has another name inside the test (a local file)", tick(nil) == 1)
+    game.Name = "Place1"
+    local mine = string.match(STOP_SIGNAL.stamp(), "|(.*)$")
+    settings[STOP_SIGNAL.window] = `{os.time()}|{(tonumber(mine) :: number) + 1}`
+    check("not one in another window, even with the same place open", tick(nil) == 0)
+    settings[STOP_SIGNAL.window] = `{os.time() - 60}|{mine}`
     check("nor one that began after the stop", tick(nil) == 0)
     local before = ended
     handlers.__stop_play({})
     check("a stop that reaches the test's own copy ends that test at once", ended == before + 1)
     -- around a start
-    settings[STOP_SIGNAL.place] = nil
+    settings[STOP_SIGNAL.window] = nil
     stop("window-A", 0)
     begin("window-A", 0)
     check("a stop sent before a start doesn't end the new test", tick("window-A") == 0)

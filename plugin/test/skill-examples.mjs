@@ -10,7 +10,8 @@
 // luau-lsp can't see without a sourcemap; those two diagnostics are ignored.
 // A kit (skills/<skill>/kit, installed by `script install`) is many scripts that require each
 // other: each file is compiled alone, then the kit is type-checked as one project, placed where
-// it installs, and nothing is ignored.
+// it installs, and nothing is ignored. A kit that needs the Gaxia packages says so in kit.json
+// (`"gaxia": true`) and is checked against their types in gaxia-stub.luau.
 // skillExamples() is the same corpus for other checks (server/test/luau/script-guard.test.mjs).
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, readdirSync, statSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -49,7 +50,14 @@ function kitSourcemap(kit) {
   });
   let node = toNode(kitTree(join(kit.dir, kit.root), kit.root));
   for (const service of kit.parent.split(".").reverse()) node = { name: service, className: service, children: [node] };
-  return { name: "Game", className: "DataModel", children: [node] };
+  const services = [node];
+  if (kit.gaxia) {
+    const stub = relative(process.cwd(), join(root, "plugin", "test", "gaxia-stub.luau")).replace(/\\/g, "/");
+    let shared = services.find((s) => s.name === "ReplicatedStorage");
+    if (!shared) services.push((shared = { name: "ReplicatedStorage", className: "ReplicatedStorage", children: [] }));
+    shared.children.push({ name: "__GaxPkgs", className: "ModuleScript", filePaths: [stub], children: [] });
+  }
+  return { name: "Game", className: "DataModel", children: services };
 }
 
 function run(tool, argv) {

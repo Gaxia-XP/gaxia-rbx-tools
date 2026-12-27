@@ -125,7 +125,6 @@ export function createCommandQueue({ onDeliver } = {}) {
   function delivered(cmd) {
     const sid = cmd && cmd.session ? cmd.session.id : undefined;
     if (sid !== undefined) servedAt.set(sid, ++served);
-    queue.deliveredAt = Date.now();
     if (onDeliver) onDeliver(cmd);
   }
 
@@ -184,8 +183,7 @@ export function createCommandQueue({ onDeliver } = {}) {
     };
   }
 
-  const queue = { pending, waiters, deliverOrQueue, removePending, parkWaiter, take, delivered, deliveredAt: 0 };
-  return queue;
+  return { pending, waiters, deliverOrQueue, removePending, parkWaiter, take, delivered };
 }
 
 // ── Plugin watchdog budget (anti-wedge) ──────────────────────────────────────

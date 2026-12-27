@@ -19,8 +19,8 @@ Four steps: record what the file holds, upload, insert, then check and repair. T
 
 ### 2.1 Settle first (one message to the user)
 
-1. **Consent.** An upload creates a permanent asset on the account in `ROBLOX_OPEN_CLOUD_CREATOR_ID` (a group when `ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group`); `asset import` into a group's place uses that group instead. Open Cloud has no delete for Model or Image assets; archiving one is a Creator Dashboard job. Say whose account and how many uploads.
-2. **The key.** `asset upload` needs `ROBLOX_OPEN_CLOUD_API_KEY` with Assets read and write. The creator must match the place's owner. Without a key, stop and say so.
+1. **Consent.** An upload creates a permanent asset: owned by the group in a group's open place, else by the account in `ROBLOX_OPEN_CLOUD_CREATOR_ID` (a group when `ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group`). Open Cloud has no delete for Model or Image assets; archiving one is a Creator Dashboard job. Say whose account and how many uploads.
+2. **The key.** `asset upload` needs `ROBLOX_OPEN_CLOUD_API_KEY` with Assets read and write. The owner must match the place's owner, so keep a group's place open while you upload for it. Without a key, stop and say so.
 3. **The user's file is theirs.** Never edit, move or re-save it. Changes for export (applied transforms, decimation, packed images) happen on copies or through exporter options, and the copies are removed afterwards. If the user's 3D program has unsaved work, warn them before anything heavy (decimating, a big export) that could crash it.
 
 ### 2.2 Write down the targets before uploading
