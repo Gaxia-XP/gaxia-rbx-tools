@@ -148,20 +148,24 @@ const function body(): Shape
 			out[#out + 1] = V3(px, pz, 0)
 		end
 		-- along the bottom from the front, round the arch, up the back, along the top
-		push(-1.42, 1.02) push(-1.62, 1.00)
+		push(-1.42, 1.02)
+		push(-1.62, 1.00)
 		for i = 0, 12 do
 			const a = pi * (1 - i / 12)
 			push(-2.72 - 1.02 * cos(a), 1.10 + 0.98 * sin(a))
 		end
-		push(-3.92, 1.04) push(-4.06, 1.20)
+		push(-3.92, 1.04)
+		push(-4.06, 1.20)
 		for i = 0, 4 do
 			push(-4.10, 1.45 + 0.30 * i)
 		end
-		push(-4.06, 2.86) push(-3.92, 2.96)
+		push(-4.06, 2.86)
+		push(-3.92, 2.96)
 		for i = 1, 5 do
 			push(-3.92 + 2.44 * i / 6, 2.96)
 		end
-		push(-1.46, 2.94) push(-1.34, 2.82)
+		push(-1.46, 2.94)
+		push(-1.34, 2.82)
 		for i = 0, 3 do
 			push(-1.32, 2.55 - 0.40 * i)
 		end

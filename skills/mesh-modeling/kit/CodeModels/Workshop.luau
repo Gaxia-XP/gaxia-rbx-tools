@@ -30,9 +30,16 @@ const function open(name: string, look: string?): Bench
 	assert(home and home:IsA("ModuleScript") and home:FindFirstChild("Shade"), `no model "{name}" with a Shade beside Workshop`)
 	const copy = script.Parent:Clone()
 	const module = copy:FindFirstChild(name) :: any
-	const source: Sculpt.Model = require(module)
+	-- pcall, so a model that doesn't run says which one it is.
+	const ran, model = pcall(require, module)
+	assert(ran, `{name} doesn't run: {model}`)
+	const shaded, shades = pcall(require, module.Shade)
+	assert(shaded, `{name}/Shade doesn't run: {shades}`)
+	const built, codeMesh = pcall(require, copy:FindFirstChild("CodeMesh") :: any)
+	assert(built, `CodeMesh doesn't run: {codeMesh}`)
+	const source: Sculpt.Model = model
 	assert(not look or (source.looks and table.find(source.looks, look)), `{name} has no look "{look}"`)
-	return { home = home, source = source, shades = require(module.Shade), codeMesh = require(copy:FindFirstChild("CodeMesh") :: any), look = look }
+	return { home = home, source = source, shades = shades, codeMesh = codeMesh, look = look }
 end
 
 -- The first look is the default one, so it goes without a name.

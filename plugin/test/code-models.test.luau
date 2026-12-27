@@ -68,7 +68,7 @@ check("mesh: shadows of another version are refused by name", not ok and string.
 
 -- ── Workshop ──
 -- A place with the model "Box" in parts A, B, C; `answer(name)` is what an upload of that part gives back.
-local function place(answer)
+local function place(answer, broken)
     local calls, clock = {}, { now = 0 }
     local shapes = { A = square(), B = square(), C = square() }
     local source = { shapes = {}, looks = { "Plain", "Gold" } }
@@ -96,7 +96,10 @@ local function place(answer)
         end,
         CreateMeshPartAsync = function(_, content) return { from = content } end,
     }
-    local function require(m) return m.module or {} end
+    local function require(m)
+        if broken and m.Name == "Box" then error("oops", 0) end
+        return m.module or {}
+    end
     local realOs = os
     os = { clock = function() return clock.now end } -- a slow upload, without the wait
     local folder = node("CodeModelsPreview", "Folder")
@@ -127,6 +130,9 @@ r = p.workshop.upload("Box", OWNER)
 check("upload: only the changed part goes up again", #p.calls == 4 and count(r.uploaded) == 1 and r.uploaded.B ~= nil, #p.calls)
 r = p.workshop.upload("Box", OWNER, "Gold")
 check("upload: another look keeps its own ids", #p.calls == 7 and p.box:GetAttribute("Mesh_A_Gold") ~= p.box:GetAttribute("Mesh_A"), #p.calls)
+local broken = place(success, true)
+sent, said = pcall(broken.workshop.preview, "Box")
+check("preview: names the model that doesn't run", not sent and string.find(said, "Box doesn't run: oops", 1, true) ~= nil, said)
 check("upload: a look the model doesn't have", not pcall(p.workshop.upload, "Box", OWNER, "Silver") and #p.calls == 7)
 p.restore()
 

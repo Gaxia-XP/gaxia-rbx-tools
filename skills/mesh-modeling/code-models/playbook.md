@@ -91,8 +91,7 @@ Only for shapes that really change (a size the player sets, damage, a random pla
 
 - Put `Sculpt`, `CodeMesh` and the model in `ReplicatedStorage.CodeModels` and build on the **client**, once, then clone:
   ```luau
-  --!strict
-  const kit = game:GetService("ReplicatedStorage"):WaitForChild("CodeModels") :: any
+  const kit = game:GetService("ReplicatedStorage"):WaitForChild("CodeModels")
   const CodeMesh = require(kit.CodeMesh)
   const cactus = CodeMesh.model(require(kit.Cactus), require(kit.Cactus.Shade), "Cactus")
   cactus:PivotTo(CFrame.new(0, 0, 0))
