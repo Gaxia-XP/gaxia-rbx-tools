@@ -24,7 +24,7 @@ A **ProceduralModel** is a Model with a `Generator`, a ModuleScript that Roblox 
 
 | Part | Where |
 |---|---|
-| **Template** | the kit `kit/ProceduralKit`, installed at `ReplicatedStorage.ProceduralKit`: `Assembler` (every generator uses it), `Pieces` and `SoftLight` (make the pieces), `Check` (tries many sizes and reports), `StallPieces` + `StallGenerator` (a finished market stall), `BridgePieces` + `BridgeGenerator` (an arched bridge) |
+| **Template** | the kit `kit/ProceduralKit`, installed at `ReplicatedStorage.ProceduralKit`: `Assembler` (every generator uses it), `Pieces` and `SoftLight` (make the pieces), `Check` (tries many sizes and reports), `StallPieces` + `StallGenerator` (a finished market stall), `BridgePieces` + `BridgeGenerator` (an arched bridge), `FencePieces` + `FenceGenerator` (a plain picket fence, the shortest code to copy) |
 | **Assets** | `assets/market-stall-pieces.glb` and `assets/bridge-pieces.glb`: the pieces of each as one file, one named mesh per piece, for a single upload (not tried yet) |
 | **Playbook** | [playbook.md](playbook.md): see it, put it in a game, make a new object from scratch |
 | **Guide** | [guide.md](guide.md): how a ProceduralModel behaves, planning by numbers, pieces, shadows, budgets, Play |

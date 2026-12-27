@@ -45,6 +45,16 @@ for (const object of OBJECTS) {
   });
 }
 
+// The kit's files are type-checked as one project; a block in a page can't be, because its requires lead nowhere.
+test("the playbook's fence is the kit's fence, word for word", () => {
+  const blocks = [...read("playbook.md").matchAll(/```luau\n([\s\S]*?)```/g)].map((m) => m[1]);
+  for (const name of ["FencePieces", "FenceGenerator"]) {
+    const code = read("kit", "ProceduralKit", `${name}.luau`).split(/^-- =+\n/m).at(-1);
+    assert.ok(code.includes(`return table.freeze(${name})`) || code.includes(`return ${name}`), `${name} is a whole module`);
+    assert.ok(blocks.includes(code), `playbook.md shows ${name}.luau as it is`);
+  }
+});
+
 test("generators stay repeatable: no math.random, and pieces modules avoid Random (Lune has none)", () => {
   for (const file of readdirSync(join(skill, "kit", "ProceduralKit"))) {
     const code = read("kit", "ProceduralKit", file).replace(/--.*$/gm, "").replace(/"[^"]*"/g, '""');

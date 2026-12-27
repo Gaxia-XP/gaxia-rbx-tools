@@ -45,7 +45,7 @@ These pieces live in this Studio session only. Tell the user: after the place is
 
 ## C. Make a new object
 
-A fence, a bridge, a staircase, a shelf. The stall is the big example, the bridge the small one.
+A fence, a bridge, a staircase, a shelf. The kit has three examples to copy from: the fence is the smallest and is written out below, then the bridge, then the stall.
 
 ### C1. Reference and plan
 Find a reference picture, show it and get the user's OK ([modeling](../modeling/SKILL.md) §1). Then answer in writing:
@@ -63,10 +63,9 @@ Ten to thirty is plenty. A piece is the smallest thing that repeats or stretches
 A colour that should follow an option needs a piece of its own: a lamp whose roof matches the railing is two pieces, the lamp and its roof.
 
 ### C3. Sculpt the pieces
-Copy `StallPieces.luau` to `<Name>Pieces.luau` and keep its frame:
+Copy `FencePieces.luau` to `<Name>Pieces.luau` and keep its frame. Under its header it reads:
 
 ```luau
---!strict
 const Pieces = require(script.Parent.Pieces)
 
 const V3 = Vector3.new
@@ -121,10 +120,9 @@ tray.Parent = workspace
 ```
 
 ### C5. Write the generator
-Copy `StallGenerator.luau` to `<Name>Generator.luau`. Keep the header, the `Attributes`, the `Params` type and this frame:
+Copy `FenceGenerator.luau` to `<Name>Generator.luau`. Keep `--!strict`, the header, the `Attributes`, the `Params` type and this frame:
 
 ```luau
---!strict
 const Assembler = require(script.Parent.Assembler)
 
 const V3, CF = Vector3.new, CFrame.new
@@ -149,8 +147,9 @@ function FenceGenerator.OnGenerate(params: Params, target: Instance)
 	-- the plan: every number follows from the size
 	const count, each = Assembler.fit(W, 0.75, 2)
 	const tall = H / build.size("Picket").Y
+	const random = Random.new(params.Attributes.Seed) -- the same Seed gives the same fence
 	for i = 1, count do
-		build.put("Picket", CF(-W / 2 + each * (i - 0.5), 0, 0), V3(1, tall, 1), params.Attributes.Paint)
+		build.put("Picket", CF(-W / 2 + each * (i - 0.5), 0, 0), V3(1, tall * random:NextNumber(0.96, 1), 1), params.Attributes.Paint)
 	end
 	for _, y in { H * 0.25, H * 0.7 } do
 		build.beam("Rail", V3(-W / 2, y, 0.15), V3(W / 2, y, 0.15), 0.2, params.Attributes.Paint, 0.3)
