@@ -1,0 +1,7 @@
+{
+  "name": "IceDragonPreview",
+  "tree": {
+    "$path": "src/Preview.luau",
+    "Data": { "$className": "Folder", "$path": "data" }
+  }
+}

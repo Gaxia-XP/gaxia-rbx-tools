@@ -29,12 +29,12 @@ Before you start work in an area listed here, read its row: it says what the own
 | `playtest run` `client_code` in a game with no character | 2 | "no report from the client" after the whole timeout; it waits for `CharacterAdded` | run without a character when `Players.CharacterAutoLoads` is false |
 | `playtest input` `gui` click | 1 | "hits CoreGUI" when Studio's stats bar lay over the button | say which CoreGui, and offer x/y inside the free part |
 | `script sync` and GUIs | 1 | a StyleSheet, its ScreenGui and the InputActions live only in the place: no diff, no review, lost with the place. We wrote an `.rbxm` backup by hand through `SerializationService` | a `ui export` that writes sheet and tree to files and a sync that puts them back |
-| `asset upload` creator | 3 games: two failed uploads, then our own script around it | uploads to the configured creator, not to the place's group; a group place then can't use it. `asset import` and `build texture` already take the place's owner | the same rule for `upload` |
 | Offline tests (`script test`) | every task with server code | the Gaxia mock (`Net`, `Pool`) and the fake map were written by hand for the project | a ready mock of `__GaxPkgs` in the repo, next to `references/offline-sim.md` |
 | Old Gaxia bundle in a place | 1 | packages that existed in the newer bundle were written by hand | `studio status` or `script write` says once that the place's bundle is older than the bundled one, and which packages are new |
 
 ## Done
 | Area | Fixed by |
 |---|---|
+| `asset upload` and `animation publish` went to the configured creator, not to the place's group | PR #258: the open place's group owns the file; `owner` in the result |
 | `view screenshot` during Play refused (`CAPTURE_IN_PLAY`) | PR #250: at once, and the window capture stands in on the local server |
 | Hit effect and damage at the contact, not at the release or the click | PR #223, #228, #229 (`audio-vfx/references/projectile-hits.md`) |

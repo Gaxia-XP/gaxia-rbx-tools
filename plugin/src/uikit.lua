@@ -368,6 +368,8 @@ handlers.kit_retheme = function(payload)
     local prefix = kitPathOf(oldRoot) :: string
     local ok, result = pcall(withRecording, "UI kit retheme", function()
         local inst = kitMake(r.nodes)
+        -- In the place first: undo loses what was moved into a tree that wasn't there yet.
+        inst.Parent = container
         local kept, lost = {}, {}
         for _, e in ipairs(edits) do
             local rel = string.sub(e.path, #prefix + 2)
@@ -375,7 +377,7 @@ handlers.kit_retheme = function(payload)
                 -- Deleted by hand: gone from the new tree too.
                 local twin = kitFind(inst, rel)
                 if twin then
-                    twin:Destroy()
+                    twin.Parent = nil -- undoable, unlike Destroy()
                 end
                 table.insert(kept, e)
                 continue
@@ -398,7 +400,6 @@ handlers.kit_retheme = function(payload)
             table.insert(if moved then kept else lost, e)
         end
         oldRoot.Parent = nil
-        inst.Parent = container
         local starter = game:GetService("StarterGui")
         if starter:GetAttribute("GaxiaKit_Theme") == nil then
             starter:SetAttribute("GaxiaKit_Theme", payload.theme)

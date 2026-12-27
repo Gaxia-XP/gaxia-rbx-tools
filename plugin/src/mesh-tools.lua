@@ -3737,6 +3737,7 @@ handlers.mesh_create = function(payload)
                     inSource[cp] = true
                 end
                 local moved = 0
+                local inside: { Instance } = {}
                 for _, cp in converted do
                     for _, j in jointsOf(cp) do
                         local a, b = (j :: any).Part0, (j :: any).Part1
@@ -3764,11 +3765,16 @@ handlers.mesh_create = function(payload)
                                 wc.Enabled = was
                             end
                             if j:IsDescendantOf(src :: Instance) then
-                                j.Parent = p
+                                table.insert(inside, j)
                             end
                             moved += 1
                         end
                     end
+                end
+                -- In the place first: undo loses what was moved into a part that wasn't there yet.
+                p.Parent = parent
+                for _, j in inside do
+                    j.Parent = p
                 end
                 if moved > 0 then
                     table.insert(ctx.warnings, `moved {moved} joint(s) between {pathOf(src :: Instance)} and other parts onto the new part`)

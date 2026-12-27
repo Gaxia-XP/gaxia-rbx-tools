@@ -12,7 +12,7 @@ The orchestrator guide lives in one place, shared with the Claude Code plugin:
 - discipline skills — `skills/ui-design/`, `skills/modeling/`, `skills/animation/`, `skills/audio-vfx/`, `skills/building/`, `skills/scripting/` (design gate, techniques, standards per discipline)
 - `skills/asset-vetting/SKILL.md` — pass/fail gates for Creator Store assets (looks, budgets, licensing, the scripts inside)
 - `skills/blender-modeling/SKILL.md` — rules for Blender work
-- Visual assets on demand — `skills/reference-design/SKILL.md` for concepts and turnarounds, `skills/model-baking/SKILL.md` for static vertex paint, `skills/reference-matching/SKILL.md` for visual review. Creature case studies live in `skills/roblox-creatures/SKILL.md`.
+- Visual assets on demand — `skills/reference-design/SKILL.md` for concepts and turnarounds, `skills/model-baking/SKILL.md` for static vertex paint, `skills/reference-matching/SKILL.md` for visual review. Creature case studies and the finished animated ice dragon template live in `skills/roblox-creatures/SKILL.md`.
 
 ## Differences outside Claude Code
 

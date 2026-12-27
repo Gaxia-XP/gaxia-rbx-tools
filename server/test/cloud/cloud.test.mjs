@@ -328,6 +328,24 @@ test("cloud MCP: bearer auth, tools without PC-only ones, calls reach the paired
   assert.ok(noTest.isError);
   assert.match(noTest.content[0].text, /needs a running play test/);
 
+  // the console: the Edit window's log says so while a test runs, with no copy of it or with one that fails to answer
+  const readConsole = async () => JSON.parse((await client.callTool({ name: "playtest", arguments: { action: "console" } })).content[0].text);
+  assert.equal((await readConsole()).note, undefined, "no test");
+  const [editWin] = app.relay.windows.values();
+  Object.defineProperty(editWin, "play", { get: () => true, set() {} });
+  assert.match((await readConsole()).note, /Edit window's log/);
+  const answers = [{ ok: true, from: "play server" }, { error: "no poll came", code: "TIMEOUT" }];
+  app.relay.windows.set(`${editWin.deviceId}/s1`, {
+    ...editWin, key: `${editWin.deviceId}/s1`, studioId: "s1", play: false, playCopy: true, side: "play_server", parent: editWin.studioId, lastPollAt: Date.now(),
+    queue: { pending: [], waiters: [], removePending() {}, deliverOrQueue: (cmd) => setImmediate(() => app.relay.inFlight.get(cmd.id).resolve(answers.shift())) },
+  });
+  const own = await readConsole();
+  assert.equal(own.from, "play server");
+  assert.equal(own.note, undefined);
+  assert.match((await readConsole()).note, /Edit window's log/, "the copy failed: the Edit window answered");
+  assert.equal(answers.length, 0);
+  app.relay.windows.delete(`${editWin.deviceId}/s1`);
+
   // Revoke everything: the plugin's token and the access token stop working.
   const home = await (await b.go("/")).text();
   const out = await b.post("/devices/revoke-all", { csrf: csrfIn(home) });

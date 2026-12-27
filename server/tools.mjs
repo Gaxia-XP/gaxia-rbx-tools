@@ -326,7 +326,7 @@ const SCRIPT = {
     "• check: syntax-check `source` or the script at `path`.\n" +
     "• lint: check the place's remote handlers (R1-R9: unchecked types, keys or numbers, client-chosen targets, no cooldown, client-only role checks, paid grants without a receipt, InvokeClient), receipts (D1-D4, D13: a second or client ProcessReceipt, no saved PurchaseId, default grants, unhandled products; receipt_map) and data saving (D6-D11: ordered stores, no loaded flag, BindToClose, no pcall, ReplicatedStorage, no session lock; datastores). `scope`/`paths` narrow it; `-- lint-allow R3` on a line accepts one. Heuristic: \"N issues found\" never means safe.\n" +
     "• typecheck: luau-lsp's type checker over the place's scripts (or `scope`/`paths`), with requires resolved across modules: type and syntax errors with path and line. Instances reached via game/workspace/script are typed any, so type them (`:: Humanoid`) to have them checked. LUAU_LSP_MISSING: ask the user, then pass `install`.\n" +
-    "• install (local only): copy the code kit `kit` into the place; admin-panel = a staff panel (read its skill). Already there: refused unless `force` (overwrites its scripts; ask the user).\n" +
+    "• install (local only): copy the code kit `kit` into the place; admin-panel = a staff panel, ice-dragon = the controller of an animated dragon (roblox-creatures); read the kit's skill. Already there: refused unless `force` (overwrites its scripts; ask the user).\n" +
     "• install_gaxia: put the Gaxia packages bundled with gaxia-rbx-tools into the place (ReplicatedStorage.__GaxPkgs, ServerStorage.__GaxPkgs_Server, both bootstraps; one undo step). Up to date: nothing changes. Another Gaxia already there, or one under the old Gaxia_Packages names: refused unless `force` (replaces it, removing the old names). Game code goes outside those folders.\n" +
     "• sync: a Rojo-layout checkout (`project`) into the place, three-way vs its base at HEAD (.gaxia-sync*.json): the side that changed wins; both: SYNC_CONFLICTS, nothing changes (`overwrite_studio`: user's OK). Another's hold: SYNC_HELD (`force`: user's OK).\n" +
     "• sync_pull: Studio into `project` (a clean worktree on branch studio, else `branch`) and its base.\n" +
@@ -420,7 +420,7 @@ const ANIMATION = {
     "• preview: pose `rig` with `animation` or `asset_id` at `time`, or play it for `play_seconds`. Works in Edit mode.\n" +
     "• stop: stop previews on `rig` and restore its rest pose.\n" +
     "• info: keyframe times, markers, length, loop, priority of `animation`.\n" +
-    "• publish: upload `animation` via Open Cloud (needs ROBLOX_OPEN_CLOUD_API_KEY/CREATOR_ID) and return its id; without a key, opens Studio's publish dialog for the user.\n" +
+    "• publish: upload `animation` via Open Cloud (needs ROBLOX_OPEN_CLOUD_API_KEY/CREATOR_ID) for the open place's group, else the configured creator, and return its id and `owner`; without a key, opens Studio's publish dialog for the user.\n" +
     "R15 pose rotation (rest = [0,0,0]): +X swings a hanging limb forward, -X bends the knee, +Y turns left, +Z raises the right arm sideways (-Z left). Limits: animation skill §3.",
   inputSchema: {
     type: "object",
@@ -512,7 +512,7 @@ const ASSET = {
     "• insert: `asset_id` (a model, mesh part, decal or package: the user's own or a free store one) into `parent` at its saved position; scripts are stripped by default for assets you don't own. Returns the vetting `verdict` (clean/review/reject) and `findings`; a decal also returns its `image` id (for ImageLabel.Image).\n" +
     "• scan: vet what is under `path` in place (verdict + findings, one page per call: pass back `cursor`).\n" +
     "• kit_audit: read-only audit of a kit already in the place (layout, remote code, allow-lists, foreign ids, notices, setup instructions) with a rebuild plan.\n" +
-    "• upload: a local `file` via Open Cloud (needs ROBLOX_OPEN_CLOUD_API_KEY + ROBLOX_OPEN_CLOUD_CREATOR_ID): .png/.jpg/.bmp/.tga → Decal (+ image id), .mp3/.ogg/.wav/.flac → Audio, .fbx/.glb/.gltf/.obj/.rbxm → Model, .rbxm with `asset_type: Animation`. Returns the asset id.\n" +
+    "• upload: a local `file` via Open Cloud (needs ROBLOX_OPEN_CLOUD_API_KEY + ROBLOX_OPEN_CLOUD_CREATOR_ID): .png/.jpg/.bmp/.tga → Decal (+ image id), .mp3/.ogg/.wav/.flac → Audio, .fbx/.glb/.gltf/.obj/.rbxm → Model, .rbxm with `asset_type: Animation`. The open place's group owns it, else (or with no Studio connected) the configured creator; the result names the `owner`.\n" +
     "• import: a Blender .glb `file` as a mesh under `parent`, via Open Cloud (the asset belongs to the open place's group, else to the configured creator), or without keys as an EditableMesh (geometry only, of the first mesh's first material).\n" +
     UNTRUSTED,
   inputSchema: {
@@ -738,7 +738,7 @@ const DESIGN = {
   description:
     "Local board of design references and concept images. Use before building UI, models, or maps: find references, generate or sketch a concept, and agree on it with the user.\n" +
     "• fetch: save the image at `url`, or a web page's main images, as references and show them.\n" +
-    "• generate: a concept image from `prompt`, made by the user's Google Flow program if they set one up, else or when that fails by their Codex CLI on the ChatGPT plan, then agy on the Google plan (takes minutes).\n" +
+    "• generate: a concept image from `prompt`, by the first that works: Google Flow if set up, Codex CLI (ChatGPT plan), agy (Google plan); takes minutes.\n" +
     "• sketch: draw a PNG: `pixels` + `palette` for pixel art, or `shapes` " +
     "[{type: rect|circle|ellipse|line|polygon|text, x, y, w, h, r, rx, ry, points [[x,y]…], x2, y2, fill, stroke, width (stroke px), text, size}] on a `width`×`height` canvas. For wireframes, silhouettes, palettes, pixel sprites.\n" +
     "• list: saved images (name, file, source, note).\n" +
@@ -752,9 +752,9 @@ const DESIGN = {
       name: str("fetch/generate/sketch: name to save under (refer back by it). show: saved name."),
       note: str("fetch/generate/sketch: what it is, what the user said about it."),
       prompt: str("generate: what to draw: style, view (front/side/3-4), background, colors."),
-      size: { type: "string", enum: ["1024x1024", "1536x1024", "1024x1536"], description: "generate: image size (default 1024x1024); only openai takes the exact size, the others its shape." },
-      provider: { type: "string", enum: ["flow", "codex", "agy", "openai", "gemini"], description: "generate: leave out for flow, codex, then agy. openai and gemini bill the user's API key per image: only when the user picks one." },
-      references: strs("generate: saved board images (names or paths) to guide it (flow: 1; codex: at most 5; agy: 3; openai ignores them); files not on the board are refused."),
+      size: { type: "string", enum: ["1024x1024", "1536x1024", "1024x1536"], description: "generate: image size (default 1024x1024); only openai is exact." },
+      provider: { type: "string", enum: ["flow", "codex", "agy", "openai", "gemini"], description: "generate: omit for flow, codex, agy. openai/gemini bill the user's API key per image: only if they pick one." },
+      references: strs("generate: saved board images (names or paths) to guide it (flow: 1, codex: 5, agy: 3, openai: none); other files are refused."),
       pixels: strs("sketch: pixel rows, one palette key per character; space or '.' = transparent."),
       palette: obj("sketch: {char: \"#RRGGBB\" or \"#RRGGBBAA\"}."),
       scale: num("sketch pixels: output pixels per pixel (default 16)."),

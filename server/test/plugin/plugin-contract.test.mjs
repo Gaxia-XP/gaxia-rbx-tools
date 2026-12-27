@@ -37,7 +37,7 @@ test("what a tool takes out of the place is detached, not destroyed, so undo can
   const own = {
     "animation.lua": ["model", "p.anim", "anim"], "asset.lua": ["container", "byI[plan.destroy[k]]", "model", "em"], "build.lua": ["mesh"],
     "checkpoints.lua": ["probe", "found", "other", "copy", "k", "new"], "environment.lua": [], "gaxia.lua": [], "instance.lua": ["inst"],
-    "script.lua": ["s", "s"], "sync.lua": ["made", "batch"], "ui.lua": ["v.clone"], "uikit.lua": ["twin", "gui"], "vfx.lua": [],
+    "script.lua": ["s", "s"], "sync.lua": ["batch"], "ui.lua": ["v.clone"], "uikit.lua": ["gui"], "vfx.lua": [],
   };
   for (const [part, names] of Object.entries(own)) {
     const found = [...read(`plugin/src/${part}`).matchAll(/([^\s(;]+):Destroy\(\)/g)].map((m) => m[1]).filter((n) => n !== "");

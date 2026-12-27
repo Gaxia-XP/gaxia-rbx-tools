@@ -109,11 +109,11 @@ function meshOp(name) {
   return op[0];
 }
 
-// One command handler, handlers[name], up to its closing `end`.
+// One command handler, handlers[name], up to its closing `end`; one indented in its section's block is dedented.
 function handler(name) {
-  const h = new RegExp(`^handlers\\.${name} = function[\\s\\S]*?^end\\n`, "m").exec(src);
+  const h = new RegExp(`^( *)handlers\\.${name} = function[\\s\\S]*?^\\1end\\n`, "m").exec(src);
   if (!h) throw new Error(`handlers.${name} not found in the plugin`);
-  return h[0];
+  return h[0].replace(new RegExp(`^${h[1]}`, "gm"), "");
 }
 
 // A Luau string literal: JSON's escapes are Luau's, except \uXXXX.
@@ -207,13 +207,17 @@ export const chunks = {
     ...["diff_workspace", "instance_restore"].map(handler),
     read(join(here, "checkpoint.test.luau")),
   ].join("\n"),
-  // undo after a delete and a group: what Studio's history can put back (tree.undo in mocks.luau).
+  // undo after a delete, a group and each edit that moves children into something new: what Studio's
+  // history can put back (tree.undo in mocks.luau). undo.mocks.luau stands in for what they don't move.
   undo: () => [
     read(join(here, "mocks.luau")),
     "local tree = useInstanceTree()",
     ...["splitPath", "listOf", "resolvePath", "pathOf", "resolveMany", "withErrors", "resolveRef", "sessionByThread", "openRecordings", "withRecording", "distinctTargets"].map(grab),
     "local handlers: { [string]: (any) -> any } = {}",
-    ...["instance_delete", "build_group"].map(handler),
+    read(join(here, "undo.mocks.luau")),
+    ...["kitSame", "kitJoin", "kitNames", "kitPathOf", "KIT_META", "kitFind", "kitMissing", "kitEdits", "kitMake", "jointsOf(part" /* the mesh tool's, not the rig's */, "applyBake", "bakeMesh"].map(grab),
+    ...["syncNames", "syncKey", "syncFind", "syncLabel", "syncDetach"].map(nested),
+    ...["instance_delete", "build_group", "kit_retheme", "sync_apply", "mesh_create"].map(handler),
     read(join(here, "undo.test.luau")),
   ].join("\n"),
   // build scatter: what its rays may hit.

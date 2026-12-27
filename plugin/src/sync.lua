@@ -1048,12 +1048,13 @@ do
                         made = fresh
                         made.Name = names[#names]
                         syncCarry(target, made)
+                        -- In the place first: undo loses what was moved into a script that wasn't there yet.
+                        made.Parent = parent
                         for _, child in target:GetChildren() do
                             child.Parent = made
                             table.insert(carried, child)
                         end
                         syncDetach(target)
-                        made.Parent = parent
                     end)
                     if okSwap then
                         return true
@@ -1074,9 +1075,7 @@ do
                             made.Parent = parent
                         end)
                     elseif made then
-                        pcall(function()
-                            made:Destroy()
-                        end)
+                        pcall(syncDetach, made)
                     end
                     if stranded then
                         error(`replace failed and was only partly undone: {tostring(swapErr)}. Some children couldn't go back into the old script, so they are under a second {op.class} also named {names[#names]} beside it in {syncLabel(syncNames(parent :: Instance))}: a person must move them back into the old script and delete that copy.`, 0)

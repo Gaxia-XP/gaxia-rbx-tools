@@ -223,7 +223,7 @@ game = setmetatable({ Name = "game" }, { __index = { GetService = function(_, n)
 
 -- An Instance tree for the checkpoint tests (checkpoint.test.luau). useInstanceTree()
 -- builds a fresh DataModel (Workspace with its Camera and Terrain, Lighting,
--- ServerScriptService, ReplicatedStorage) and installs what the plugin code reads
+-- ServerScriptService, ReplicatedStorage, StarterGui) and installs what the plugin code reads
 -- as globals: game, Instance, Content, the services and a task library whose wait
 -- only counts. It returns `tree`: tree.new(class, name, parent, props), tree.refuse(inst,
 -- prop) (writes to that property of that instance fail; "Clone": its Clone fails),
@@ -252,6 +252,13 @@ do
         } },
         BasePart = { base = "PVInstance", props = {
             Anchored = { type = "bool", default = false },
+            CanCollide = { type = "bool", default = true },
+            CanQuery = { type = "bool", default = true },
+            CanTouch = { type = "bool", default = true },
+            CastShadow = { type = "bool", default = true },
+            Massless = { type = "bool", default = false },
+            CollisionGroup = { type = "string", default = "Default" },
+            PivotOffset = { type = "CFrame" },
             CFrame = { type = "CFrame" },
             Size = { type = "Vector3" },
             Color = { type = "Color3" },
@@ -290,6 +297,7 @@ do
         } },
         ServerScriptService = { base = "Instance", service = true, props = { LoadStringEnabled = { type = "bool", default = false } } },
         ReplicatedStorage = { base = "Instance", service = true },
+        StarterGui = { base = "Instance", service = true },
     }
 
     local function defaultOf(def: any): any
@@ -535,6 +543,9 @@ do
             end
             return out
         end
+        function methods.GetPivot(self): any
+            return self.CFrame
+        end
         function methods.GetChildren(self): { any }
             return table.clone(S[self].children)
         end
@@ -767,6 +778,7 @@ do
         service("Lighting")
         service("ServerScriptService")
         service("ReplicatedStorage")
+        service("StarterGui")
         local cam = make("Camera")
         cam.Parent = ws
         ws.CurrentCamera = cam

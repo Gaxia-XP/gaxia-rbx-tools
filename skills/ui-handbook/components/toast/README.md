@@ -11,7 +11,10 @@ Short stacking messages that leave by themselves.
 | `toast:clear()` / `destroy()` | — |
 
 - The same text twice in a row refreshes the shown toast (and bumps it) instead of stacking a copy.
-- More than `max`: the oldest leaves first.
+- More than `max` (default 3, at least 1): the oldest leaves first.
+- Text is never set under 14 px. A message too long for one line at that size gets a two-line toast.
+  Keep messages under about 70 characters: past that the end is cut off on a small landscape phone,
+  and three long ones reach about halfway down it. Portrait is narrower: raise `width` there.
 - Default place: top centre under the top bar (`anchor = "Top"`); `TopRight` / `TopLeft` for HUDs whose
   top centre is taken.
 

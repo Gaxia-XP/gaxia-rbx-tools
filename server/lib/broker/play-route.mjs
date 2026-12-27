@@ -29,14 +29,29 @@ export const PLAY_REQUIRED = new Set(["virtual_input"]);
 // play client can't reach the broker over HTTP, so it often has no copy of its own).
 export const VIA_SERVER = new Set(["virtual_input"]);
 
-// Commands the Edit window can answer too, so they go only to a copy that reads its
-// queue now (readsNow), while the Edit window reports a test: a copy whose test just
-// ended still counts as live for a while, and never answers.
+// Commands the Edit window can answer too: they go to the test's copy only while the
+// Edit window reports a test, and that copy gets TEST_LOG_WAIT_MS to take one and as
+// long to answer. A copy whose test just ended still counts as live for a while and
+// never answers; one in a running test can take several seconds between polls.
 export const WHILE_PLAYING = new Set(["get_console_output"]);
+export const TEST_LOG_WAIT_MS = 8_000;
 
-/** Whether a window with this command queue waits for a command, polled a moment ago, or is busy with one it just took. */
-export const readsNow = (queue, lastPollAt, t) =>
-  queue.waiters.length > 0 || t - lastPollAt < 1_000 || Date.now() - queue.deliveredAt < 3_000;
+/** Whether the Edit window does it instead when the test's copy fails. Clearing the Edit window's log wouldn't clear the test's. */
+export const editFallback = (type, payload) => type === "capture_viewport" || (WHILE_PLAYING.has(type) && payload?.clear !== true);
+
+/**
+ * Whether `edit` ({ id, place, playing }) has a test, or had one moments ago: it says so, or a live
+ * copy (as in pickPlayCopy) is its own. Its report can be a whole long-poll old, so right after the
+ * user presses Play only the copy shows the test.
+ */
+export const testAround = (edit, copies) =>
+  edit.playing || copies.some((c) => (c.parent ? c.parent === edit.id : (c.place ?? 0) === (edit.place ?? 0)));
+
+/** The Edit window's answer to a WHILE_PLAYING command with a test around, saying whose log it is. */
+export const asEditLog = (r) => (r && !r.error ? {
+  ...r,
+  note: "This is the Edit window's log, not a test's: the test's server gave no log (it may still be starting, be busy, or have just ended). While the test runs, try again.",
+} : r);
 
 export const NO_PLAY_COPY =
   "needs a running play test: start one with playtest start (and click once in the game view after Studio opens), then try again";
