@@ -1,0 +1,6 @@
+{
+  "name": "procedural-models",
+  "parent": "ReplicatedStorage",
+  "summary": "Builds one object in any size, count and colour from ready mesh pieces with Roblox's ProceduralModel: the assembler, a piece maker with soft shadows, a checker, and a finished market stall.",
+  "next": "This is the code only. Read skills/procedural-models/playbook.md: make the pieces first (they need Sculpt and CodeMesh), then create a ProceduralModel whose Generator is ProceduralKit.StallGenerator."
+}

@@ -52,6 +52,7 @@ paths, the owner-rule adaptations, and baselines from the owner's games.
 | Latency, "simulate 4G" | `studio-tools/references/network-simulator.md` | inside the one smoke run; restore settings after | low |
 | Typing text, wheel, hover, click a GUI by path in Play | `studio-tools/references/virtual-input.md` | `playtest input` first; this only for what it can't do | low |
 | Finding or importing assets beyond the vetting defaults | `asset-vetting/references/finding-and-importing.md` | vetting gates still apply | low |
+| An object in many sizes (ProceduralModel), written by hand | `procedural-models/playbook.md` | our own kit: ready pieces, never sculpted in the generator; uploads = owner OK | medium |
 | A UGC item fails upload validation | `roblox-dev/references/ugc-validation.md` | work on a copy | low |
 | Generators (procedural model, animation), skill authoring | not brought over | gaxia-rbx-tools has no generator tools; build with `build` / `mesh`, animate with `animation` | — |
 

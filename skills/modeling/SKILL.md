@@ -32,6 +32,7 @@ When you work from a brief with no user in the loop, follow the brief's referenc
 | Pixel art sprites, small voxel props (up to a few hundred merged parts) | `build voxels` in Studio (grid or layers, palette, voxel size) |
 | Organic or curved props (rocks, trees, crystals, mushrooms, stylized heads), bent/twisted/tapered shapes, vertex-colored low-poly, parts that should become one mesh | the `mesh` tool in Studio (§5) |
 | UV textures, skinned meshes, hero models that need hand-made topology, or a model the user wants as a Blender file | Blender (`blender_*` tools), then `asset import` |
+| One object in many sizes, counts or colours (stalls, fences, bridges, shelves, buildings that grow) | a ProceduralModel that assembles ready mesh pieces: [procedural-models](../procedural-models/SKILL.md) |
 | Big or detailed voxel models | `blender_model voxels`: one mesh, outer faces only, palette texture (one MeshPart) |
 | Common real-world props (a chair, a car) the user doesn't need custom | a free Creator Store model, chosen and cleaned with the `asset-vetting` gates |
 
