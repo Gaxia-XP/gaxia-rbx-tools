@@ -69,7 +69,7 @@ The toaster took 11 minutes with this playbook and 9 with the `mesh` tool, one r
 
 1. **Ask the user first**, as one list: how many meshes (one per part, `Ground` too, and again for each colour version), their names, and which account or group will own them. A group's game needs meshes the group owns. Say this too: an upload can't be taken back, and unless **Asset Privacy** is on for that owner (Creator Dashboard > Settings > Advanced), a new mesh is Open Use, which means that anyone with its id can use it and it can't be made private later.
 2. **The user switches on** *File > Studio Settings > Advanced > Allow Local Plugins To Create Assets*. It is off by default and covers every local plugin, so it is theirs to decide; they can switch it off again afterwards. Don't switch it on for them.
-3. **Upload** with `script run`. About 2 seconds a part; call it again while `left` is above 0. It skips what is already up and stops at the first refusal.
+3. **Upload** with `script run`. About 2 seconds a part; call it again while `left` is above 0. It skips what that owner already has, sends changed parts again, and stops at the first refusal.
    ```luau
    return require(game.ServerStorage.CodeModels.Workshop).upload("Toaster", { type = "User", id = 123456 })
    ```
