@@ -1,6 +1,16 @@
-# Gaxia RBX Tools (v8.18.0)
+# Gaxia RBX Tools (v8.19.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.19.0 — สร้างรูป concept ด้วยแพ็กเกจ ChatGPT หรือ Google ที่มีอยู่แล้ว
+
+- **`design generate` สร้างรูปด้วยแพ็กเกจที่คุณจ่ายอยู่แล้ว:** ใช้ Codex CLI กับแพ็กเกจ ChatGPT ก่อน ถ้าใช้ไม่ได้จะเปลี่ยนไปใช้ Antigravity CLI (`agy`) กับแพ็กเกจ Google ให้เอง พร้อมบอกว่าทำไมตัวแรกใช้ไม่ได้ ใส่รูปอ้างอิงจากบอร์ดได้ (#249, #256)
+- **ใช้สคริปต์ Google Flow ของคุณเองได้:** ตั้ง `ROBLOX_MCP_FLOW_CLI` เป็นที่อยู่ของสคริปต์ แล้ว Flow จะถูกใช้ก่อน Codex การสั่ง Flow ด้วยสคริปต์อาจทำให้บัญชี Google ถูกจำกัด (#249)
+- **คู่มือท่าพุ่ง (dash) ใน `scripting`:** ท่าพุ่งที่ได้ระยะเท่าเดิมทุกครั้งแม้เน็ตช้าหรือเครื่องกระตุก พร้อม module ที่คัดลอกไปใช้ได้ (#261)
+- **สิ่งที่เปลี่ยนไป:** ตั้ง `OPENAI_API_KEY` หรือ `GEMINI_API_KEY` ไว้เฉย ๆ จะไม่ถูกใช้แล้ว เพราะคิดเงินต่อรูป ถ้าอยากใช้แบบเดิมให้ตั้ง `ROBLOX_MCP_IMAGE_PROVIDER` เป็น `openai` หรือ `gemini` ด้วย
+- **ยังไม่ได้ทดสอบกับของจริง:** การเปลี่ยนจาก Flow ไป Codex และ `agy` บน macOS กับ Linux
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วรัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) และ reload plugin ใน Studio ถ้าอยากสร้างรูป ให้ติดตั้ง Codex CLI (`npm install -g @openai/codex`) แล้วรัน `codex login` ส่วน plugin ใน Studio และ add-on ของ Blender เปลี่ยนแค่เลขรุ่น
 
 ### v8.18.0 — มังกรน้ำแข็งพร้อมใช้ และอัปโหลดเข้ากลุ่มเจ้าของเกม
 
