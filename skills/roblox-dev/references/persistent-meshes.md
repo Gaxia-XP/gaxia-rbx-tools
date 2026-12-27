@@ -5,6 +5,9 @@ Use this whenever a map needs smooth/organic props that must survive a Studio re
 ## Why not the `mesh` tool / `asset import`
 - `mesh`-tool parts and `asset import` without an Open Cloud key are **EditableMesh, session-only**. After a Studio restart they become grey boxes, and live servers show boxes too. `mesh restore` only rebakes them for the current session.
 - `mesh publish` failed on 2026-10-14 with "CreateAssetAsync and CreateAssetVersionAsync are not available yet". By 2026-10-16 `AssetService:CreateAssetAsync` worked from `script run` for Mesh and Image assets, owned by a group (see "A mesh-tool part to a group asset" below). If it fails again, fall back to the Open Cloud pipeline.
+- `CreateAssetAsync` from `script run` needs *Studio Settings > Advanced > Allow Local Plugins To Create Assets*: off by default, covers every local plugin, so the user switches it on, not you. A Studio window that was open for hours answered `HTTP 401 … User is not authenticated` although `GetUserId` still worked; a new window uploaded at once (2026-12-27).
+- A new Mesh is Open Use (anyone with the id can use it, for good) unless **Asset Privacy** was on for the owner before the upload (Creator Dashboard > Settings > Advanced). Tell the user before you ask for their OK.
+- Roblox drops points that no face uses, so the uploaded mesh's box can differ from the one you measured: measure only used points.
 - The Open Cloud fallback uploads real Model assets through the Assets API. Make them **group-owned**: this Studio account gets "not authorized" on user-owned assets in a group place.
 
 - You can't reuse another creator's private pack meshes by id. `CreateMeshPartAsync` fails with "Failed to load mesh asset", and `AssetImportService` isn't available to plugins. Build your own mesh, or insert the pack's Model as-is.

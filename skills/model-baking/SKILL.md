@@ -10,6 +10,7 @@ First isolate where the change appears. Compare the reference, the Blender rende
 ## Choose the delivery
 
 - Use the normal material, texture or palette workflow for assets that need dynamic lighting. For a persistent production model follow [persistent meshes](../roblox-dev/references/persistent-meshes.md) and the approved upload scope. Preserve the editable source and base GLB.
+- For a model written in Luau, use its own bake: [code-models](../mesh-modeling/code-models/playbook.md).
 - Use the following route for an explicitly requested **static, vertex-painted preview** with a fixed lighting look. Light and shadow will stay painted on as it rotates. A white Neon part can compensate for one place's lighting. Measure it first. Keep the map's lighting intact. Baking locally does not grant permission to change Studio or upload anything.
 
 ## Offline bake

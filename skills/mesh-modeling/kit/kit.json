@@ -1,0 +1,6 @@
+{
+  "name": "code-models",
+  "parent": "ServerStorage",
+  "summary": "Models sculpted in Luau with baked soft shadows: the modelling helpers, a small template, a fat cat and a tuk-tuk to learn from, and the Studio side that previews, uploads and assembles them.",
+  "next": "Read skills/mesh-modeling/code-models/playbook.md. Copy the Cactus folder for a new model; Workshop.preview shows one without an upload. Ask the user before Workshop.upload."
+}
