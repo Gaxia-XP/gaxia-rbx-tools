@@ -1,0 +1,6 @@
+{
+  "name": "rig-2d",
+  "parent": "ReplicatedStorage",
+  "summary": "Plays a 2D cut-out character (separate ImageLabel parts from one picture) in any GuiObject: blended clips, facing left or right, cheap enough for a battle screen. Ships the RedDragon example.",
+  "next": "This is the code only. Read skills/animation-2d/playbook.md: upload the character's picture, then call Rig2D.new with its image id."
+}

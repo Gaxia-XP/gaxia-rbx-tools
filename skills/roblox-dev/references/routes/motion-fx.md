@@ -19,6 +19,7 @@ Character and creature animation, emotes, rigs, moving machines, sounds and musi
 | Sound, music, ambience | `gaxia-rbx-tools:audio-vfx` | — |
 | Particles, beams, glow, VFX | `gaxia-rbx-tools:audio-vfx` | `quality-gates.md` |
 | A pixelfx library effect, or one written in pixelfx's style (sprite sheet, particle flipbook) | `gaxia-rbx-tools:pixel-fx` (run by the main session: it needs Node and writes into the repo) | `references/carriers.md` |
+| A 2D character, creature or mascot that moves inside a GUI | `gaxia-rbx-tools:animation-2d` (run by the main session: it needs Python and rojo) | its `playbook.md`, `pitfalls.md` |
 | Pro-grade effect (measured card, lint, 3D preview) or a hand-drawn VFX texture of its own | `gaxia-rbx-tools:roblox-vfx-compose`, `gaxia-rbx-tools:roblox-vfx-art` (run by the main session: they need Python) | — |
 | Shots, spells, thrown items and melee swings: when their damage counts, and where the hit effect plays | `audio-vfx/references/projectile-hits.md` | — |
 | Water or waterfall effects | `gaxia-rbx-tools:audio-vfx` | `water-vfx.md` |
