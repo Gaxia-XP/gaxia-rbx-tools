@@ -15,7 +15,7 @@ For concept options, frames from a clip or consistent model sheets use [referenc
 Don't start modeling from a vague idea. First get a reference, then agree on it:
 
 1. **Find** 2–4 references with `design fetch` (the user's links, the Creator Store, Sketchfab/ArtStation/Pinterest pages, screenshots of games in the same style).
-2. **Generate** a concept with `design generate` (no provider, or it is at its limit: a subagent sketches a labelled stand-in and reports it; the main session follows [orchestrator, Design images](../orchestrator/SKILL.md#design-images)). Ask for the view you'll model from: *"low-poly treasure chest, front view, orthographic, plain white background, flat colors"*. A front + side pair is ideal.
+2. **Generate** a concept with `design generate` (if it fails, because Codex isn't ready or is at its limit: a subagent sketches a labelled stand-in and reports it; the main session follows [orchestrator, Design images](../orchestrator/SKILL.md#design-images)). Ask for the view you'll model from: *"low-poly treasure chest, front view, orthographic, plain white background, flat colors"*. A front + side pair is ideal.
 3. **Sketch** when neither fits: `design sketch shapes=[…]` for a silhouette with proportions, `design sketch pixels=[…]` for pixel art (which becomes voxels directly).
 
 Show it and **get the user's OK** (or their pick between options). Then pin down, in the note of the approved reference:

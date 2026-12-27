@@ -86,7 +86,8 @@ misleading, or rejected.
 5. **Compose** in HTML rendered to PNG at exact size (as `mocking-up-game-ui` does for UI): 1920×1080 and
    512×512 (render at 1024×1024 and scale down). Put the capture, the title lettering and any badge in
    strip coordinates, then check the safe zones by overlaying them. `design generate` can make backdrops
-   and objects when an image provider is set up; reject any image with a tell, never work around one.
+   and objects (if it fails: orchestrator skill, "Design images"); reject any image with a tell, never work
+   around one.
 6. **Check** with the bar, in this order: the greyscale-and-quarter-size test, then card size (icon 150 and
    96, thumbnail 320×180), then full size for edges and artefacts, then the content list. Write a short
    review: pass or fail for each bar item and the logo-swap result.

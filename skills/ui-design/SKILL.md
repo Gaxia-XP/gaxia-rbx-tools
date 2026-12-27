@@ -19,7 +19,7 @@ For stud UI ("studs style": plates covered in raised Roblox studs), read [style-
 Never build UI from your own taste. The look comes from exactly one of these, and you record which:
 
 1. **Web references.** Find 2–4 examples close to the request (the same genre of Roblox game, game UI galleries such as gameuidatabase.com, Dribbble/Behance game UI shots, or a site the user named). `design fetch url=…` saves them and shows them to you. Pick what to borrow: layout, shape language, palette, typography.
-2. **The user's direction.** Draw a quick wireframe with `design sketch shapes=[…]` (boxes + labels at the real aspect ratio, e.g. 1280×720), or a mockup with `design generate` (no provider, or it is at its limit: orchestrator skill, "Design images"), and show it.
+2. **The user's direction.** Draw a quick wireframe with `design sketch shapes=[…]` (boxes + labels at the real aspect ratio, e.g. 1280×720), or a mockup with `design generate` (if it fails: orchestrator skill, "Design images"), and show it.
 
 For a new look or a restyle of a whole HUD, the session that talks to the user mocks it up first with the `mocking-up-game-ui` skill: 2–3 HTML mockups of the real HUD, and the user picks one.
 

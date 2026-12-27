@@ -23,7 +23,7 @@ Cheapest first: `explore overview` → `explore find` (narrow `root`) → `explo
 
 For each visual element (UI screens, key models, the map's look, animation style, effects), gather what the design gate needs (see the preloaded `ui-design`, `modeling`, and `building` skills; when one points to a file of its own such as `references/style-pixel.md`, open it with `Read` under that skill's base directory):
 - `design fetch` 2–4 references per element (pages or direct images), with a `note` saying what to take from each.
-- `design generate` a concept. No provider, or it is at its limit: `design sketch` a wireframe (UI), silhouette (model), top-down layout (map), or pixel art (pixel style) as a labelled stand-in, and fill in **Tools that weren't ready**.
+- `design generate` a concept. If it fails (Codex isn't ready or is at its limit): `design sketch` a wireframe (UI), silhouette (model), top-down layout (map), or pixel art (pixel style) as a labelled stand-in, and fill in **Tools that weren't ready**.
 - When the request is open, prepare 2–3 distinct directions so the user can pick.
 
 You can't ask the user yourself: return the reference names and your recommendation. The orchestrator shows them and gets approval.
