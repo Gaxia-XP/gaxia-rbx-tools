@@ -5,11 +5,11 @@
 ## 1. `playtest input`
 
 - Steps: `key_press`, `key_hold` (`duration`), `key_down`, `key_up`, `mouse_click`, `mouse_move`, `mouse_drag` (`from_x/from_y` to `to_x/to_y` over `duration`), `type_text` (`text`), `scroll` (`amount` notches, + up), `wait`. At most 200 steps and 120 s.
-- Aim with `gui` instead of x/y on `mouse_click`, `mouse_move`, `type_text` and `scroll`: a GUI element's name, searched anywhere under the player's PlayerGui, or a dotted path from PlayerGui (`HUD.Shop.Buy`). The click lands on its centre (`AbsolutePosition + AbsoluteSize / 2 + GuiInset`, §4). A hidden or missing element fails the step and stops the rest. Use unique names, or a path, so the search can't pick the wrong one.
+- Aim with `gui` instead of x/y on `mouse_click`, `mouse_move`, `type_text` and `scroll`: a GUI element's name, searched anywhere under the player's PlayerGui, or a dotted path from PlayerGui (`HUD.Shop.Buy`). The click lands on its centre (§4 "Where to click"), on notched phones too. A hidden or missing element fails the step and stops the rest. Use unique names, or a path, so the search can't pick the wrong one.
 - `type_text` with `gui` (or x/y) clicks that box first, then types; without them it types into whatever has focus. To replace a box's text, send `key_down LeftControl`, `key_press A`, `key_up LeftControl`, `key_press Backspace` first.
 - `scroll` with no `gui` or x/y scrolls at the middle of the game view.
 - `key` is a `KeyCode` name (`W`, `Space`, `LeftShift`, `E`); a single letter or digit works too (`a`, `1`).
-- x/y are game-view pixels: the same as a full-size `view screenshot` taken during the test (its `viewport` size). Scale them when you took the screenshot smaller.
+- x/y are full-screen pixels from the screen's top-left corner, under the notch included; the result's `view` is that screen's size. A `view screenshot` can be another size (shrunk to `max_width`, or larger on a simulated device: iPhone 17 Pro 1519×699 for a `view` of 873×401), so multiply what you read off the picture by `view.width` / the picture's width.
 - It needs a running test (`playtest start`), and one real click in the game view after Studio opens (else `VIEW_NOT_READY`). No test: `NO_PLAY_TEST`.
 - Keys and buttons it pressed are always released at the end, even after an error.
 - The test keeps running between calls: read `playtest player`, `playtest console` or a `view screenshot` between steps, then send the next ones.
@@ -60,7 +60,7 @@ Before a long series of tests, tell the user the screen has to stay on: it can g
 - `SendTextInput(text)`: types into the TextBox that has focus. Click the box first and wait about 0.1 s. To replace its text, send Ctrl+A then Backspace first.
 - **State is tracked:** pressing a button or key that is already down throws, and so does releasing one that is up. Release everything in the error path too.
 - **It throws on Roblox's own UI:** a position over the top bar, chat or menu; Tab, Escape, Backquote, F1 and F9 (bound to core actions); any key or text while a core menu or core text box has focus. Those are the user's to press.
-- **Where to click.** Measured on 2026-10-22: the centre of a button is `AbsolutePosition + AbsoluteSize / 2 + GuiService:GetGuiInset()` (the first value, 58 px down on that machine), with `IgnoreGuiInset` on and off alike. If the first click misses, try once without the inset and say which worked.
+- **Where to click.** Positions count from the full screen's corner, where a ScreenGui with `ScreenInsets = None` starts; `AbsolutePosition` counts from inside the safe area. So a button's centre is `AbsolutePosition + AbsoluteSize / 2 - full.AbsolutePosition`, with `full` such a ScreenGui. Don't add `GuiService:GetGuiInset()` instead: it leaves out the notch, so on an iPhone 17 Pro in landscape (inset 0, 58; `full` at -62, -78) every click lands 62 px left and 20 px high. `CurrentCamera.ViewportSize` leaves the notch out too: the screen's size is `full.AbsoluteSize`. Measured on 2026-12-27 on a simulated iPhone 17 Pro, Galaxy A06 and iPhone 7, and on desktop.
 - **ProximityPrompts:** Roblox shows one prompt per key, the nearest. Press E only after your prompt's `PromptShown` fired.
 
 ## 5. Example: click a button, then fill a text box
@@ -69,7 +69,6 @@ A `script run` body for the client session (gate from §3 first):
 
 ```luau
 local Players = game:GetService("Players")
-local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
 local BUTTON = "OpenNameDialog" -- unique names, so FindFirstChild can't pick the wrong one
@@ -78,12 +77,14 @@ local TEXT = "Sir Clicks-a-lot, 3rd"
 
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 local vi = UserInputService:CreateVirtualInput()
-local inset = GuiService:GetGuiInset()
+local full = Instance.new("ScreenGui") -- starts at the screen's corner, notch included
+full.ScreenInsets = Enum.ScreenInsets.None
+full.Parent = playerGui
 
 local function centreOf(name: string): Vector2
 	local obj = playerGui:FindFirstChild(name, true)
 	assert(obj and obj:IsA("GuiObject") and obj.Visible, `{name} is missing or hidden`)
-	return obj.AbsolutePosition + obj.AbsoluteSize / 2 + inset
+	return obj.AbsolutePosition + obj.AbsoluteSize / 2 - full.AbsolutePosition
 end
 
 local function click(at: Vector2)
@@ -104,6 +105,7 @@ vi:SendKey(true, Enum.KeyCode.Backspace)
 vi:SendKey(false, Enum.KeyCode.Backspace)
 vi:SendTextInput(TEXT)
 task.wait(0.1)
+full:Destroy()
 local box = playerGui:FindFirstChild(BOX, true) :: TextBox
 return { typed = box.Text, matches = box.Text == TEXT }
 ```

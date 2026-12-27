@@ -2,7 +2,6 @@ const pointerSource = String.raw`local GaxiaVirtualInput = (function()
  local players=game:GetService("Players")
  local run=game:GetService("RunService")
  local tween=game:GetService("TweenService")
- local inset=game:GetService("GuiService")
  local input=game:GetService("UserInputService")
  assert(run:IsStudio(),"Studio playtest required")
  local native=assert(input:CreateVirtualInput(),"VirtualInput unavailable")
@@ -39,7 +38,7 @@ const pointerSource = String.raw`local GaxiaVirtualInput = (function()
    stripe.BackgroundTransparency=if layer==1 then .8 else 0
   end
  end
- local tip=workspace.CurrentCamera.ViewportSize/2
+ local tip=gui.AbsoluteSize/2
  local forward=Vector2.new(0,-1)
  local function pose(point,direction)
   forward=direction
@@ -70,7 +69,7 @@ const pointerSource = String.raw`local GaxiaVirtualInput = (function()
    ancestor=ancestor.Parent
   end
   assert(ancestor and ancestor.Enabled and button.AbsoluteSize.X>0 and button.AbsoluteSize.Y>0,"Button has no visible layout")
-  return button.AbsolutePosition+button.AbsoluteSize/2+inset:GetGuiInset()
+  return button.AbsolutePosition+button.AbsoluteSize/2-gui.AbsolutePosition
  end
  local mousePoint
  local function click(button,options)

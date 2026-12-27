@@ -31552,8 +31552,8 @@ end -- view
 -- ---------------------------------------------------------------------------
 -- virtual_input: `playtest input`, sent inside the test's client with
 -- VirtualInput (no OS mouse or keyboard). Runs in the play_client (or
--- play_solo) copy; the broker routes it there. x/y are game-view pixels, the
--- same as a full-size `view screenshot` of the test.
+-- play_solo) copy; the broker routes it there. x/y are full-screen pixels, from
+-- the corner of a ScreenInsets.None gui; the result's `view` is that screen's size.
 -- ---------------------------------------------------------------------------
 do
 local DIGITS = { ["0"] = "Zero", ["1"] = "One", ["2"] = "Two", ["3"] = "Three", ["4"] = "Four",
@@ -31633,7 +31633,7 @@ local function inputOverlay(player: Player): any
         caps[kc] = c
         return c
     end
-    local api = {}
+    local api = { gui = gui }
     function api.key(kc: EnumItem, down: boolean)
         pcall(function()
             local c = cap(kc)
@@ -31714,8 +31714,10 @@ handlers.virtual_input = function(payload)
     if #actions == 0 or #actions > 200 then
         return { error = "actions: give 1 to 200 steps" }
     end
-    local view = cam.ViewportSize
     local marks = inputOverlay(Players.LocalPlayer :: Player)
+    -- VirtualInput's pixels start at the screen's corner. On a notched phone the camera's
+    -- ViewportSize is only the safe area inside it, so measure the full-screen overlay.
+    local view: Vector2 = if marks.gui then marks.gui.AbsoluteSize else cam.ViewportSize
     local function at(x: any, y: any): Vector2
         local px, py = tonumber(x), tonumber(y)
         if not px or not py then error("needs x and y", 0) end
@@ -31723,7 +31725,7 @@ handlers.virtual_input = function(payload)
     end
     -- A GUI element by name (searched anywhere under PlayerGui) or by a dotted path
     -- from PlayerGui ("HUD.Shop.Buy"); returns the point at its centre in the same
-    -- pixels as x/y. The inset is added as measured on 2026-10-22 (references/virtual-input.md).
+    -- pixels as x/y. AbsolutePosition counts from the safe area's corner, not the screen's.
     local playerGui = (Players.LocalPlayer :: Player):FindFirstChildOfClass("PlayerGui")
     local function guiPoint(ref: any, i: number): Vector2
         if type(ref) ~= "string" or ref == "" then error(`step {i}: gui needs a name or a path`, 0) end
@@ -31743,8 +31745,7 @@ handlers.virtual_input = function(payload)
         if not g.Visible or g.AbsoluteSize.X <= 0 or g.AbsoluteSize.Y <= 0 then
             error(`step {i}: {ref} is hidden or has no size`, 0)
         end
-        local inset = game:GetService("GuiService"):GetGuiInset()
-        local c = g.AbsolutePosition + g.AbsoluteSize / 2 + inset
+        local c = g.AbsolutePosition + g.AbsoluteSize / 2 - marks.gui.AbsolutePosition
         return Vector2.new(math.clamp(c.X, 0, view.X - 1), math.clamp(c.Y, 0, view.Y - 1))
     end
     local function pointOf(a: any, i: number): Vector2
