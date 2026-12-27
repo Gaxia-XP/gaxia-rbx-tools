@@ -18,6 +18,7 @@ Make-and-place requests stay in this lane; run the world lane's done checks on t
 |---|---|---|
 | Choosing the approach and style | `gaxia-rbx-tools:modeling` | `working-rules.md` (Blender rules), `quality-gates.md` |
 | Studio sculpt (rocks, trees, huts, creatures) | `gaxia-rbx-tools:mesh-modeling` | `persistent-meshes.md` (McpMesh boxes after a restart) |
+| Soft body, curvy vehicle or hero prop with painted soft shadows, sculpted in Luau | `gaxia-rbx-tools:mesh-modeling` (start from its cactus) | `mesh-modeling/code-models/playbook.md` |
 | Blender model, UV, textures | `gaxia-rbx-tools:blender-modeling` | `persistent-meshes.md` (Open Cloud / CreateAssetAsync upload) |
 | Soft Facet style (faceted pastel with soft edge lines) | `gaxia-rbx-tools:blender-modeling` | `soft-facet.md` |
 | An animated creature (dragon, winged or four-legged monster, boss) | `gaxia-rbx-tools:roblox-creatures` (start from its ice dragon template) | `roblox-creatures/ice-dragon/playbook.md` |
