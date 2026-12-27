@@ -20,7 +20,7 @@ async function generate(kind, args = {}, { env = {}, deps = {}, board } = {}) {
     const r = await designGenerate({ prompt: "low-poly ice dragon", name: "dragon", ...args }, {
       dir: join(dir, "refs"),
       env: { ...process.env, ROBLOX_MCP_FLOW_CLI: "", ROBLOX_MCP_IMAGE_PROVIDER: "", CODEX_HOME: join(dir, "codex"), FAKE_CODEX: kind, FAKE_CODEX_LOG: file, ...env },
-      codex: FAKE, fetchImpl: neverFetch, ...deps,
+      codex: FAKE, agy: null, fetchImpl: neverFetch, ...deps,
     });
     const calls = existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : [];
     return { r, text: r.content[0].text, calls, exec: calls.find((c) => c.args[0] === "exec") };
@@ -31,8 +31,8 @@ async function generate(kind, args = {}, { env = {}, deps = {}, board } = {}) {
 
 test("Codex is the default provider, even with API keys set", () => {
   const keys = { OPENAI_API_KEY: "k", GEMINI_API_KEY: "g" };
-  assert.deepEqual(pickProvider(undefined, {}), { provider: "codex" });
-  assert.deepEqual(pickProvider(undefined, keys), { provider: "codex" });
+  assert.equal(pickProvider(undefined, {}).provider, "codex");
+  assert.equal(pickProvider(undefined, keys).provider, "codex");
   assert.equal(pickProvider("gemini", keys).provider, "gemini");
   assert.equal(pickProvider("openai", keys).provider, "openai");
   assert.equal(pickProvider(undefined, { ...keys, ROBLOX_MCP_IMAGE_PROVIDER: "gemini" }).provider, "gemini");

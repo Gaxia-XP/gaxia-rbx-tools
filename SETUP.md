@@ -142,7 +142,7 @@ Plugin **auto-connect เอง** เมื่อ Studio เปิด — ไม
 ```
 ถ้ามี `hint` บอกว่า plugin เก่ากว่า server → รัน `.\sync-plugin.ps1` (หรือ `/gaxia-rbx-tools:setup`) แล้ว reload plugin ใน Studio
 
-**ออปชัน — ให้ AI gen ภาพ concept ได้:** ติดตั้ง Codex CLI (`npm install -g @openai/codex`) แล้วรัน `codex login` ด้วยบัญชี ChatGPT (ไม่มีก็ยังหา reference จากเว็บและวาด sketch ได้)
+**ออปชัน — ให้ AI gen ภาพ concept ได้:** ติดตั้ง Codex CLI (`npm install -g @openai/codex`) แล้วรัน `codex login` ด้วยบัญชี ChatGPT ถ้ามี Antigravity CLI ที่ login แล้ว (`agy login`) ระบบจะใช้แทนเมื่อ Codex ใช้ไม่ได้ (ไม่มีก็ยังหา reference จากเว็บและวาด sketch ได้)
 
 ### 3. สั่งงาน
 

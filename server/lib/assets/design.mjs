@@ -1,8 +1,8 @@
 /**
  * server/lib/assets/design.mjs
  * The `design` tool: a local reference board. Fetches images (or a page's main
- * images) from the web, generates concept images (the user's Flow program and
- * Codex CLI; OpenAI or Gemini with an API key), draws sketches and pixel art
+ * images) from the web, generates concept images (the user's Flow program,
+ * Codex CLI and agy; OpenAI or Gemini with an API key), draws sketches and pixel art
  * (lib/studio/png.mjs), and keeps everything in
  * ROBLOX_MCP_REFS_DIR with a small manifest so the model can refer back by name.
  *
@@ -23,6 +23,7 @@ import https from "node:https";
 import zlib from "node:zlib";
 import { pipeline } from "node:stream";
 import { renderPixels, renderShapes, sniffImageType, imageSize } from "../studio/png.mjs";
+import { agyImage, findAgy } from "./agy-image.mjs";
 import { codexImage } from "./codex-image.mjs";
 import { flowImage } from "./flow-image.mjs";
 
@@ -416,9 +417,9 @@ export async function designFetch(a, deps = {}) {
   };
 }
 
-// Flow comes first for a user who set its program up, with Codex (on their ChatGPT plan)
-// behind it. An API key bills every image, so one that happens to be set is never used
-// until someone names its provider. A provider that was named has no backup.
+// Flow comes first for a user who set its program up, then Codex (on their ChatGPT plan),
+// then agy (on their Google plan). An API key bills every image, so one that happens to be
+// set is never used until someone names its provider. A provider that was named has no backup.
 export function pickProvider(explicit, env = process.env) {
   const want = (explicit || env.ROBLOX_MCP_IMAGE_PROVIDER || "").toLowerCase();
   const openai = (env.OPENAI_API_KEY || "").trim();
@@ -427,7 +428,8 @@ export function pickProvider(explicit, env = process.env) {
   if (want === "gemini") return gemini ? { provider: "gemini", key: gemini } : { error: "GEMINI_API_KEY is not set" };
   const script = (env.ROBLOX_MCP_FLOW_CLI || "").trim();
   if (want === "flow") return script ? { provider: "flow", script } : { error: "ROBLOX_MCP_FLOW_CLI is not set" };
-  return script && want !== "codex" ? { provider: "flow", script, backup: "codex" } : { provider: "codex" };
+  if (want === "codex" || want === "agy") return { provider: want };
+  return script ? { provider: "flow", script, backups: ["codex", "agy"] } : { provider: "codex", backups: ["agy"] };
 }
 
 const shapeOf = (size) => (size === "1536x1024" ? "landscape 3:2" : size === "1024x1536" ? "portrait 2:3" : "square 1:1");
@@ -482,22 +484,32 @@ export async function designGenerate(a, deps = {}) {
   const pick = pickProvider(a.provider, env);
   if (pick.error) return fail(`design generate: ${pick.error}`);
   let { provider } = pick;
-  let bytes, mime, note, flowError;
+  let bytes, mime, note;
+  const failed = [];
   try {
     const references = provider === "openai" ? [] : boardImages(a.references, dir); // OpenAI's request takes none
-    if (provider === "flow") {
-      try {
-        bytes = await flowImage({ script: pick.script, prompt: a.prompt, ratio: ratioOf(a.size), references }, { ...deps, env });
-      } catch (e) {
-        if (!pick.backup) throw e;
-        flowError = e.message.replace(/[.\s]+$/, "");
-        provider = pick.backup;
+    const job = { prompt: a.prompt, shape: shapeOf(a.size), references };
+    const plans = {
+      flow: () => flowImage({ ...job, script: pick.script, ratio: ratioOf(a.size) }, { ...deps, env }),
+      codex: () => {
+        const odd = references.findIndex((r) => !VIEWABLE.has(r.mime)); // Codex would leave it out without a word
+        if (odd >= 0) throw new Error(`Codex can't read the reference ${a.references[odd]} (${references[odd].mime}); it takes PNG, JPEG, GIF and WebP`);
+        return codexImage(job, deps);
+      },
+      agy: () => agyImage(job, { ...deps, env }),
+    };
+    if (plans[provider]) {
+      const agy = deps.agy !== undefined ? deps.agy : findAgy(env);
+      const backups = (pick.backups || []).filter((p) => p !== "agy" || agy);
+      for (provider of [provider, ...backups]) {
+        try {
+          bytes = await plans[provider]();
+          break;
+        } catch (e) {
+          failed.push(e.message.replace(/[.\s]+$/, ""));
+        }
       }
-    }
-    if (provider === "codex") {
-      const odd = references.findIndex((r) => !VIEWABLE.has(r.mime)); // Codex would leave it out without a word
-      if (odd >= 0) throw new Error(`Codex can't read the reference ${a.references[odd]} (${references[odd].mime}); it takes PNG, JPEG, GIF and WebP`);
-      bytes = await codexImage({ prompt: a.prompt, shape: shapeOf(a.size), references }, deps);
+      if (!bytes) throw new Error(failed.join(". "));
     } else if (provider === "openai") {
       const req = buildOpenAIRequest(a.prompt, a.size, env);
       const res = await fetchImpl(req.url, {
@@ -533,11 +545,11 @@ export async function designGenerate(a, deps = {}) {
     }
   } catch (e) {
     if (pick.key) return fail(`design generate: ${e.message}`);
-    return fail(`design generate: ${flowError ? `${flowError}. ` : ""}${e.message.replace(/[.\s]+$/, "")}. No API key was used. Tell the user the cause and the other ways to get the image first (a subagent: report it); design fetch and design sketch are weaker stand-ins. provider=openai or gemini bills their API key per image: only when they pick it.`);
+    return fail(`design generate: ${e.message.replace(/[.\s]+$/, "")}. No API key was used. Tell the user the cause and the other ways to get the image first (a subagent: report it); design fetch and design sketch are weaker stand-ins. provider=openai or gemini bills their API key per image: only when they pick it.`);
   }
   mime = sniffImageType(bytes) || "image/png";
   const entry = saveRef({ bytes, mime, name: a.name || a.prompt.slice(0, 40), source: `${provider}: ${a.prompt.slice(0, 200)}`, note: a.note, kind: "concept" }, dir);
-  const fallback = flowError && `${flowError}, so Codex made this one on the ChatGPT plan. Tell the user why (a subagent: report it).`;
+  const fallback = failed.length ? `${failed.join(". ")}, so ${provider === "agy" ? "agy made this one on the Google" : "Codex made this one on the ChatGPT"} plan. Tell the user why (a subagent: report it).` : undefined;
   return { content: [text({ saved: describeEntry(entry, { provider, fallback, model_note: note }) }), ...viewBlocks([entry])] };
 }
 

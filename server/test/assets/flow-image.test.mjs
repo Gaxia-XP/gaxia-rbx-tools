@@ -25,7 +25,7 @@ async function withBoard(fn) {
         ...process.env, ROBLOX_MCP_IMAGE_PROVIDER: "", ROBLOX_MCP_FLOW_CLI: FLOW, FAKE_FLOW: flow, FAKE_FLOW_LOG: join(dir, "flow"), LOCALAPPDATA: join(dir, "local"),
         CODEX_HOME: join(dir, "codex-home"), FAKE_CODEX: codex, FAKE_CODEX_LOG: join(dir, "codex"), ...env,
       },
-      codex: { exe: process.execPath, args: [fixture("fake-codex.mjs")] }, fetchImpl: neverFetch, ...deps,
+      codex: { exe: process.execPath, args: [fixture("fake-codex.mjs")] }, agy: null, fetchImpl: neverFetch, ...deps,
     });
     const text = r.content[0].text;
     return { r, text, saved: r.isError ? undefined : JSON.parse(text).saved };
@@ -39,7 +39,7 @@ async function withBoard(fn) {
 
 test("Flow comes first once its program is set, with Codex behind it; a named provider stands alone", () => {
   const env = { ROBLOX_MCP_FLOW_CLI: "C:/tools/flow.mjs", OPENAI_API_KEY: "k", GEMINI_API_KEY: "g" };
-  assert.deepEqual(pickProvider(undefined, env), { provider: "flow", script: "C:/tools/flow.mjs", backup: "codex" });
+  assert.deepEqual(pickProvider(undefined, env), { provider: "flow", script: "C:/tools/flow.mjs", backups: ["codex", "agy"] });
   assert.deepEqual(pickProvider("flow", env), { provider: "flow", script: "C:/tools/flow.mjs" });
   assert.deepEqual(pickProvider("codex", env), { provider: "codex" });
   assert.deepEqual(pickProvider(undefined, { ...env, ROBLOX_MCP_IMAGE_PROVIDER: "codex" }), { provider: "codex" });

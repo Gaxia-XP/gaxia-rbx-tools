@@ -11,10 +11,10 @@
  * API keys and tokens are left out of its environment (image-cli.mjs), which also
  * keeps it on the plan: with CODEX_API_KEY set it would bill that key instead.
  */
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
-import { inOwnFolder, runCli, withoutSecrets } from "./image-cli.mjs";
+import { inOwnFolder, newestImage, runCli, withoutSecrets } from "./image-cli.mjs";
 
 const TIMEOUT_MS = 5 * 60_000;   // an image takes about a minute
 const LOGIN_TIMEOUT_MS = 20_000;
@@ -75,15 +75,9 @@ async function planSignIn(codex, options) {
   throw new Error(`Codex couldn't check its sign-in: ${first.slice(-400) || "it gave no reason"}`);
 }
 
-// Codex saves every image under its home folder, by thread: the newest is the result.
-function newestImage(env, thread) {
-  if (!THREAD_ID.test(thread || "")) return null;
-  const dir = join(env.CODEX_HOME || join(homedir(), ".codex"), "generated_images", thread);
-  if (!existsSync(dir)) return null;
-  const files = readdirSync(dir).filter((f) => /\.(png|gif|jpe?g|webp)$/i.test(f)).map((f) => join(dir, f));
-  files.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
-  return files.length ? readFileSync(files[0]) : null;
-}
+// Codex saves every image under its home folder, by thread.
+const threadImage = (env, thread) => (THREAD_ID.test(thread || "")
+  ? newestImage(join(env.CODEX_HOME || join(homedir(), ".codex"), "generated_images", thread)) : null);
 
 /**
  * Makes one image and returns its bytes; throws an Error that says why it can't.
@@ -112,7 +106,7 @@ export async function codexImage({ prompt, shape, references = [] }, deps = {}) 
     const { stdout, stderr, late } = await runCli("Codex", codex, args, { env, cwd, input, timeoutMs: deps.codexTimeoutMs ?? TIMEOUT_MS });
     if (late) throw new Error(late);
     const { thread, said } = readEvents(stdout);
-    const bytes = newestImage(from, thread);
+    const bytes = threadImage(from, thread);
     if (!bytes) throw new Error(`Codex made no image: ${said?.slice(0, 400) || stderr.trim().slice(-400) || "it gave no reason"}`);
     return bytes;
   });
