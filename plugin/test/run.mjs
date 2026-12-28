@@ -352,6 +352,8 @@ export const chunks = {
     ...["TEXTURE", "gridTileAlpha", "textureFaceSize", "textureCentre", "textureLayout"].map(grab),
     read(join(here, "texture.test.luau")),
   ].join("\n"),
+  // the keycaps and the cursor `playtest input` draws.
+  marks: () => [read(join(here, "mocks.luau")), section("Input marks", "virtual_input"), read(join(here, "input-marks.test.luau"))].join("\n"),
   // mesh kit: the geometry behind the mesh tool; the same chunk minus the mocks runs inside Studio.
   mesh: () => [read(join(here, "mocks.luau")), section("Mesh kit", "Mesh handlers"), read(join(here, "mesh.test.luau"))].join("\n"),
   // creature examples: each runs through the plugin's own `run` op, then the

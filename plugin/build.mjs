@@ -19,7 +19,7 @@ const NOTE = "-- Built from plugin/src by plugin/build.mjs; do not edit. `node p
 export const PARTS = [
   "core", "explore", "pathfinder", "instance", "checkpoints", "build", "terrain", "environment",
   "script", "gaxia", "sync", "ui", "uikit", "animation", "vfx", "audio", "asset", "mesh-kit", "mesh-tools",
-  "view", "virtual-input", "client-relay", "playtest", "play-control", "run-in-play", "connection", "panel",
+  "view", "input-marks", "virtual-input", "client-relay", "playtest", "play-control", "run-in-play", "connection", "panel",
 ];
 
 // A part's line `--@embed <key>` becomes that folder's sources. A require in them is exactly require("./Name") with
@@ -148,6 +148,20 @@ export function build(root = PLUGIN) {
   return true;
 }
 
+// `playtest run virtual_pointer` sends the input marks to the game itself, and an installed companion has server/
+// without plugin/. So the part is copied there, as it is.
+const MARKS = ["src/input-marks.lua", "../server/lib/studio/input-marks.luau"];
+
+/** Copies the input marks to the server, where there is one. Returns whether the copy was out of date. */
+export function copyMarks(root = PLUGIN, write = true) {
+  const [from, to] = MARKS.map((path) => join(root, path));
+  if (!existsSync(dirname(to))) return false;
+  const src = read(from);
+  if (existsSync(to) && read(to) === src) return false;
+  if (write) writeFileSync(to, src);
+  return true;
+}
+
 // Real paths: Node resolves a link or junction in import.meta.url but not in argv[1].
 if (process.argv[1] && realpathSync.native(process.argv[1]) === realpathSync.native(fileURLToPath(import.meta.url))) {
   const args = process.argv.slice(2);
@@ -161,10 +175,14 @@ if (process.argv[1] && realpathSync.native(process.argv[1]) === realpathSync.nat
     } else if (args.includes("--check")) {
       const why = staleness();
       if (why) throw new Error(why);
+      if (copyMarks(PLUGIN, false)) throw new Error("server/lib/studio/input-marks.luau is not plugin/src/input-marks.lua. Run node plugin/build.mjs");
       console.log(`plugin/${BUILT}: up to date`);
     } else if (args.length) {
       throw new Error("usage: node plugin/build.mjs [--check | --where <line>]");
-    } else console.log(`plugin/${BUILT}: ${build() ? "written from plugin/src; anything that was only in the built file is replaced" : "up to date"}`);
+    } else {
+      if (copyMarks()) console.log("server/lib/studio/input-marks.luau: copied from plugin/src");
+      console.log(`plugin/${BUILT}: ${build() ? "written from plugin/src; anything that was only in the built file is replaced" : "up to date"}`);
+    }
   } catch (e) {
     console.error(e.message);
     process.exitCode = 1;
