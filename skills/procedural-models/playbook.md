@@ -7,7 +7,7 @@ Read [pitfalls.md](pitfalls.md) once before C. How things work underneath is in 
 ## A. See the stall (nothing uploaded)
 
 1. **Install the kit** in Edit mode: `script install kit="procedural-models"`. In a cloud session, where `install` is missing, write each file of `kit/ProceduralKit` to `ReplicatedStorage.ProceduralKit` with `script write` (type ModuleScript).
-2. **Bring `Sculpt` and `CodeMesh`** from the skill mesh-modeling into the place. This page calls their folder `ReplicatedStorage.CodeModels`.
+2. **Bring `Sculpt` and `CodeMesh`** into the place: `script install kit="code-models"` puts them in `ServerStorage.CodeModels`. In a cloud session, write the two files of `skills/mesh-modeling/kit/CodeModels` there the same way.
 3. **Make the pieces**, once: run the first three lines of the quick start in [SKILL.md](SKILL.md#quick-start). It takes about half a second and leaves the folder `ProceduralKit.StallKit` with 27 MeshParts.
 4. **Create the ProceduralModel**: the rest of the quick start. Drag its faces with the Scale tool, or change its attributes in Properties: `Goods` (Drinks, Fruit, Buns, Mix, None), `Cloth`, `Wood`, `Paint`, `StripeWidth`, `Sign`, `Bulbs`, `Seed`.
 5. **Check it** (step C7) and take a picture.
@@ -26,7 +26,7 @@ These pieces live in this Studio session only. Tell the user: after the place is
    local kit = game.ReplicatedStorage.ProceduralKit
    local Pieces = require(kit.Pieces)
    local uploaded = workspace.MarketStallPieces -- the Model from step 3
-   require(kit.StallPieces).build({ Sculpt = require(game.ReplicatedStorage.CodeModels.Sculpt), CodeMesh = Pieces.uploaded(uploaded) })
+   require(kit.StallPieces).build({ Sculpt = require(game.ServerStorage.CodeModels.Sculpt), CodeMesh = Pieces.uploaded(uploaded) })
    uploaded:Destroy()
    ```
    It stops with a message when a piece is missing or came back in another size. It can't see a wrong **direction**: build one stall and look at the awning (it must fall towards the front, −Z) and at the painted shadows.
@@ -174,7 +174,7 @@ Edit the generator itself and the model builds again by itself. Everything it re
 
 ```luau
 local kit = game.ReplicatedStorage.ProceduralKit
-local models = game.ReplicatedStorage.CodeModels
+local models = game.ServerStorage.CodeModels
 local copy = kit.FencePieces:Clone()
 copy.Parent = kit
 require(copy).build({ Sculpt = require(models.Sculpt), CodeMesh = require(models.CodeMesh) }, kit)
