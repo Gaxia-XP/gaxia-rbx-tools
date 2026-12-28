@@ -353,6 +353,7 @@ local function inputMarks(player: Player, guiName: string): any
     local dragLine: any = nil
     local badge: any = nil
     local pressedAt, presses = 0, 0
+    local badges = 0 -- counted apart from presses: a scroll right after a click must not stop the arrow coming back up
 
     -- a straight line from a to b: paper with pink inside
     local function lineBetween(line: any, a: Vector2, b: Vector2, thick: number)
@@ -404,6 +405,13 @@ local function inputMarks(player: Player, guiName: string): any
     local function dropBadge()
         if badge then badge:Destroy() end
         badge = nil
+        badges += 1
+    end
+    local function dropBadgeIn(seconds: number)
+        local turn = badges
+        later(seconds, function()
+            if badges == turn then dropBadge() end
+        end)
     end
     -- the mouse beside the cursor, for what an arrow alone can't show: another button, or the wheel
     local function showBadge(lit: string, up: boolean?)
@@ -457,9 +465,7 @@ local function inputMarks(player: Player, guiName: string): any
                 if presses ~= turn then return end
                 tint(arrowFill, WHITE)
                 tween(squash, 0.2, { Scale = 1 }, Enum.EasingStyle.Back)
-                later(0.6, function()
-                    if presses == turn then dropBadge() end
-                end)
+                dropBadgeIn(0.6)
             end)
         end)
     end
@@ -482,13 +488,9 @@ local function inputMarks(player: Player, guiName: string): any
     function api.scroll(pos: Vector2, notches: number)
         pcall(function()
             point(pos, true)
-            presses += 1
             showBadge("wheel", notches > 0)
             note("Scrolled", `Scroll {if notches > 0 then "up" else "down"} {math.abs(notches)}`, "wheel")
-            local turn = presses
-            later(math.abs(notches) * 0.05 + 0.7, function()
-                if presses == turn then dropBadge() end
-            end)
+            dropBadgeIn(math.abs(notches) * 0.05 + 0.7)
         end)
     end
     -- everything leaves after `seconds`, so the last key or click is still seen

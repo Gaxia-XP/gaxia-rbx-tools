@@ -195,6 +195,20 @@ do
     check("then all is gone", #playerGui.kids == 0, #playerGui.kids)
 end
 do
+    local marks = new()
+    marks.press(Vector2.new(200, 200))
+    pass(0.05)
+    marks.release()
+    marks.scroll(Vector2.new(200, 200), 20)
+    pass(0.2)
+    local arrow, squash = named(marks, "Fill")[1], named(marks, "Squash")[1]
+    check("a scroll right after a click lets the arrow come back up", arrow.ImageColor3.G == 1 and squash.Scale == 1, squash.Scale)
+    pass(1)
+    check("and keeps the wheel's mouse while it turns", #named(marks, "Mouse") >= 1)
+    pass(2)
+    check("which then leaves", #named(marks, "Mouse") == 0, #named(marks, "Mouse"))
+end
+do
     local first = new()
     first.key(K.A, true)
     first.close(0.8)
