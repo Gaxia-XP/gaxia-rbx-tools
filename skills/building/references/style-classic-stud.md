@@ -32,7 +32,19 @@ Never mix them: a studded Plastic house beside SmoothPlastic slabs reads as two 
 
 - There is **no Studs material**. Studs come from the legacy surface: `TopSurface = "Studs"`, `BottomSurface = "Inlet"` (not "Inlets"), sides `Smooth`. `instance create/set` accepts these by name.
 - **Studs render only on `Material = Plastic`.** On SmoothPlastic or anything else the face stays flat, which was verified in Studio.
-- Put studs on tops only, never on walls or ceilings.
+- **On other shapes the studded face has another name.** `TopSurface` draws nothing on a wedge, and still reads back as Studs, so check a picture. Checked face by face in Studio:
+
+| Shape | Set to `Studs` | Leave `Smooth` |
+|---|---|---|
+| Block | `TopSurface` | the sides |
+| `WedgePart` (high at +Z) | `FrontSurface` (the slope) | `TopSurface` (draws nothing), the sides |
+| `CornerWedgePart` (its peak is over the +X, -Z corner) | `BackSurface` and `LeftSurface` (its two slopes) | `TopSurface` (draws nothing), `FrontSurface` and `RightSurface` (upright) |
+| Cylinder lying down | `TopSurface` (the upper quarter of the round side) | the flat ends |
+| Cylinder standing up | nothing: its flat ends never show studs. Cap it with a block when the top must have them | the round side |
+
+- Faces turn with the part, so a turned wedge still uses `FrontSurface`.
+- A `Texture` counts faces differently: on a wedge its `Face` for the slope is `Top`, not `Front`.
+- Put studs on tops and slopes only, never on walls or ceilings.
   - Stud obby (B with studs): walkable tops only.
 - Never model studs as Cylinder parts; the part count explodes.
 - A stud `Texture` (one tile per stud, tinted) or a MaterialVariant also works, but needs an image id from the user or a verified asset. Never invent one.
@@ -115,8 +127,9 @@ then:     TonemapperPreset "Retro" on a ColorGradingEffect in Lighting   # the p
 | Rainbow noise | 10+ colors or random Color3 | 4–8 named BrickColors |
 | Washed-out, glowy | Realistic light with Bloom, rays and thick Atmosphere | Soft + Retro grading, Environment scales 0, no post effects |
 | Soft smeared shadows | Modern soft shadows | Shadows off, or Realistic with ShadowSoftness 0 |
+| Roof slopes and ramps plain beside studded blocks | `TopSurface` set on a wedge | `FrontSurface` on a `WedgePart`, `BackSurface` and `LeftSurface` on a `CornerWedgePart` |
 | Blocks at 17° or 33° | Free rotation | 90° steps; wedges for slopes |
-| Studs on every face | All six surfaces set | Top `Studs`, bottom `Inlet`, sides `Smooth` |
+| Studs on every face | All six surfaces set | Top (or slope, §3) `Studs`, bottom `Inlet`, sides `Smooth` |
 | Smooth terrain hills beside bricks | Two ground languages | A flat baseplate or stepped part terrain |
 | Kill parts look like floor | Same color and material as platforms | Neon in one hazard color used nowhere else |
 | A big empty baseplate | Too sparse even for a minimal style | A compact map with 2–4 landmarks (tower, house, bridge) |
