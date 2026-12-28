@@ -1051,7 +1051,8 @@ end
 -- TryBeginRecording / FinishRecording is the modern API. All writes made
 -- between Begin and Finish become ONE undo step. SetWaypoint alone does NOT
 -- reliably register changes on the undo stack (especially for run_luau).
--- If `fn` throws, the recording is cancelled, which reverts its changes.
+-- If `fn` throws, the recording is cancelled, which reverts its changes, but
+-- not the text of scripts: Studio's history holds none.
 -- A command from a broker session names its steps "[label #tag] name", so a
 -- shared Studio's undo can tell whose step is whose.
 -- ---------------------------------------------------------------------------
@@ -1063,14 +1064,124 @@ local sessionByThread: { [thread]: any } = setmetatable({}, { __mode = "k" }) ::
 -- The undo steps this plugin has open (recording id -> true).
 local openRecordings: { [any]: boolean } = {}
 
+-- Studio's history holds no script text (measured 2026-12-28): Undo leaves a
+-- script as it is, and a step that changed nothing else isn't even made, so an
+-- undo took back the step before it instead. So each step keeps the texts its
+-- scripts had before and after it, and gets a change Studio does record. The
+-- section "Undoing script text" writes them back when Studio undoes or redoes
+-- the step, whoever asked for it. Steps are told apart by the number in their
+-- name, which Studio's own menus don't show.
+local undoTexts: any = {
+    load = string.format("%08x", os.time()), -- in every step's name: a plugin reload loses the texts kept so far
+    made = 0,
+    open = nil, -- the step being recorded: { { inst, before, after } }, one per script
+    putting = false, -- the next write puts a text back: no step's change
+    steps = {}, -- step name -> { texts, job, undone }
+    order = {}, -- their names, oldest first
+    bytes = 0,
+    maxSteps = 50, -- as many as one undo call takes back
+    maxBytes = 16 * 1024 * 1024,
+    name = function(self: any, name: string): string
+        self.made += 1
+        return `{name} ~{self.load}-{self.made}`
+    end,
+    -- writeScriptSource wrote `after` over `before` for the step that was recording into `open` when it began.
+    -- Once that step is over it takes nothing more.
+    note = function(self: any, open: any, inst: Instance, before: string, after: string)
+        if not open or open ~= self.open or before == after then
+            return
+        end
+        for _, t in open do
+            if t.inst == inst then
+                t.after = after
+                return
+            end
+        end
+        table.insert(open, { inst = inst, path = pathOf(inst), before = before, after = after })
+    end,
+    -- Called while the step is still recording.
+    keep = function(self: any, step: string, texts: { any })
+        pcall(function()
+            -- set and cleared: Studio makes the step, and nothing stays in the place
+            local service = game:GetService("ServerScriptService")
+            service:SetAttribute("GaxiaUndoStep", true)
+            service:SetAttribute("GaxiaUndoStep", nil)
+        end)
+        -- a new step ends redo: the steps undone so far can't come back
+        for i = #self.order, 1, -1 do
+            local old = self.steps[self.order[i]]
+            if old.undone then
+                for _, t in old.texts do
+                    self.bytes -= if t.before then #t.before + #t.after else 0
+                end
+                self.steps[table.remove(self.order, i)] = nil
+            end
+        end
+        self.steps[step] = { texts = texts }
+        table.insert(self.order, step)
+        for _, t in texts do
+            self.bytes += #t.before + #t.after
+        end
+        while #self.order > self.maxSteps or self.bytes > self.maxBytes do
+            for _, t in self.steps[table.remove(self.order, 1)].texts do
+                self.bytes -= #t.before + #t.after
+                t.before, t.after = nil, nil
+            end
+        end
+    end,
+    -- Before Undo or Redo of `step`.
+    ready = function(self: any, step: string?)
+        local kept = if step then self.steps[step] else nil
+        if kept then
+            kept.job = nil
+            for _, t in kept.texts do
+                t.gone = not t.inst:IsDescendantOf(game) -- not this step's doing
+            end
+        end
+    end,
+    -- After Undo or Redo of `step`: waits until its texts are back and adds them to the result `out`.
+    -- False when `callEnd` came first or a script couldn't be written: the call stops there.
+    await = function(self: any, step: string?, callEnd: number, out: any): boolean
+        local kept = if step then self.steps[step] else nil
+        if not kept then
+            local load = string.match(step or "", " ~(%x+)%-%d+$")
+            if load and load ~= self.load then
+                out.note = "A step was made before the Studio plugin reloaded: script text it changed isn't back. explore read_script shows what a script holds."
+            end
+            return true
+        end
+        while not (kept.job and kept.job.done) and os.clock() < callEnd do
+            task.wait()
+        end
+        local done = kept.job ~= nil and kept.job.done
+        local job = if done then kept.job else { scripts = {}, not_restored = { { error = "out_of_time", hint = "Script text may still be on its way back: explore read_script before you change it." } } }
+        for _, key in { "scripts", "not_restored" } do
+            for _, entry in job[key] do
+                local list = out[key] or {}
+                for i, old in list do
+                    if key == "scripts" and old.path == entry.path and not table.find(job.scripts, old) then
+                        entry.previous_hash = old.previous_hash -- what the script held before the call
+                        table.remove(list, i) -- an earlier step's: the script holds this one's text now
+                        break
+                    end
+                end
+                table.insert(list, entry)
+                out[key] = list
+            end
+        end
+        return done and not kept.job.refused
+    end,
+}
+
 local function withRecording(name: string, fn: () -> any): any
     local session = sessionByThread[coroutine.running()]
     if session then
         name = "[" .. tostring(session.label) .. " #" .. tostring(session.tag) .. "] " .. name
     end
+    local step = undoTexts:name(name)
     local recordingId
     pcall(function()
-        recordingId = ChangeHistoryService:TryBeginRecording(name, name)
+        recordingId = ChangeHistoryService:TryBeginRecording(step, name)
     end)
     -- In a shared Studio a step another command of this plugin still has open
     -- (one that timed out and is still running) would take these writes into
@@ -1090,6 +1201,7 @@ local function withRecording(name: string, fn: () -> any): any
     end
     if recordingId then
         openRecordings[recordingId] = true
+        undoTexts.open = {}
     end
 
     local success, result = pcall(fn)
@@ -1099,6 +1211,11 @@ local function withRecording(name: string, fn: () -> any): any
     end
     if recordingId then
         openRecordings[recordingId] = nil
+        local texts = undoTexts.open
+        undoTexts.open = nil
+        if success and #texts > 0 then
+            undoTexts:keep(step, texts)
+        end
         pcall(function()
             local op
             if success then
@@ -1178,33 +1295,43 @@ end
 
 -- -- Undo / redo (Studio's history is shared by every agent and the user) --
 -- In a shared Studio a session steps back only over its own "[label #tag]"
--- steps: it stops at the first step that is someone else's.
+-- steps: it stops at the first step that is someone else's. Script text comes
+-- back with its step (undoTexts): `scripts` lists it, `not_restored` what didn't.
 
 handlers.undo = function(payload)
     local count = math.clamp(math.floor(tonumber(payload.count) or 1), 1, 50)
     local session = sessionByThread[coroutine.running()]
     local mine = if session and session.shared then " #" .. tostring(session.tag) .. "] " else nil
     local done = 0
+    local out: any = {}
+    local callEnd = os.clock() + 25 -- inside the server's 30 s budget
     for _ = 1, count do
+        local ok, can, step = pcall(function()
+            return ChangeHistoryService:GetCanUndo()
+        end)
         if mine then
-            local ok, can, step = pcall(function()
-                return ChangeHistoryService:GetCanUndo()
-            end)
             if not ok or not can then
                 break
             end
             if not string.find(tostring(step), mine, 1, true) then
-                return { undone = done, error = "UNDO_NOT_YOURS", code = "UNDO_NOT_YOURS", newest_step = step }
+                out.undone, out.error, out.code = done, "UNDO_NOT_YOURS", "UNDO_NOT_YOURS"
+                out.newest_step = string.gsub(tostring(step), " ~%x+%-%d+$", "")
+                return out
             end
         end
+        undoTexts:ready(if ok and can then step else nil)
         if not pcall(function()
             ChangeHistoryService:Undo()
         end) then
             break
         end
         done += 1
+        if not undoTexts:await(if ok and can then step else nil, callEnd, out) then
+            break
+        end
     end
-    return { ok = true, undone = done }
+    out.ok, out.undone = true, done
+    return out
 end
 
 handlers.redo = function(payload)
@@ -1212,26 +1339,35 @@ handlers.redo = function(payload)
     local session = sessionByThread[coroutine.running()]
     local mine = if session and session.shared then " #" .. tostring(session.tag) .. "] " else nil
     local done = 0
+    local out: any = {}
+    local callEnd = os.clock() + 25 -- inside the server's 30 s budget
     for _ = 1, count do
+        local ok, can, step = pcall(function()
+            return ChangeHistoryService:GetCanRedo()
+        end)
         if mine then
-            local ok, can, step = pcall(function()
-                return ChangeHistoryService:GetCanRedo()
-            end)
             if not ok or not can then
                 break
             end
             if not string.find(tostring(step), mine, 1, true) then
-                return { redone = done, error = "REDO_NOT_YOURS", code = "REDO_NOT_YOURS", newest_step = step }
+                out.redone, out.error, out.code = done, "REDO_NOT_YOURS", "REDO_NOT_YOURS"
+                out.newest_step = string.gsub(tostring(step), " ~%x+%-%d+$", "")
+                return out
             end
         end
+        undoTexts:ready(if ok and can then step else nil)
         if not pcall(function()
             ChangeHistoryService:Redo()
         end) then
             break
         end
         done += 1
+        if not undoTexts:await(if ok and can then step else nil, callEnd, out) then
+            break
+        end
     end
-    return { ok = true, redone = done }
+    out.ok, out.redone = true, done
+    return out
 end
 
 -- ---------------------------------------------------------------------------
@@ -1736,6 +1872,8 @@ local PERMISSION_HINT = "Click Allow on Studio's Script Injection prompt for thi
 -- (a hash) the write is refused when the script holds anything else. Returns
 -- {before, after, warning?}, {conflict = the current text}, or an error result.
 local function writeScriptSource(s: Instance, computeNew: (string) -> (string?, any), expected: string?, deadline: number): any
+    local open = if undoTexts.putting then nil else undoTexts.open -- before anything yields: another command may open its own
+    undoTexts.putting = false
     if deadline - os.clock() < 1 then
         -- Not tried: waiting on UpdateSourceAsync now would read as the injection prompt.
         return { error = "out_of_time", hint = "Nothing was written: the call ran out of time before this write (earlier ones took it). Retry it." }
@@ -1841,6 +1979,9 @@ local function writeScriptSource(s: Instance, computeNew: (string) -> (string?, 
             intended_hash = fnv1a(intended or ""),
             hint = "The script holds different text than was written: explore read_script to see what it holds.",
         }
+    end
+    if s.Parent then -- a script not placed yet comes and goes with its own step
+        undoTexts:note(open, s, before, after)
     end
     return { before = before, after = after, warning = warning }
 end
@@ -1965,6 +2106,117 @@ local function isThirdParty(inst: Instance): boolean
         node = parent
     end
     return false
+end
+
+-- ---------------------------------------------------------------------------
+-- Undoing script text
+-- OnUndo and OnRedo fire for the undo and redo commands and for the user's own
+-- Ctrl+Z, at the next yield. The texts go back one step at a time, in the order
+-- Studio took the steps, each only over the text that step left in the script.
+-- ---------------------------------------------------------------------------
+
+do
+    local queue: { any } = {}
+    local working = false
+
+    local function putBack(job: any)
+        local deadline = os.clock() + 100 -- as long as the longest writer (script sync) has
+        local verb = if job.undo then "undone" else "redone"
+        local pending: string? = nil
+        for _, t in job.texts do
+            local inst: Instance = t.inst
+            local gone = t.gone and not inst:IsDescendantOf(game)
+            t.gone = nil
+            local from, to = t.before, t.after
+            if job.undo then
+                from, to = to, from
+            end
+            local function missed(err: string, hint: string)
+                if not gone and not inst:IsDescendantOf(game) then
+                    return -- the script went with this step
+                end
+                table.insert(job.not_restored, { path = t.path, error = err, wanted_hash = if to then fnv1a(to) else nil, hint = hint })
+            end
+            if not to then
+                missed("not_kept", `The plugin keeps the script texts of the last {undoTexts.maxSteps} such steps (16 MB). Write the text again.`)
+                continue
+            end
+            scriptSnapshots.put(t.path, fnv1a(from), from)
+            scriptSnapshots.put(t.path, fnv1a(to), to)
+            if gone then
+                missed("not_in_place", "The script left the place outside this undo history, so its text couldn't come back.")
+                continue
+            end
+            local later = `This step is already {verb}: the same call again would take another step. Once the script can be written (its tab closed, Script Injection allowed), {if job.undo then "redo, then undo" else "undo, then redo"} while nothing else has changed, or script revert to_hash=wanted_hash.`
+            if pending then
+                missed(pending, later)
+                continue
+            end
+            -- a script outside the place too: a later step may already have taken it out, and redo brings it back
+            local now = readScriptSource(inst)
+            local r: any = nil
+            if now == nil then
+                r = { error = "unreadable" }
+            elseif now == from then
+                undoTexts.putting = true
+                r = writeScriptSource(inst, function()
+                    return to, nil
+                end, fnv1a(from), math.min(os.clock() + WRITE_SECONDS, deadline))
+            elseif now ~= to then
+                r = { conflict = now }
+            end
+            if r and r.conflict then
+                missed("changed_since", "The script was changed after this step, so its text was left as it was.")
+            elseif r and r.error then
+                if r.error == "permission_pending" or r.error == "write_pending" then
+                    pending = "permission_pending"
+                end
+                job.refused = true
+                missed(r.error, later)
+            elseif inst:IsDescendantOf(game) then
+                table.insert(job.scripts, { path = pathOf(inst), hash = fnv1a(to), previous_hash = fnv1a(from) })
+            end
+        end
+        for _, t in job.texts do -- the cache holds few texts: these are the ones a revert asks for
+            local to = if job.undo then t.before else t.after
+            for _, e in job.not_restored do
+                if to and e.path == t.path then
+                    scriptSnapshots.put(t.path, fnv1a(to), to)
+                end
+            end
+        end
+    end
+
+    local function follow(signal: RBXScriptSignal, undo: boolean)
+        signal:Connect(function(step: any)
+            local kept = undoTexts.steps[step]
+            if not kept then
+                return
+            end
+            kept.undone = undo
+            kept.job = { texts = kept.texts, undo = undo, scripts = {}, not_restored = {}, done = false }
+            table.insert(queue, kept.job)
+            if working then
+                return -- the step before it is still being put back
+            end
+            working = true
+            while #queue > 0 do
+                local job = table.remove(queue, 1) :: any
+                local ok, err = (pcall :: any)(putBack, job)
+                if not ok then
+                    undoTexts.putting = false
+                    table.insert(job.not_restored, { error = tostring(err) })
+                end
+                for _, e in job.not_restored do -- after Ctrl+Z nobody else says so
+                    warn(`[Gaxia RBX Tools] {if job.undo then "Undo" else "Redo"} left the script text of {e.path or "a script"} as it is: {e.error}`)
+                end
+                job.done = true
+            end
+            working = false
+        end)
+    end
+    follow(ChangeHistoryService.OnUndo, true)
+    follow(ChangeHistoryService.OnRedo, false)
 end
 
 -- ---------------------------------------------------------------------------

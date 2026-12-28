@@ -34,7 +34,7 @@ Gaxia RBX Tools is for when you want the agent to do more of the work itself, in
 - **Code rules for the game code it writes.** Typed APIs with doc comments (Studio autocompletes them), performance first (`const`, tables sized once, pooling instead of per-event clones, buffers, Parallel Luau for heavy work, measured before and after), and Gaxia packages in every game: gaxia-rbx-tools bundles them and `script install_gaxia` puts them into the place. Agents propose performance refactors of your existing code instead of applying them unasked.
 - **Selling, wired to the code.** Create and price developer products and game passes, set the server size, and check that the ids in your scripts are this game's items and on sale, through Open Cloud.
 - **Few tools, full coverage.** 18 tools instead of 85: less context for the model, fewer wrong picks, and a clear error naming the missing parameter when a call is incomplete.
-- **Multi-Studio sessions and undo safety.** A local broker routes several AI sessions and Studio windows; every write is one `ChangeHistoryService` step.
+- **Multi-Studio sessions and undo safety.** A local broker routes several AI sessions and Studio windows; every write is one `ChangeHistoryService` step, script text included (except text that `script run` code writes itself).
 
 ## Requirements
 

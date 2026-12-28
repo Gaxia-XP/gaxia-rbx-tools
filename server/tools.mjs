@@ -147,7 +147,7 @@ const INSTANCE = {
     "• set: `items` = {path | paths[], properties{}, attributes{}, remove_attributes[], tags_add[], tags_remove[], name? (rename), parent? (reparent)}. A Model also takes Position/Orientation/CFrame/Scale (moves or scales it whole). \"\" clears a reference. Non-primitive attribute values: {type:\"Color3\", value:\"#ff8800\"}.\n" +
     "• delete: `paths`.\n" +
     "• clone: copy `path` (the source stays). No `pattern`: one copy shifted by `offset`. linear: `count` copies, each `offset` further. grid: `count_x`×`count_z` cells `spacing_x`/`spacing_z` apart center to center (default: the source's size, edge to edge); the source is the first cell unless `origin` is set. radial: `count` copies on a circle of `radius` around `center`.\n" +
-    "• undo / redo: step the change history `count` times. It is shared with other agents and the user: undo only your own last write, and only while nothing else is editing.\n" +
+    "• undo / redo: step the change history `count` times, script text included (`scripts`; `not_restored`: what didn't come back). It is shared with other agents and the user: undo only your own last write, and only while nothing else is editing.\n" +
     "• restore: put `snapshot` (explore snapshot deep:true) back as one undo step: patches changed instances, re-creates deleted ones, removes new ones, rewrites scripts. `dry_run` first, then the narrowest `paths`; a whole service (no `paths`, or a path naming it) needs `force`. playtest run/start save Workspace as `pre-playtest`.\n" +
     `${TRIPWIRE}\n` +
     VALUE_FORMATS,

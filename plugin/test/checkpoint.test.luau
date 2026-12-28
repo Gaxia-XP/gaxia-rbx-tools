@@ -59,7 +59,7 @@ local function ofClass(list: { any }, class: string): any
     return nil
 end
 local function recordings(): string
-    return table.concat(tree.recordings, "|")
+    return (string.gsub(table.concat(tree.recordings, "|"), " ~%x+%-%d+", "")) -- without each step's number
 end
 
 -- property list and the alias table --------------------------------------
