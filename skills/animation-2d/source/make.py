@@ -17,8 +17,9 @@ TEMPLATE = "RedDragon"                                    # `new` puts your char
 
 
 def new(folder, name, kind="drawn"):
-    if not re.fullmatch(r"[A-Z][A-Za-z0-9]+", name) or name in ("Types", "Solver", "Demo", "Rig2D"): sys.exit("make.py new: the name is one word that starts with a capital letter, like SwampFrog")
+    if not re.fullmatch(r"[A-Z][A-Za-z0-9]+", name) or name.lower() in ("init", "types", "solver", "demo", "rig2d"): sys.exit("make.py new: the name is one word that starts with a capital letter, like SwampFrog, and none of the kit's own: Init, Types, Solver, Demo, Rig2D")
     if kind not in ("drawn", "generated"): sys.exit("make.py new: after the name comes nothing or `generated`")
+    if os.path.isfile(folder): sys.exit(f"make.py new: {folder} is a file. Give a folder")
     if os.path.exists(folder) and os.listdir(folder): sys.exit(f"make.py new: {folder} is not empty")
     skill = os.path.dirname(HERE); kit = os.path.join(skill, "kit", "Rig2D")
     if not os.path.isdir(kit): sys.exit("make.py new: this is a copy already. Run `new` from skills/animation-2d/source in the gaxia-rbx-tools plugin")
@@ -49,6 +50,8 @@ def generated(script):
 
 def place():
     if not shutil.which("rojo"): sys.exit("make.py: rojo was not found. Install it with aftman or rokit")
+    for f in (f"place/src/Rig2D/{TEMPLATE}.luau", f"out/{TEMPLATE}.png"):
+        if not os.path.exists(os.path.join(HERE, f)): sys.exit(f"make.py: {f} is missing. Run `python make.py pack` first")
     subprocess.run(["rojo", "build", "default.project.json", "-o", os.path.join(HERE, TEMPLATE + ".rbxl")], cwd=os.path.join(HERE, "place"), check=True)
 
 

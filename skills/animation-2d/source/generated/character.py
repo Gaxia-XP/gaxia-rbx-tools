@@ -58,7 +58,7 @@ walk = {
 }
 leg = dict(hip=HIP, knee=KNEE, ankle=ANKLE)
 for f, lands in (("", 0), ("F", .5)):
-    walk["thigh" + f], walk["shin" + f], walk["foot" + f] = gait(WALK, lands, **leg, stride=140, lift=54)
+    walk["thigh" + f], walk["shin" + f], walk["foot" + f] = gait(WALK, lands, **leg, stride=136, lift=36)
     walk["thigh" + f]["x"] = [(0, -45 if f else 45), (WALK, -45 if f else 45)]     # in the picture the legs stand apart; walking, both hips go under the body, so both steps are equally long
     tilt = lambda u: np.interp(u % 1, (0, .1, .58, .74, .92, 1), (-9, 0, 0, 20, -4, -9))                # lands on the heel, leaves by the toes
     walk["foot" + f]["r"] = [(s, round(v + float(tilt(s / WALK - lands)), 2)) for s, v in walk["foot" + f]["r"]]

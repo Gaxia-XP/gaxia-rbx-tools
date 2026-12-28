@@ -57,10 +57,14 @@ local function gap(c)
     local worst = 0
     for i, bone in data.bones do
         local parent = index[bone.parent]
-        -- the torso breathes by stretching its own picture, which moves nothing that hangs on it
-        if parent and bone.parent ~= "torso" and not bone.hidden then
+        if parent and not bone.hidden then
             local x, y = onLabel(c, i, bone.joint[1], bone.joint[2])
-            local px, py = onLabel(c, parent, bone.joint[1] + bone.offset[1], bone.joint[2] + bone.offset[2])
+            -- a part that breathes stretches only its own picture, about its joint: what hangs on it stays where it was
+            local label, box, joint = c.solver.labels[parent], data.bones[parent].box, data.bones[parent].joint
+            local jx, jy = onLabel(c, parent, joint[1], joint[2])
+            local a, scale = math.rad(label.Rotation), label.Size.x * W / (box[3] - box[1])
+            local dx, dy = (bone.joint[1] + bone.offset[1] - joint[1]) * scale, (bone.joint[2] + bone.offset[2] - joint[2]) * scale
+            local px, py = jx + dx * math.cos(a) - dy * math.sin(a), jy + dx * math.sin(a) + dy * math.cos(a)
             worst = math.max(worst, math.abs(x - px), math.abs(y - py))
         end
     end
@@ -101,6 +105,27 @@ do
     check("the body never jumps", jump < 12, jump)
 end
 
+-- a change of clip blends for 0.2 s: it starts at the pose that was shown, not at the new clip's
+do
+    local c, hard = new(), new()
+    c:Play("Walk")
+    run(c, 1.1)
+    local shown = c.solver.labels[index.thigh].Rotation
+    c:Play("Idle")
+    c:Step(FRAME)
+    hard:Play("Idle")
+    run(hard, 0.5)
+    local goal = hard.solver.labels[index.thigh].Rotation
+    local now = c.solver.labels[index.thigh].Rotation
+    check("the poses to blend are far apart", math.abs(shown - goal) > 5, shown - goal)
+    check("a blend starts at the pose that was shown", math.abs(now - shown) < math.abs(goal - shown) * 0.1, now)
+    run(c, 0.1)
+    now = c.solver.labels[index.thigh].Rotation
+    check("is on its way after half of it", math.abs(now - shown) > 1 and math.abs(now - goal) > 1, now)
+    run(c, 0.15)
+    check("and has arrived after 0.2 s", c.solver.fade >= 1 and math.abs(c.solver.labels[index.thigh].Rotation - goal) < 1, c.solver.labels[index.thigh].Rotation)
+end
+
 -- Play and what follows a one-shot
 do
     local c = new()
@@ -130,6 +155,18 @@ do
     left:Step(FRAME)
     check("Face shows what a character made facing left shows", difference(c.solver.labels, left.solver.labels) < 1e-6)
     check("and keeps the clip and what follows it", c.name == "Attack" and c.after == "Idle")
+    local right, worst = new(), 0
+    right:Play("Attack", "Idle")
+    run(right, 0.7)
+    right:Step(FRAME)
+    for i, l in left.solver.labels do
+        local r = right.solver.labels[i]
+        if r.Visible then
+            worst = math.max(worst, math.abs(l.Position.x - (1 - r.Position.x)), math.abs(l.Position.y - r.Position.y), math.abs(l.Rotation + r.Rotation))
+        end
+        worst = math.max(worst, math.abs(l.ImageRectSize.X + r.ImageRectSize.X), math.abs(l.ImageRectOffset.X - r.ImageRectOffset.X - r.ImageRectSize.X))
+    end
+    check("a character facing left is the mirror image", worst < 1e-6, worst)
 end
 
 -- cost
@@ -147,6 +184,7 @@ do
     check("nothing is written between two poses", c.shown == shown and writes == 0, writes)
     c:Step(100)
     c:Destroy()
+    check("Destroy takes the character out", c.stage.Parent == nil)
 end
 
 print(`{passed} passed, {failed} failed`)

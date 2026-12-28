@@ -72,12 +72,17 @@ test("FoxHero was packed from the generated template that ships, and its bones, 
 });
 
 const python = ["python", "python3"].find((p) => spawnSync(p, ["-c", "import cv2, numpy, PIL"]).status === 0);
-test("the cutter finds joints, reports moved layers and keeps curled limbs whole", { skip: python ? false : "needs Python with numpy, Pillow and OpenCV", timeout: 120_000 }, (t) => {
+test("the generated template packs; the cutter finds joints, reports moved layers and keeps curled limbs whole", { skip: python ? false : "needs Python with numpy, Pillow and OpenCV", timeout: 120_000 }, (t) => {
   const folder = mkdtempSync(join(tmpdir(), "cutter-"));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const env = { ...process.env, PYTHONDONTWRITEBYTECODE: "1" };
   const made = spawnSync(python, [join(skill, "source", "make.py"), "new", join(folder, "x"), "Check", "generated"], { env, encoding: "utf8" });
   assert.equal(made.status, 0, made.stderr);
+  // packing the template as it ships gives the fox of the kit, all but its name and the fingerprints
+  const packed = spawnSync(python, ["make.py", "pack"], { cwd: join(folder, "x"), env, encoding: "utf8" });
+  assert.equal(packed.status, 0, packed.stdout + packed.stderr);
+  const body = (text) => text.split("\n").slice(3).join("\n");
+  assert.equal(body(readFileSync(join(folder, "x", "place", "src", "Rig2D", "Check.luau"), "utf8")), body(read("kit", "Rig2D", "FoxHero.luau")));
   const run = spawnSync(python, [join(dirname(fileURLToPath(import.meta.url)), "cutter_check.py")], { cwd: join(folder, "x"), env, encoding: "utf8" });
   assert.equal(run.status, 0, run.stdout + run.stderr);
 });

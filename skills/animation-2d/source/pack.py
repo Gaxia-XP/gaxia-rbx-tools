@@ -95,7 +95,7 @@ def problems(images):
     """What would break or look broken in the game."""
     names = [b["name"] for b in BONES]; out = []
     for n in [*names, *CLIPS]:
-        if not re.fullmatch(r"[A-Za-z]\w*", n) or n in LUAU_WORDS or n == "root": out.append(f"{n!r} can't be a name: use letters and digits, like tail2")
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", n) or n in LUAU_WORDS or n == "root": out.append(f"{n!r} can't be a name: use letters and digits, like tail2")
     if len(set(names)) < len(names): out.append("two bones have the same name")
     if "Idle" not in CLIPS or not CLIPS["Idle"].get("loop"): out.append("there is no looping clip called Idle")
     by_name = {b["name"]: b for b in BONES}
@@ -151,9 +151,9 @@ def pack(name, picture, module):
     bottom = max(y + size[n][1] for n, (x, y) in at.items()); page = np.zeros((next(h for h in (256, 512, 1024) if h >= bottom), PAGE, 4), np.float32)
     for n, (x, y) in at.items():
         b, (w, h) = box[n], size[n]; page[y:y + h, x:x + w] = cv2.resize(images[n][b[1]:b[3], b[0]:b[2]], (w, h), interpolation=cv2.INTER_AREA)
-    Image.fromarray(straight(page)).save(picture, optimize=True)
     idle = reach(box, [CLIPS["Idle"]]); wide = idle[2] - idle[0]
     if not idle[0] + wide / 4 < CENTER < idle[2] - wide / 4: sys.exit(f"CENTER is {CENTER}, but in Idle the character reaches from {idle[0]} to {idle[2]}: set it to the middle of the feet or the body")
+    Image.fromarray(straight(page)).save(picture, optimize=True)
     half = max(CENTER - idle[0], idle[2] - CENTER); area = [CENTER - half, idle[1], CENTER + half, idle[3]]   # what fills the frame
     whole = reach(box, CLIPS.values()); over = [max(0, round(100 * d / (area[3] - area[1]))) for d in (area[0] - whole[0], area[1] - whole[1], whole[2] - area[2], whole[3] - area[3])]
     lines = ["--!strict", f"-- {name}: skeleton and clips for Rig2D. Written by pack.py from character.py, so change that file and not this one.", f"-- Made from {fingerprint()}, picture {hashlib.sha256(open(picture, 'rb').read()).hexdigest()[:16]}.",
