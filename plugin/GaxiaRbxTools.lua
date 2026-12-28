@@ -31784,8 +31784,8 @@ local function inputMarks(player: Player, guiName: string): any
     local function signs(members: { any })
         for i, member in members do
             local at = if i == 1 then table.find(shown, member) else nil
-            local before = if at and at > 1 then shown[at - 1] else nil
-            local apart = before ~= nil and math.max(#members, #before.hold) > 1
+            local previous = if at and at > 1 then shown[at - 1] else nil
+            local apart = previous ~= nil and math.max(#members, #previous.hold) > 1
             sign(member, if i == 1 then (if apart then "apart" else nil) elseif member.with[members[i - 1]] then "+" else ">")
         end
     end
