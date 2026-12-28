@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createWindows, windowsSystem } from "../../../companion/windows.mjs";
 import { openSettings } from "../../../companion/settings.mjs";
 
@@ -256,4 +256,14 @@ test("Windows itself: start times and ports of real processes", { skip: process.
   assert.match(started, /^\d{17,19}$/);
   process.kill(pid, 0);
   windowsSystem.end(pid);
+});
+
+test("Windows itself: a program starts in its own folder, so the companion's can be removed while it runs", { skip: process.platform !== "win32" }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "companion-windows-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const [script, out] = [join(dir, "where.cjs"), join(dir, "where.txt")];
+  writeFileSync(script, "const fs = require('fs'); fs.writeFileSync(process.argv[2] + '.part', process.cwd()); fs.renameSync(process.argv[2] + '.part', process.argv[2]);");
+  await windowsSystem.start(process.execPath, [script, out]);
+  for (let tries = 0; !existsSync(out) && tries < 100; tries++) await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(readFileSync(out, "utf8").toLowerCase(), dirname(process.execPath).toLowerCase());
 });
