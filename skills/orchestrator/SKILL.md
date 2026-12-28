@@ -44,7 +44,7 @@ Route by the requested result. Read the relevant skill on demand and pass its so
 | User goal | Route |
 |---|---|
 | Create a concept, choose video frames or make a turnaround | [reference-design](../reference-design/SKILL.md) with the designer. Give the builder the approved views and the features each one governs. |
-| Construct an asset | [modeling](../modeling/SKILL.md) selects the style and construction route. For anatomy or creature-specific examples consult [roblox-creatures](../roblox-creatures/SKILL.md). |
+| Construct an asset | [modeling](../modeling/SKILL.md) selects the style and construction route. For anatomy or creature-specific examples consult [roblox-creatures](../roblox-creatures/SKILL.md); for one object in many sizes or variants, [procedural-models](../procedural-models/SKILL.md). |
 | Bake static lighting or diagnose mismatched colors | [model-baking](../model-baking/SKILL.md). The main session runs offline helpers. For an Edit preview only, the builder can use the checked vertex package instead of asset import. |
 | Compare with a reference or revise a model | Dispatch `roblox-visual-reviewer` for [independent visual review](#independent-visual-review) using [reference-matching](../reference-matching/SKILL.md). Record approvals separately for concept, detail, complete model and upload. |
 

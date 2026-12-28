@@ -17,21 +17,23 @@ import net from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { holdBroker, loadOrMintMachineToken } from "../server/lib/broker/broker-client.mjs";
+import { holdBroker, loadOrMintMachineToken, loadOrMintSessionId } from "../server/lib/broker/broker-client.mjs";
 import { importCredsEnv } from "../server/lib/assets/open-cloud.mjs";
 import { holdBridge } from "../blender/lib/bridge.mjs";
 import { createHeadless, headlessFromEnv } from "../blender/lib/headless.mjs";
-import { startChild } from "./child.mjs";
+import { cloudSessionId, startChild } from "./child.mjs";
 import { createLink } from "./link.mjs";
 import { createPairing } from "./pairing.mjs";
 import { DEFAULT_SERVER, defaultFile, openSettings } from "./settings.mjs";
 import { createShell, shellLog } from "./shell.mjs";
+import { createWindows } from "./windows.mjs";
 
 export const VERSION = JSON.parse(readFileSync(new URL("../server/package.json", import.meta.url), "utf8")).version;
 
 const REPORT_MS = 2_000;
 const REPORT_SLOW_MS = 10_000; // an older broker without the mailbox, or none
 const REPORT_TIMEOUT_MS = 5_000;
+const BROKER_ANSWER_MS = 20_000; // it asks Studio itself
 const LOG_KEEP_BYTES = 1024 * 1024;
 const MAX_PIPE_LINE = 64;
 const SOCKET_END_MS = 1_000; // a pipe client that doesn't close is cut
@@ -237,7 +239,13 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
     log: shellLogFile ? shellLog(shellLogFile) : () => { throw new Error("no log file"); },
     offHint: ` In a PowerShell window there: node "$env:USERPROFILE\\.gaxia-rbx-tools\\${VERSION}\\companion\\install.mjs" allow-shell`,
   });
-  const spawnChild = (options) => (options.server === "shell" ? shell.open(options) : children.spawnChild(options));
+  const windows = createWindows({
+    settings, askBroker, log, fetch,
+    sessionId: (identity) => loadOrMintSessionId(undefined, cloudSessionId(identity)),
+    folder: join(dirname(defaultFile()), "cloud-places"),
+  });
+  const inThisProgram = { shell, windows };
+  const spawnChild = (options) => (inThisProgram[options.server] ?? { open: children.spawnChild }).open(options);
   let running = true;
   let link = null;
   let linkState = null;
@@ -349,6 +357,19 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
     if (next === brokerState) return;
     brokerState = next;
     log(BROKER_LINES[next] ?? `broker: answered ${next}`);
+  }
+
+  /** The local broker's answer to a question of windows.mjs, null when it gives none. */
+  async function askBroker(path, body) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${brokerPort}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-mcp-token": machineToken },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(BROKER_ANSWER_MS),
+      });
+      return res.ok ? await res.json() : null;
+    } catch { return null; }
   }
 
   /** One report. Returns whether the broker took it. */

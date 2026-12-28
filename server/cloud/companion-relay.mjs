@@ -8,6 +8,7 @@
  *   poll      { boot, poll, ack, version, back? } -> { relay, events }
  *   messages  { boot, batch, items } -> { ok: true }
  *   unpair    (no body) -> { ok: true }: the device revokes itself
+ *   place     { session, name } -> the bytes of a place file that session uploaded, or 404
  *
  * At most once. An event leaves the queue when it is written to a poll, whatever
  * happens to that response, and no message is written again. A request waits for
@@ -84,6 +85,7 @@ export function createCompanionRelay({
   maxBodyBytes = 16 * 1024 * 1024,
   log = (line) => console.error(line),
   onUnpaired = () => {}, // (device) after a companion revoked itself
+  placeFor = () => null, // (deviceId, session, name) -> { bytes, sha256 } of an uploaded place file
 } = {}) {
   const relayId = randomUUID();
   const links = new Map(); // device id -> link
@@ -383,6 +385,15 @@ export function createCompanionRelay({
     hear(ch, message);
   }
 
+  // ── POST /companion/place ──
+
+  function place(device, { session, name }, res) {
+    const file = placeFor(device.id, session, name);
+    if (!file) return sendJson(res, 404, { error: "no such file" });
+    res.writeHead(200, { "content-type": "application/octet-stream", "content-length": file.bytes.length, "x-sha256": file.sha256, "cache-control": "no-store" });
+    res.end(file.bytes);
+  }
+
   // ── POST /companion/unpair ──
 
   async function unpair(device, _body, res) {
@@ -411,6 +422,7 @@ export function createCompanionRelay({
         "/companion/poll": [isPollBody, poll],
         "/companion/messages": [isMessagesBody, messages],
         "/companion/unpair": [() => true, unpair],
+        "/companion/place": [(b) => isObject(b) && isName(b.session) && isName(b.name), place],
       };
       if (req.method !== "POST" || !Object.hasOwn(routes, path)) return false;
       const [isValid, run] = routes[path];

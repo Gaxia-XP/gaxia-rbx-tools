@@ -26,7 +26,7 @@ import {
   createCommandQueue,
 } from "./http-bridge.mjs";
 import { classify } from "./effects.mjs";
-import { NO_PLAY_COPY, PLAY_REQUIRED, PLAY_SIDE, TEST_LOG_WAIT_MS, VIA_SERVER, WHILE_PLAYING, asEditLog, editFallback, sideFrom } from "./play-route.mjs";
+import { NO_PLAY_COPY, PLAY_REQUIRED, PLAY_SIDE, TEST_LOG_WAIT_MS, VIA_SERVER, WHILE_PLAYING, asEditLog, editFallback, isPlaySide, sideFrom } from "./play-route.mjs";
 
 // ── Constants (spec §3.6 authoritative table) ──
 const QUEUE_GRACE_MS = 120_000; // queue-wait budget on top of the call's own timeout (Shared Studio D6)
@@ -90,6 +90,11 @@ export function createBrokerCore({
   const recentConns = new Map();
   // contested self-heal: last auto-__assign_studio_id per studioId (cooldown guard)
   const reassignAt = new Map();
+  // the local port each studio's command and control loops polled from last: id -> { command, control }.
+  // The companion finds the window's process by it.
+  const pollPorts = new Map();
+  // what sessions did in each studio: id -> { sessions: Set of those that sent a command, changed }
+  const usage = new Map();
   // per-studio journal of finished non-read commands: id -> { entries[] } (D8).
   // seq is broker-wide and never reset, so cursors stay valid when a journal is dropped.
   const journals = new Map();
@@ -262,6 +267,39 @@ export function createBrokerCore({
     return type !== "application/json";
   }
 
+  // ── the companion's questions about the open Studios (companion/windows.mjs) ──
+  function companionStudios(t) {
+    for (const kept of [pollPorts, usage]) for (const id of kept.keys()) if (!registry.getStudio(id)) kept.delete(id);
+    const { studios, sessions, pairs } = registry.snapshot(t);
+    const live = new Set(sessions.filter((s) => s.live).map((s) => s.sessionId));
+    const roles = registry.roleHolders();
+    // An idle session is paired with the only Studio by itself: that isn't working in it.
+    const onlyPaired = (sessionId, studioId) => !usage.get(studioId)?.sessions.has(sessionId)
+      && pairs.some((p) => p.sessionId === sessionId && p.studioId === studioId && p.origin === "auto");
+    return studios.filter((s) => !isPlaySide(registry.getStudio(s.studioId).side)).map((s) => ({
+      studio_id: s.studioId, label: s.label, place_id: s.placeId, live: s.live,
+      ports: Object.values(pollPorts.get(s.studioId) ?? {}),
+      sessions: roles.filter((r) => r.studioId === s.studioId && live.has(r.sessionId) && !onlyPaired(r.sessionId, s.studioId))
+        .map((r) => ({ session_id: r.sessionId, ...registry.who(r.sessionId) })),
+    }));
+  }
+
+  // Anything to undo, or a script open in an editor tab (typing there may have no undo step).
+  const UNSAVED_CODE = `local open = false
+for _, document in game:GetService("ScriptEditorService"):GetScriptDocuments() do
+	if not document:IsCommandBar() then open = true end
+end
+local undo = game:GetService("ChangeHistoryService"):GetCanUndo()
+return open or undo`;
+  const UNSAVED_WAIT_MS = 8_000;
+
+  /** Whether the window may hold unsaved work; null when it doesn't say. */
+  async function mayBeUnsaved(studioId) {
+    if (usage.get(studioId)?.changed) return true; // a write can run without an undo step
+    const answer = await enqueueToStudio({ id: studioId, queue: cmdQueue(studioId) }, "run_luau", { code: UNSAVED_CODE }, UNSAVED_WAIT_MS, { effect: "read", noGrace: true });
+    return answer?.ok === true && typeof answer.return_value === "boolean" ? answer.return_value : null;
+  }
+
   // ── long-poll parking built from Task 1's parkWaiter + a manual timer ──
   // (Task 1's createCommandQueue exposes parkWaiter, not a high-level park().)
   // onSettle (optional) runs exactly once when the poll resolves (delivery,
@@ -348,7 +386,13 @@ export function createBrokerCore({
     const id = meta.id || randomUUID();
     const t = now();
     const cmd = { id, type, payload };
-    if (meta.sessionId) cmd.session = sessionEnvelope(meta.sessionId, studio.id, t);
+    if (meta.sessionId) {
+      cmd.session = sessionEnvelope(meta.sessionId, studio.id, t);
+      const used = usage.get(studio.id) ?? { sessions: new Set(), changed: false };
+      used.sessions.add(meta.sessionId);
+      if (meta.effect !== "read") used.changed = true;
+      usage.set(studio.id, used);
+    }
     let resolve;
     const promise = new Promise((r) => { resolve = r; });
     const e = {
@@ -546,6 +590,7 @@ export function createBrokerCore({
     registry.upsertStudio({ studioId, label: studioLabelFrom(req), placeId: studioPlaceIdFrom(req), connId, legacy,
       side: studioSideFrom(req), parentId: studioParentFrom(req) }, t);
     registry.touchStudio(studioId, t, connId);
+    pollPorts.set(studioId, { ...pollPorts.get(studioId), [isControl ? "control" : "command"]: req.socket.remotePort });
     runTick(t);
     registry.maybeAutoPair(t);
 
@@ -969,7 +1014,7 @@ export function createBrokerCore({
         sendJson(res, 200, registry.pairStudioToSession(studioId, b.session_id, now()));
       });
     }
-    if (req.method === "POST" && (p === "/companion/report" || p === "/studio/companion") && fromWebPage(req)) {
+    if (req.method === "POST" && (p.startsWith("/companion/") || p === "/studio/companion") && fromWebPage(req)) {
       return sendJson(res, 403, { error: "refused: companion requests must be application/json without an Origin", code: "FORBIDDEN_ORIGIN" });
     }
     if (req.method === "POST" && p === "/companion/report") {
@@ -986,6 +1031,15 @@ export function createBrokerCore({
         const requests = companionRequests;
         companionRequests = [];
         sendJson(res, 200, { ok: true, requests });
+      });
+    }
+    if (req.method === "POST" && p === "/companion/studios") {
+      return readJson(req, res, () => sendJson(res, 200, { ok: true, studios: companionStudios(now()) }));
+    }
+    if (req.method === "POST" && p === "/companion/unsaved") {
+      return readJson(req, res, async (b) => {
+        if (!registry.getStudio(b?.studio_id)) return sendJson(res, 404, { error: "no such studio", code: "UNKNOWN_TARGET" });
+        sendJson(res, 200, { ok: true, unsaved: await mayBeUnsaved(b.studio_id) });
       });
     }
     if (req.method === "GET" && p === "/studio/companion") {

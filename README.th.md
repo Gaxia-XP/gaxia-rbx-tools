@@ -1,6 +1,23 @@
-# Gaxia RBX Tools (v8.19.0)
+# Gaxia RBX Tools (v8.20.1)
 
 🇬🇧 [English README](README.md)
+
+### v8.20.1 — cloud ปิดหน้าต่างแบบทิ้งงาน และเปิด place ด้วย id ได้จากแชตเก่า
+
+- **แชตที่เปิดไว้ก่อน v8.20.0 ใช้คำสั่งหน้าต่างได้ครบ:** แชตแบบนั้นยังจำรายการคำสั่งเก่า จึงส่ง `discard` และ `place_id` มาเป็นข้อความ เดิมถูกปฏิเสธแม้คุณยอมให้ทิ้งงานแล้ว ตอนนี้ cloud แปลงให้ถูกชนิด (#271)
+
+**อัปเดต:** แก้ที่ cloud ตัวกลาง v8.20.0 ใช้ต่อได้ ไม่ต้องติดตั้งซ้ำ ส่วน plugin ใน Studio และ add-on ของ Blender เปลี่ยนแค่เลขรุ่น
+
+### v8.20.0 — cloud เปิด Studio เองได้ และส่งไฟล์ place มาเปิดได้
+
+- **Claude บน claude.ai เปิด Studio บนคอมของคุณเองได้:** เปิด place ด้วย id, เปิด Baseplate เปล่า หรือเปิดไฟล์ที่ส่งมา ผ่านตัวกลาง (companion) เปิดพร้อมกันได้สูงสุด 3 หน้าต่าง นับเฉพาะที่ cloud เปิดเอง ถ้าเต็มต้องปิดสักอันก่อน หน้าต่างที่คุณเปิดไม่นับ และ cloud ปิดไม่ได้ (#267)
+- **งานที่อาจยังไม่เซฟไม่หาย:** cloud จะไม่ปิดหน้าต่างที่ถูกแก้ไขแล้วจนกว่าคุณจะยอมให้ทิ้งงาน แม้เพิ่งเซฟไปก็ยังถาม เพราะ Studio ไม่บอก plugin ว่าเซฟแล้ว (#267)
+- **ส่งไฟล์ place จากเครื่องของ cloud:** `studio upload` ให้ลิงก์ใช้ครั้งเดียวสำหรับ `.rbxl` หรือ `.rbxlx` ไม่เกิน 50 MB แล้วเปิดด้วย `studio open` ไฟล์ที่เปิดเป็นสำเนา สิ่งที่แก้ไม่กลับไปที่ cloud (#267)
+- **skill ใหม่ `procedural-models`:** ของชิ้นเดียวที่ปรับตามขนาดได้ ลากแผงขายของให้กว้างขึ้นแล้วได้ชั้นกับโหลเพิ่ม ไม่ใช่ถูกยืด (#264)
+- **ปั้นโมเดลด้วย Luau ใน `mesh-modeling`:** ปั้นครั้งเดียว อบเงาลงในสี แล้วส่งเข้าเกมเป็น mesh สำเร็จ พร้อม kit `code-models` (#265)
+- **ยังไม่ได้ทดสอบ:** การเปิด Studio และส่งไฟล์จาก claude.ai จริงทั้งเส้น กับการเปิด place ที่คุณเป็นเจ้าของด้วย id
+
+**อัปเดต:** อัปเดต plugin ใน Claude แล้วติดตั้งตัวกลางซ้ำ ถ้าตัวกลางยังเก่า คำสั่งเปิด Studio จะตอบ `COMPANION_OUTDATED` ส่วน plugin ใน Studio และ add-on ของ Blender เปลี่ยนแค่เลขรุ่น
 
 ### v8.19.0 — สร้างรูป concept ด้วยแพ็กเกจ ChatGPT หรือ Google ที่มีอยู่แล้ว
 
@@ -765,6 +782,8 @@ Blender: `blender_scene` · `blender_model` · `blender_material` · `blender_an
 Companion เป็นโปรแกรมเล็กๆ บนคอม Windows ที่ทำให้ cloud session (claude.ai, Claude Code on the web) สั่ง Studio ได้แม้บนคอมเครื่องนั้นไม่มี Claude session เปิดอยู่ มันเริ่มเองตอน sign-in เข้า Windows, เปิด broker ในเครื่องค้างไว้, ต่อกับ [cloud server](server/cloud/README.md) และเปิด local server ให้ cloud session แต่ละตัว โดยไม่เปิด port ใดออกสู่ network
 
 cloud session ใช้ Blender บนคอมเครื่องนั้นได้ด้วย และส่งโมเดลเข้า Studio ได้: `blender_export export` กับ `asset import` รับชื่อโมเดลแทน path และตอน import จะอัปโหลดเข้าบัญชี Roblox ของคุณด้วย Open Cloud key ที่ตั้งไว้บนคอม ที่ยังใช้ไม่ได้คือ `blender_scene save`, `blender_material texture`, `blender_view reference` และ `blender_python` (ดู [สิ่งที่ใช้ได้ผ่าน companion](server/cloud/README.md#what-works-through-the-companion))
+
+cloud session เปิด Studio บนคอมเครื่องนั้นเองได้ด้วย: เปิด place ด้วย id, เปิด Baseplate เปล่า หรือเปิดไฟล์ place ที่ส่งมาจากเครื่องของ cloud session เปิดพร้อมกันได้สูงสุด 3 หน้าต่าง นับเฉพาะที่ cloud เปิดเอง หน้าต่างที่คุณเปิดไม่นับ และ cloud ปิดไม่ได้ ส่วนหน้าต่างที่อาจมีงานยังไม่เซฟจะปิดได้หลังคุณยอมให้ทิ้งงานเท่านั้น ดู [Studio windows](server/cloud/README.md#studio-windows)
 
 รันคำสั่งติดตั้งใน PowerShell ที่เปิดจากเมนู Start นอกแอป Claude desktop เท่านั้น ห้ามรันในแท็บ Terminal ของแอป และห้ามให้ Claude รันให้ เพราะโปรแกรมที่แอปเปิดจะเห็น `%LOCALAPPDATA%` และ `HKCU` บางส่วนเป็นสำเนาส่วนตัว companion ที่ติดตั้งจากตรงนั้นจึงอาจไม่ทำงาน:
 

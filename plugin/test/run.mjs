@@ -74,6 +74,12 @@ function kitModules(name) {
 end`;
 }
 
+// One module of a kit as a function of the globals it uses.
+function kitModule(kitName, file, params) {
+  const kit = listKits().find((k) => k.name === kitName);
+  return `function(${params}) ${read(join(kit.dir, kit.root, file)).replace(/^export type /gm, "type ")}\nend`;
+}
+
 // One declaration at column 0: a `local function` up to its closing `end`, a
 // forward-declared `local f: T` plus its `function f` body, or a `local` value (a multi-line table up to its closing brace, or a long
 // string up to its closing bracket).
@@ -134,12 +140,14 @@ function luaString(text) {
 
 // Creature examples in skills/mesh-modeling: every .luau file, and every ```luau
 // block in its .md files that ends in `return m`, is the whole code of a `run` op.
+// kit/ holds game scripts and code-models/ their tools: other code, checked by the codemodels chunk.
 export function creatureExamples() {
   const dir = join(here, "..", "..", "skills", "mesh-modeling");
   const out = [];
   const walk = (d) => {
     for (const name of readdirSync(d).sort()) {
       const path = join(d, name);
+      if (d === dir && (name === "kit" || name === "code-models")) continue;
       if (statSync(path).isDirectory()) walk(path);
       else if (name.endsWith(".luau")) out.push({ name: relative(dir, path).replace(/\\/g, "/"), code: read(path) });
       else if (name.endsWith(".md")) {
@@ -249,6 +257,15 @@ export const chunks = {
   adminpanel: () => [read(join(here, "mocks.luau")), kitModules("admin-panel"), read(join(here, "admin-panel.test.luau"))].join("\n"),
   // the rig-2d kit: a 2D character's clips, blends and directions on stand-in labels.
   rig2d: () => [kitModules("rig-2d"), read(join(here, "rig-2d.test.luau"))].join("\n"),
+  // the code-models kit (mesh-modeling): the mesh CodeMesh makes, what Workshop uploads, keeps, stops at and refuses,
+  // and that the shadows of the models that ship still fit their shapes.
+  codemodels: () => [
+    read(join(here, "mocks.luau")),
+    `local CODEMESH = ${kitModule("code-models", "CodeMesh.luau", "script, require, game, Enum, Content, Instance, CFrame")}`,
+    `local WORKSHOP = ${kitModule("code-models", "Workshop.luau", "script, require, game, Enum, Content, Instance, CFrame, workspace")}`,
+    kitModules("code-models"),
+    read(join(here, "code-models.test.luau")),
+  ].join("\n"),
   // script lint's feed: asset_collect with scripts_only on a fake instance tree (lintfeed.mocks.luau).
   lintfeed: () => [
     read(join(here, "lintfeed.mocks.luau")),

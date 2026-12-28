@@ -1,7 +1,7 @@
 /**
  * server/cloud/companion-session.mjs
  * One cloud MCP session that runs through a companion. The first call of a server
- * (roblox, blender for the blender_* tools, or shell) opens a channel to a local server of that
+ * (roblox, blender for the blender_* tools, shell, or windows for studio open/close/windows) opens a channel to a local server of that
  * kind on the PC (companion-relay.mjs) and connects an MCP client over it, as the real
  * client; that server's calls then go there, and the child's questions go to the real
  * client. A channel that closed is opened again by the next call of its server.
@@ -17,6 +17,8 @@ import { CallToolResultSchema, ElicitRequestSchema } from "@modelcontextprotocol
 import { TOOLS } from "../tools.mjs";
 import { BLENDER_TOOLS, BLENDER_TOOL_NAMES } from "../../blender/tools.mjs";
 import { SHELL_TOOLS } from "../shell-tool.mjs";
+import { UPLOAD_ACTION, WINDOW_ACTIONS, WINDOW_LIMITS, windowArgs, withWindowActions } from "../studio-windows-tool.mjs";
+import { placeName } from "../lib/cloud/cloud-places.mjs";
 import { allowedTools, checkCall } from "../lib/cloud/companion-policy.mjs";
 import { ELICIT_TIMEOUT_MS } from "../lib/luau/script-guard.mjs";
 import { compareRelease, versionHint } from "../lib/version.mjs";
@@ -28,10 +30,10 @@ export const GIF_MAX_BYTES = 8 * 1024 * 1024;
 const MAX_NAME_CHARS = 200; // the companion takes no longer name
 const MAX_TEXT_CHARS = 300;
 
-const LISTED = [...allowedTools(TOOLS, "roblox"), ...allowedTools(BLENDER_TOOLS, "blender"), ...allowedTools(SHELL_TOOLS, "shell")];
-const SHELL_SINCE = "8.13.0"; // an older companion ignores a shell channel, and the caller would wait a minute
+const LISTED = [...withWindowActions(allowedTools(TOOLS, "roblox")), ...allowedTools(BLENDER_TOOLS, "blender"), ...allowedTools(SHELL_TOOLS, "shell")];
+const SINCE = { shell: "8.13.0", windows: "8.20.0" }; // an older companion ignores such a channel, and the caller would wait a minute
 
-const CHECK = { blender: "Blender (blender_scene list)", shell: "shell output without an id, which lists the commands since a given time, and for one from before it what the command changed," };
+const CHECK = { windows: "studio windows", blender: "Blender (blender_scene list)", shell: "shell output without an id, which lists the commands since a given time, and for one from before it what the command changed," };
 const ERROR_TEXT = {
   COMPANION_OFFLINE: (device) => `The companion on ${device} isn't running or has no internet. Turn the PC on and sign in to Windows; it starts by itself.`,
   NOT_DELIVERED: () => "The command didn't reach the PC. Nothing ran; try again.",
@@ -44,6 +46,7 @@ const OWN_WORDS = new Set(["SERVER_OFF", "ANSWER_TOO_LARGE", "TOO_MANY_SESSIONS"
 // says late can't be taken for an answer to a new one's request.
 let channels = 0;
 
+const textResult = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
 const errorResult = (error, code) => ({ content: [{ type: "text", text: JSON.stringify({ error, code }) }], isError: true });
 
 /** `result` with `edit` done to the JSON object in its text; as it was when it has none. */
@@ -66,9 +69,10 @@ function gifIn(result) {
 
 /**
  * `server` is the session's MCP Server, `session` its id. `saveGif(bytes)` returns where
- * the GIF can be opened. `callTimeoutMs` is for tests.
+ * the GIF can be opened, `uploadLink(name)` where a place file can be sent (null: too many
+ * links are open). `callTimeoutMs` is for tests.
  */
-export function createCompanionSession({ relay, deviceId, deviceName, server, session, log, saveGif, callTimeoutMs = CALL_TIMEOUT_MS }) {
+export function createCompanionSession({ relay, deviceId, deviceName, server, session, log, saveGif, uploadLink, callTimeoutMs = CALL_TIMEOUT_MS }) {
   // Per server: { client, ready }, the channel that is open or opening; ready resolves when it is open.
   const current = new Map();
   let closed = false;
@@ -133,6 +137,36 @@ export function createCompanionSession({ relay, deviceId, deviceName, server, se
     return gif ? editJson(result, (info) => { info.gif = saveGif(gif); }) : result;
   }
 
+  /** studio upload: runs here, the PC isn't asked. */
+  function upload({ file }) {
+    const name = placeName(file);
+    if (!name) return errorResult('upload needs `file`: a plain name such as "arena.rbxl" (letters, digits, space, _ and -, 48 at most), not a path.', "BAD_ARGUMENT");
+    const url = uploadLink(name);
+    if (!url) return errorResult("Too many upload links are open. Use one of them, or wait 10 minutes.", "TOO_MANY_UPLOADS");
+    return textResult({
+      ok: true, file: name, url, curl: `curl -fsS -T "<path of your file>" "${url}"`,
+      expires_in_min: WINDOW_LIMITS.linkMinutes, max_mb: WINDOW_LIMITS.fileBytes / 1024 / 1024,
+      next: `Run the curl once, on the machine that has the file. Then studio open with file "${name}" within ${WINDOW_LIMITS.keepMinutes} minutes.`,
+    });
+  }
+
+  /** After an open: this session works in the new window from now on. */
+  async function joinOpened(result, signal) {
+    let studio;
+    try { ({ studio } = JSON.parse(result.content[0].text)); } catch {}
+    if (result.isError || typeof studio !== "string") return result;
+    let joined;
+    try {
+      const client = await connected("roblox");
+      const params = { name: "studio", arguments: { action: "join", studio } };
+      joined = JSON.parse((await client.request({ method: "tools/call", params }, CallToolResultSchema, { signal, timeout: callTimeoutMs })).content[0].text);
+    } catch (e) { joined = { error: e.message }; }
+    return editJson(result, (info) => {
+      info.joined = joined.ok === true;
+      if (!info.joined) info.join_error = String(joined.error ?? "no answer").slice(0, MAX_TEXT_CHARS);
+    });
+  }
+
   return {
     /** What a session may use, from this server's own definitions: the PC isn't asked. */
     tools: () => LISTED,
@@ -140,20 +174,22 @@ export function createCompanionSession({ relay, deviceId, deviceName, server, se
     /** One tools/call. When `signal` aborts, the call is cancelled on the PC too. */
     async callTool({ params }, { signal } = {}) {
       let sent = false;
-      const serverName = params.name === "shell" ? "shell" : BLENDER_TOOL_NAMES.has(params.name) ? "blender" : "roblox";
-      if (serverName === "shell") {
+      const action = params.name === "studio" ? params.arguments?.action : undefined;
+      if (action === UPLOAD_ACTION) return upload(params.arguments);
+      const serverName = params.name === "shell" ? "shell" : WINDOW_ACTIONS.includes(action) ? "windows" : BLENDER_TOOL_NAMES.has(params.name) ? "blender" : "roblox";
+      if (Object.hasOwn(SINCE, serverName)) {
         const version = relay.online(deviceId)?.version;
-        if (version && compareRelease(version, SHELL_SINCE) < 0) return errorResult(ERROR_TEXT.COMPANION_OUTDATED(deviceName), "COMPANION_OUTDATED");
+        if (version && compareRelease(version, SINCE[serverName]) < 0) return errorResult(ERROR_TEXT.COMPANION_OUTDATED(deviceName), "COMPANION_OUTDATED");
       }
       try {
         signal?.throwIfAborted();
         const client = await connected(serverName);
         signal?.throwIfAborted();
         sent = true;
-        const request = { method: "tools/call", params: { name: params.name, arguments: params.arguments } };
+        const request = { method: "tools/call", params: { name: params.name, arguments: serverName === "windows" ? windowArgs(params.arguments) : params.arguments } };
         const result = await client.request(request, CallToolResultSchema, { signal, timeout: callTimeoutMs });
         if (refusedByOlder(params, result, serverName)) return errorResult(ERROR_TEXT.COMPANION_OUTDATED(deviceName), "COMPANION_OUTDATED");
-        return dress(params, result);
+        return action === "open" ? await joinOpened(result, signal) : dress(params, result);
       } catch (e) {
         return failure(e, sent, serverName);
       }
