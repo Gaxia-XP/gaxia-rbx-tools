@@ -167,6 +167,16 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 - `asset kit_audit path=<kit>` is read-only, for a kit already in the place (quarantined first): `layout` (where each "Ungroup in X" folder goes), sections of findings (remote code, allow-lists, outbound, obfuscation, notices, instructions, structure, money), the place, pass and product ids it uses as `own`, `foreign` or `unverified`, and a `plan` whose first line is always to rebuild its scripts with the scripter. It pages like `asset scan`. Show the user the plan; the `asset-vetting` skill has the flow.
 - Using `asset search` results by `category`: Model, MeshPart, and Decal go through `asset insert` (a decal returns the `image` id); Audio is never inserted (`audio preview`, then `audio create`); a Video id goes in `VideoFrame.Video`; a FontFamily id goes in a `FontFace` as `{family: "rbxassetid://<id>"}`.
 
+### Opening Studio from a cloud session
+
+Only a cloud session that goes through the companion has these `studio` actions; a local session opens Studio itself.
+
+- `open` starts Studio (`place_id`, an uploaded `file`, or neither for a blank Baseplate) and joins it. With `connecting: true`, look with `windows` until the window has a `studio`, then `studio join` it.
+- At most 3 windows that cloud sessions opened run at once on the PC. `SLOTS_FULL`: `close` one you no longer need, or ask the user which. Close yours when the work is done and saved.
+- `UNSAVED` on `close`: ask the user first. Pass `discard: true` only after they said yes to losing that window's work. It also comes after a save, because Studio doesn't tell plugins about saves.
+- `IN_USE`: another session works there. Leave it.
+- To open files from your own machine: `rojo build -o arena.rbxl` for a Rojo project, `studio upload file:"arena.rbxl"`, run the `curl` it returns, then `studio open file:"arena.rbxl"`. The window holds a copy; for later script changes write to the window, or upload again. If `curl` can't reach the server, tell the user.
+
 ## 10. Gotchas
 
 - `build align` puts `source` flush against a side of `target`, centered on the other two axes unless you pass `keep`. Works for Parts and Models, rotated or not.

@@ -43,7 +43,7 @@ const SESSION_RE = /^[A-Za-z0-9_-]{8,80}$/;
 // Besides tools/call, which is checked, and responses to the child's own requests.
 const PASSED = new Set(["initialize", "notifications/initialized", "notifications/cancelled", "ping", "tools/list"]);
 
-const SERVERS = new Set(["roblox", "blender", "shell"]);
+const SERVERS = new Set(["roblox", "blender", "shell", "windows"]);
 const REFUSED = {
   TOO_MANY_SESSIONS: "This PC already runs as many cloud sessions as it can, and all are busy. Try again when one is done.",
 };

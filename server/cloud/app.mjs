@@ -21,6 +21,8 @@ import { SignInError } from "./roblox-login.mjs";
 import { TOOLS } from "../tools.mjs";
 import { BLENDER_TOOLS } from "../../blender/tools.mjs";
 import { SHELL_TOOLS } from "../shell-tool.mjs";
+import { UPLOAD_ACTION, WINDOW_ACTIONS } from "../studio-windows-tool.mjs";
+import { createPlaceShelf } from "./place-shelf.mjs";
 import { consentPage, homePage, messagePage, pairDonePage, pairPage } from "./pages.mjs";
 
 const COOKIE = "rbx_s";
@@ -31,6 +33,8 @@ const MCP_IDLE_MS = 60 * 60_000;
 const TOUCH_MS = 5 * 60_000;
 const MAX_FORM = 8 * 1024;
 const MAX_MCP_BODY = 1024 * 1024;
+const UPLOAD_MS = 5 * 60_000; // for a whole place file
+const UPLOAD_IDLE_MS = 20_000; // one stalled upload holds up the others
 
 const HTML_HEADERS = {
   "content-type": "text/html; charset=utf-8",
@@ -102,12 +106,16 @@ const cleanName = (s) => String(s ?? "").replace(/[\x00-\x1F\x7F]/g, "").trim().
 function callName({ name, arguments: args }) {
   const tool = TOOLS.find((t) => t.name === name) ?? BLENDER_TOOLS.find((t) => t.name === name) ?? SHELL_TOOLS.find((t) => t.name === name);
   if (!tool) return "unknown";
-  const known = tool.inputSchema.properties.action?.enum?.includes(args?.action);
+  const known = tool.inputSchema.properties.action?.enum?.includes(args?.action)
+    || (name === "studio" && [...WINDOW_ACTIONS, UPLOAD_ACTION].includes(args?.action));
   return (known ? `${name} ${args.action}` : name).slice(0, 60);
 }
 
 // The request body as text, or undefined after answering 413/408 itself.
-function readText(req, res, max, timeoutMs = 30_000) {
+const readText = async (req, res, max, timeoutMs) => (await readBytes(req, res, max, timeoutMs))?.toString("utf8");
+
+/** `idleMs`: the longest wait for the next part. */
+function readBytes(req, res, max, timeoutMs = 30_000, idleMs = timeoutMs) {
   return new Promise((resolve) => {
     const chunks = [];
     let bytes = 0;
@@ -116,6 +124,8 @@ function readText(req, res, max, timeoutMs = 30_000) {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      clearTimeout(idle);
+      chunks.length = 0; // a refused sender may keep its connection open
       if (status) {
         try { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify({ error: status === 413 ? "payload too large" : "request timeout" })); } catch {}
         req.resume();
@@ -123,14 +133,17 @@ function readText(req, res, max, timeoutMs = 30_000) {
       resolve(value);
     };
     const timer = setTimeout(() => end(undefined, 408), timeoutMs);
+    const idle = setTimeout(() => end(undefined, 408), idleMs);
     req.on("data", (c) => {
       if (done) return;
+      idle.refresh();
       bytes += c.length;
       if (bytes > max) end(undefined, 413);
       else chunks.push(c);
     });
-    req.on("end", () => end(Buffer.concat(chunks).toString("utf8")));
+    req.on("end", () => { if (!done) end(Buffer.concat(chunks)); });
     req.on("error", () => end(undefined));
+    req.on("close", () => end(undefined)); // cut off: after "end" this changes nothing
   });
 }
 
@@ -146,6 +159,7 @@ export function createCloudApp({
   log = (line) => console.error(line),
   relayOptions = {},
   companionOptions = {},
+  uploadIdleMs = UPLOAD_IDLE_MS,
   limits = {},
 }) {
   if (!(allowedUserIds instanceof Set) || allowedUserIds.size === 0) throw new Error("allowedUserIds must name at least one Roblox user id");
@@ -154,8 +168,9 @@ export function createCloudApp({
   const signer = createSigner(cookieSecret);
   const csrfFor = (sid) => createHmac("sha256", cookieSecret).update(`csrf:${sid}`).digest("base64url");
   const relay = createRelay({ store, now, log, ...relayOptions });
+  const places = createPlaceShelf({ now });
   const companionRelay = createCompanionRelay({
-    store, now, log, ...companionOptions,
+    store, now, log, placeFor: places.get, ...companionOptions,
     onUnpaired(device) {
       forgetDevice(device.id);
       audit(device.user_id, "revoke_device", { by: "companion" }, device.id);
@@ -172,6 +187,7 @@ export function createCloudApp({
     pairForm: createRateLimiter({ limit: limits.pairForm ?? 20, windowMs: 10 * 60_000, now }),
     token: createRateLimiter({ limit: limits.token ?? 60, windowMs: 60_000, now }),
     login: createRateLimiter({ limit: limits.login ?? 30, windowMs: 10 * 60_000, now }),
+    upload: createRateLimiter({ limit: limits.upload ?? 60, windowMs: 10 * 60_000, now }),
     mcp: createRateLimiter({ limit: limits.mcp ?? 240, windowMs: 60_000, now }),
   };
 
@@ -439,7 +455,12 @@ export function createCloudApp({
           companion?.session.close();
           companion = device && {
             device,
-            session: createCompanionSession({ relay: companionRelay, deviceId: device.id, deviceName: device.name, server, session: id, log, saveGif: saveBurstGif }),
+            session: createCompanionSession({ relay: companionRelay, deviceId: device.id, deviceName: device.name, server, session: id, log, saveGif: saveBurstGif,
+              uploadLink(name) {
+                const token = places.link({ userId, deviceId: device.id, session: id, name });
+                return token && `${base}/upload/${token}`;
+              },
+            }),
           };
         }
         const path = companion ? "companion" : "studio";
@@ -503,6 +524,24 @@ export function createCloudApp({
     return true;
   }
 
+  /** PUT /upload/<token>: a place file from a cloud session, which a studio upload link takes once. */
+  async function routeUpload(req, res, path) {
+    const m = /^\/upload\/([A-Za-z0-9_-]{32})$/.exec(path);
+    if (!m || req.method !== "PUT") return false;
+    const refuse = (status, error) => { req.resume(); sendJson(res, status, { error }, NO_STORE); return true; };
+    if (!rl.upload.allow(clientIp(req))) return refuse(429, "too many requests");
+    if (Number(req.headers["content-length"]) > places.fileBytes) return refuse(413, `a place file is ${places.fileBytes / 1024 / 1024} MB at most`);
+    const taken = places.take(m[1]);
+    if (taken.error) return refuse(taken.status, taken.error);
+    try {
+      const bytes = await readBytes(req, res, places.fileBytes, UPLOAD_MS, uploadIdleMs);
+      if (bytes === undefined) return true;
+      const { status, ...answer } = taken.receive(bytes);
+      sendJson(res, status, answer.error ? answer : { ok: true, ...answer }, NO_STORE);
+    } finally { taken.done(); }
+    return true;
+  }
+
   async function handle(req, res) {
     let url;
     try { url = new URL(req.url, base); } catch { req.resume(); return text(res, 400, "bad url"); }
@@ -510,6 +549,7 @@ export function createCloudApp({
       if (req.method === "GET" && url.pathname === "/health") return sendJson(res, 200, { ok: true, version: SERVER_VERSION });
       if (await relay.handle(req, res, url.pathname)) return;
       if (await companionRelay.handle(req, res, url.pathname)) return;
+      if (await routeUpload(req, res, url.pathname)) return;
       if (await routePairing(req, res, url.pathname)) return;
       if (await routeMcp(req, res, url)) return;
       if (await routeOAuth(req, res, url)) return;
@@ -535,6 +575,7 @@ export function createCloudApp({
   async function sweep() {
     relay.sweep();
     companionRelay.sweep();
+    places.sweep();
     touchCompanions();
     for (const [sid, s] of sessions) {
       if (now() - s.lastAt > MCP_IDLE_MS) {

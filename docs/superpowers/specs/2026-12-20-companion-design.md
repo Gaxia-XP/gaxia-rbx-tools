@@ -23,8 +23,8 @@ the tools work on are within reach.
 
 - General access to the PC (but see `2026-12-22-companion-shell-design.md`, off until switched on): no file browsing, no shell, no reading files back to the chat. The pictures the tools show
   today (screenshots, renders, design images) are the exception.
-- Working while the PC is off, or opening Studio or a Blender window by itself. Blender without a window is the
-  exception (below).
+- Working while the PC is off, or opening a Blender window by itself. Blender without a window is the
+  exception (below). Opening Studio was a non-goal too, until `2026-12-28-cloud-studio-windows-design.md`.
 - More than one Blender window. macOS and Linux for the companion (Windows first, as for the plugin's setup).
 - Accounts other than those in `ALLOWED_ROBLOX_USER_IDS`.
 

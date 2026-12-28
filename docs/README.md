@@ -22,7 +22,8 @@ Designs, plans, and bug reports are records of their date. Paths in them can be 
   [session picker](superpowers/specs/2026-06-26-roblox-mcp-plugin-session-picker-design.md),
   [Shared Studio](superpowers/specs/2026-11-09-shared-studio-design.md)
 - **Cloud and companion:** [companion](superpowers/specs/2026-12-20-companion-design.md),
-  [shell access](superpowers/specs/2026-12-22-companion-shell-design.md)
+  [shell access](superpowers/specs/2026-12-22-companion-shell-design.md),
+  [Studio windows and place files](superpowers/specs/2026-12-28-cloud-studio-windows-design.md)
 - **Studio plugin:** [floating island](superpowers/specs/2026-12-20-studio-island-design.md),
   [script sync](superpowers/specs/2026-12-10-sync-studio-safe-design.md)
 - **Pathfinding:** [overview](superpowers/specs/2026-11-09-super-pathfinding-design.md),

@@ -46,6 +46,7 @@ export const POLICY = Object.freeze({
     blender_python: as("off", "*"), // no actions: "*" stands for the whole tool
   },
   shell: { shell: ok("run", "output", "stop") }, // the companion itself refuses it until allow-shell on the PC
+  windows: { studio: ok("open", "close", "windows") }, // companion/windows.mjs: names an uploaded file, never a path
 });
 
 const MESSAGES = {
