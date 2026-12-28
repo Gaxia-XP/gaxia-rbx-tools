@@ -17,6 +17,15 @@ Before the first script of a task:
 3. `GAXIA_PRESENT`: the place has another Gaxia (an older bundle, or one the Companion plugin or Rojo put there). Use the one that is there and report the two versions; replace it (`force: true`) only when the user says so, since edits inside the Gaxia folders are lost.
 4. `GAXIA_PRESENT` with `legacy`: the place has Gaxia under its old names, `Gaxia_Packages` and `Gaxia_Packages_Server`, and its game scripts require those. Keep using them as they are unless the user agrees to migrate: then `force: true` removes the old roots and installs the new ones, and you change every require of `Gaxia_Packages` / `Gaxia_Packages_Server` to `__GaxPkgs` / `__GaxPkgs_Server` (`explore grep` finds them).
 
+**An older copy has fewer functions than this guide.** `AGENTS.md` and `playbooks/` describe the bundled version. After `GAXIA_PRESENT`, look the name up in the place before you write code with it: `explore grep` for the function (`function EffectsController.ShowWord`) under `ReplicatedStorage.__GaxPkgs`, or `explore find` for the module. `Gaxia.IsInstalled("Effects")` is true in an old copy too, so it doesn't tell. When the name isn't there, tell the user that the bundled version has it, and write it by hand unless they agree to replace theirs. These came with bundle `1.0.0+2c57923` (2026-12-28):
+
+| Name | In an older copy |
+|---|---|
+| `Gaxia.Dash` | the module `DashController` is missing; by hand: `scripting/references/dash.md` |
+| `Gaxia.Effects.ShowWord`, `Gaxia.Effects.ShowLanding` | the call errors (nil) |
+| `Gaxia.Spring.Bouncy` | the call errors (nil); `Spring.new` is there but never overshoots |
+| the third argument of `Gaxia.Sound.PlayMusic` (volume and speed of one track) | ignored **without an error**: the track plays at volume 1 and speed 1 |
+
 AntiCheat starts in observe mode (it reports, never kicks) until the game turns enforcement on; see `playbooks/game/anticheat-and-bans.md`.
 
 ## 2. Write the code

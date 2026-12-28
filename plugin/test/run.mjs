@@ -65,6 +65,12 @@ function kitModules(name) {
 end`;
 }
 
+// One module of a kit as a function of the globals it uses.
+function kitModule(kitName, file, params) {
+  const kit = listKits().find((k) => k.name === kitName);
+  return `function(${params}) ${read(join(kit.dir, kit.root, file)).replace(/^export type /gm, "type ")}\nend`;
+}
+
 // One declaration at column 0: a `local function` up to its closing `end`, a
 // forward-declared `local f: T` plus its `function f` body, or a `local` value (a multi-line table up to its closing brace, or a long
 // string up to its closing bracket).
@@ -125,12 +131,14 @@ function luaString(text) {
 
 // Creature examples in skills/mesh-modeling: every .luau file, and every ```luau
 // block in its .md files that ends in `return m`, is the whole code of a `run` op.
+// kit/ holds game scripts and code-models/ their tools: other code, checked by the codemodels chunk.
 export function creatureExamples() {
   const dir = join(here, "..", "..", "skills", "mesh-modeling");
   const out = [];
   const walk = (d) => {
     for (const name of readdirSync(d).sort()) {
       const path = join(d, name);
+      if (d === dir && (name === "kit" || name === "code-models")) continue;
       if (statSync(path).isDirectory()) walk(path);
       else if (name.endsWith(".luau")) out.push({ name: relative(dir, path).replace(/\\/g, "/"), code: read(path) });
       else if (name.endsWith(".md")) {
@@ -230,10 +238,10 @@ export const chunks = {
   ].join("\n"),
   // view screenshot's older route during a play test.
   captureplay: () => [grab("legacyFrame"), read(join(here, "capture-play.test.luau"))].join("\n"),
-  // playtest input: where a gui name, x/y and a drag land on notched and plain screens.
+  // playtest input: where a gui name, x/y, a drag and a finger land on notched and plain screens.
   virtualinput: () => [
     read(join(here, "mocks.luau")),
-    "handlers = {}",
+    "local handlers: any, Players: any, RunService: any, inputMarks: any = {}, nil, nil, nil",
     "Enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function(_, item) return item end }) end })", // any item is its name
     section("virtual_input: `playtest input`", "Client relay:"),
     read(join(here, "virtual-input.test.luau")),
@@ -246,6 +254,15 @@ export const chunks = {
   ].join("\n"),
   // the admin-panel kit's rank guard: its own modules on a fake server.
   adminpanel: () => [read(join(here, "mocks.luau")), kitModules("admin-panel"), read(join(here, "admin-panel.test.luau"))].join("\n"),
+  // the code-models kit (mesh-modeling): the mesh CodeMesh makes, what Workshop uploads, keeps, stops at and refuses,
+  // and that the shadows of the models that ship still fit their shapes.
+  codemodels: () => [
+    read(join(here, "mocks.luau")),
+    `local CODEMESH = ${kitModule("code-models", "CodeMesh.luau", "script, require, game, Enum, Content, Instance, CFrame")}`,
+    `local WORKSHOP = ${kitModule("code-models", "Workshop.luau", "script, require, game, Enum, Content, Instance, CFrame, workspace")}`,
+    kitModules("code-models"),
+    read(join(here, "code-models.test.luau")),
+  ].join("\n"),
   // script lint's feed: asset_collect with scripts_only on a fake instance tree (lintfeed.mocks.luau).
   lintfeed: () => [
     read(join(here, "lintfeed.mocks.luau")),
@@ -343,6 +360,13 @@ export const chunks = {
     ...["TEXTURE", "gridTileAlpha", "textureFaceSize", "textureCentre", "textureLayout"].map(grab),
     read(join(here, "texture.test.luau")),
   ].join("\n"),
+  // the keycaps and the cursor `playtest input` draws.
+  marks: () => [read(join(here, "mocks.luau")), section("Input marks", "virtual_input"), read(join(here, "input-marks.test.luau"))].join("\n"),
+  // `playtest input`'s touch steps: what reaches VirtualInput, and what is said when it can't.
+  touch: () => [read(join(here, "mocks.luau")), [
+    "local handlers: any, Players: any, RunService: any, inputMarks: any = {}, nil, nil, nil",
+    "Enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function(_, name) return name end }) end }) :: any",
+  ].join("\n"), section("virtual_input", "Client relay"), read(join(here, "touch-input.test.luau"))].join("\n"),
   // mesh kit: the geometry behind the mesh tool; the same chunk minus the mocks runs inside Studio.
   mesh: () => [read(join(here, "mocks.luau")), section("Mesh kit", "Mesh handlers"), read(join(here, "mesh.test.luau"))].join("\n"),
   // creature examples: each runs through the plugin's own `run` op, then the

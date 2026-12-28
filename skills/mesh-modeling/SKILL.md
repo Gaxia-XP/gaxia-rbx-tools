@@ -1,6 +1,6 @@
 ---
 name: mesh-modeling
-description: Use before building or reshaping a prop or a creature with the `mesh` tool (rocks, trees, chests, crates, huts, wells, campfires, anything with a door, window, lid, roof, spots, or a ring of parts; dragons, animals, monsters, snakes, anything with a spine, limbs, wings, or a tail), effects made with one-sided faces (cutaway rooms and dioramas, cartoon outlines, one-way walls, crystals), and when a mesh prop comes out with floating or gapped pieces, parts facing the wrong way, a prop you can see into, details hidden or out of place, blotchy colors, or shapes that look like raw primitives. The roblox-builder agent preloads it.
+description: Use before building or reshaping a prop or a creature with the `mesh` tool (rocks, trees, chests, crates, huts, wells, campfires, anything with a door, window, lid, roof, spots, or a ring of parts; dragons, animals, monsters, snakes, anything with a spine, limbs, wings, or a tail), effects made with one-sided faces (cutaway rooms and dioramas, cartoon outlines, one-way walls, crystals), models sculpted as Luau code with baked soft shadows, and when a mesh prop comes out with floating or gapped pieces, parts facing the wrong way, a prop you can see into, details hidden or out of place, blotchy colors, or shapes that look like raw primitives. The roblox-builder agent preloads it.
 user-invocable: false
 ---
 
@@ -15,6 +15,8 @@ For an existing Blender bake package use [the preview procedure](references/vert
 Build every prop from a written **build sheet** in **world coordinates**, then fix it by checking the preview against a fixed list. Every number comes from the rules and tables here or in [blueprints.md](blueprints.md), not from a guess. Tool mechanics are in `studio-tools` §11; the design gate and styles in `modeling`.
 
 **Creatures** (dragons, animals, monsters, characters, snakes: anything with a spine, a head, limbs, or wings) are built another way: Luau in a `run` op with the kit's creature functions (`kit.tube`, `kit.blob`, `kit.membrane`, …), from a tested snake, wolf, scorpion, or dragon. Read [creatures.md](creatures.md) before the first call.
+
+**Models sculpted in code** (soft bodies, curvy vehicles, colour versions, a hero prop with soft shadows painted in and on the floor) don't use the `mesh` tool: Luau modules, a bake in Blender, then an upload as meshes. Helpers, a template, two finished models and the playbook are in [code-models/playbook.md](code-models/playbook.md) (kit `code-models`). The bake needs Lune and Blender's Python package: ask the user before you install them. For simple hard shapes the rules below are as good.
 
 **Inside-out effects** (a room whose near walls vanish, a cartoon outline, a wall seen from one side only, a crystal with depth) come from faces turned around with `flip`: tested recipes and their rules are in [inside-out.md](inside-out.md).
 

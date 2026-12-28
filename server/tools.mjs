@@ -326,7 +326,7 @@ const SCRIPT = {
     "• check: syntax-check `source` or the script at `path`.\n" +
     "• lint: check the place's remote handlers (R1-R9: unchecked types, keys or numbers, client-chosen targets, no cooldown, client-only role checks, paid grants without a receipt, InvokeClient), receipts (D1-D4, D13: a second or client ProcessReceipt, no saved PurchaseId, default grants, unhandled products; receipt_map) and data saving (D6-D11: ordered stores, no loaded flag, BindToClose, no pcall, ReplicatedStorage, no session lock; datastores). `scope`/`paths` narrow it; `-- lint-allow R3` on a line accepts one. Heuristic: \"N issues found\" never means safe.\n" +
     "• typecheck: luau-lsp's type checker over the place's scripts (or `scope`/`paths`), with requires resolved across modules: type and syntax errors with path and line. Instances reached via game/workspace/script are typed any, so type them (`:: Humanoid`) to have them checked. LUAU_LSP_MISSING: ask the user, then pass `install`.\n" +
-    "• install (local only): copy the code kit `kit` into the place; admin-panel = a staff panel, ice-dragon = the controller of an animated dragon (roblox-creatures); read the kit's skill. Already there: refused unless `force` (overwrites its scripts; ask the user).\n" +
+    "• install (local only): copy `kit` into the place; admin-panel = staff panel, ice-dragon = animated dragon, procedural-models = any-size objects, code-models = sculpted props; read its skill. Already there: refused unless `force` (overwrites scripts; ask the user).\n" +
     "• install_gaxia: put the Gaxia packages bundled with gaxia-rbx-tools into the place (ReplicatedStorage.__GaxPkgs, ServerStorage.__GaxPkgs_Server, both bootstraps; one undo step). Up to date: nothing changes. Another Gaxia already there, or one under the old Gaxia_Packages names: refused unless `force` (replaces it, removing the old names). Game code goes outside those folders.\n" +
     "• sync: a Rojo-layout checkout (`project`) into the place, three-way vs its base at HEAD (.gaxia-sync*.json): the side that changed wins; both: SYNC_CONFLICTS, nothing changes (`overwrite_studio`: user's OK). Another's hold: SYNC_HELD (`force`: user's OK).\n" +
     "• sync_pull: Studio into `project` (a clean worktree on branch studio, else `branch`) and its base.\n" +
@@ -611,7 +611,7 @@ const PLAYTEST = {
     "• start: begin a play test (`mode`); the character appears 1-3 s later. • stop: end this window's test (answers before it is gone).\n" +
     "• run: starts Play, runs `code`, stops, returns {success, value, error, logs, errors}. Players join after start: `Players:GetPlayers()[1] or Players.PlayerAdded:Wait()`. Set `timeout`; Studio answers nothing else while it runs. `client_code` also runs on the player's client → `client` {ok, value, error, logs}.\n" +
     "• console: recent output (in a test, its server's), or `clear` it (do that right before a test).\n" +
-    "• input: keys, mouse, text and wheel in the test's client (VirtualInput), shown on screen, max 120 s. Aim: `gui` or x/y (view screenshot px). No Esc/Tab/F9/chat.\n" +
+    "• input: keys, mouse, touch (several fingers), text and wheel in the test's client (VirtualInput), shown on screen, max 120 s. Aim: `gui` or x/y (px of the result's `view`). No Esc/Tab/F9/chat.\n" +
     "• player: live state of `player`: health, walk speed, position, velocity, leaderstats.\n" +
     "• move: Humanoid:Move the player (or `npc`) in world `direction`.\n" +
     "• walk: Edit mode only. In its own Play test, plan start (default spawn) → goal on course and drive the player's character within timeout. Returns reached, summary, per-move results. Supports trusses and Terrain water. If blocked, it uses nearby prompts and rides its moving platforms (flat tops, up to 6 attempts) (see tried). No conveyors, spinners or jump pads. engine=npc uses the legacy NPC pathfinder.\n" +
@@ -649,19 +649,21 @@ const PLAYTEST = {
         items: {
           type: "object",
           properties: {
-            type: { type: "string", enum: ["key_press", "key_hold", "key_down", "key_up", "mouse_click", "mouse_move", "mouse_drag", "type_text", "scroll", "wait"] },
+            type: { type: "string", enum: ["key_press", "key_hold", "key_down", "key_up", "mouse_click", "mouse_move", "mouse_drag", "touch_tap", "touch_down", "touch_move", "touch_up", "pinch", "type_text", "scroll", "wait"] },
             key: str("KeyCode name: W, One, Space, LeftShift, Up, E."),
-            duration: num("key_hold/wait seconds."),
-            gui: str("click/move/type_text/scroll: a GUI name or path under PlayerGui, instead of x/y."),
+            duration: num("Seconds."),
+            gui: str("GUI name or path under PlayerGui, instead of x/y."),
             text: str("type_text: text."),
-            amount: num("scroll: notches, + up."),
-            x: num("click/move x."),
-            y: num("click/move y."),
+            amount: num("scroll: notches, + up. pinch: spread, 2 = twice as far apart."),
+            x: num("Point x."),
+            y: num("Point y."),
             from_x: num("drag start x."),
             from_y: num("drag start y."),
             to_x: num("drag end x."),
             to_y: num("drag end y."),
             button: { type: "string", enum: ["left", "right", "middle"], description: "Default left." },
+            finger: num("touch_down/move/up: 1-10 (default 1)."),
+            points: objs("touch_tap: up to 5 {x, y} or {gui} at once."),
           },
           required: ["type"],
         },

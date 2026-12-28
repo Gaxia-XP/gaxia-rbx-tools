@@ -39,6 +39,20 @@ it is on, whoever controls the account or this server controls that PC's files, 
 Commands are logged on the PC only (`%LOCALAPPDATA%\Roblox-MCP\shell.log`); the audit here has `shell run` and no more.
 Rules and limits: `docs/superpowers/specs/2026-12-22-companion-shell-design.md`.
 
+## Studio windows
+
+A cloud session can open Studio on the PC by itself: `studio open` (a place id, a file it uploaded, or a blank
+Baseplate), `studio windows` and `studio close`. At most 3 windows opened by cloud sessions run at once on the PC;
+the person's own don't count and can't be closed from here. With 3 open, `open` answers `SLOTS_FULL`. `close` refuses a
+window that may hold unsaved work (`UNSAVED`) until the user agreed to lose it (`discard`), and one another session
+works in (`IN_USE`). Each Studio takes 2 to 3 GB of memory.
+
+`studio upload` gives a link for one `PUT` of a `.rbxl` or `.rbxlx` (50 MB at most, valid 10 minutes). The file stays in
+this server's memory for up to 30 minutes, for that session only, until `studio open` makes the companion fetch it.
+A restart of the server loses it: upload again. The cloud session must be able to run `curl` and reach this server.
+Rules and limits: `docs/superpowers/specs/2026-12-28-cloud-studio-windows-design.md`. Needs a companion of 8.20.0 or
+later (`COMPANION_OUTDATED`).
+
 ## What works through the companion
 
 From `server/lib/cloud/companion-policy.mjs`. Everything else runs as on the local server,

@@ -195,3 +195,99 @@ for (const authToken of ["", "t"]) {
     } finally { close(); }
   });
 }
+
+// ── the companion's questions about the open Studios ──
+
+const askPost = (port, path, b, headers = JSON_AUTH) => req(port, { method: "POST", path, headers, body: JSON.stringify(b) });
+
+/** A Studio plugin: polls once on its own connection; `next` is the command it got. */
+function plugin(port, id, headers = {}) {
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+  let localPort;
+  const next = new Promise((resolve, reject) => {
+    const r = http.request({ host: "127.0.0.1", port, path: "/studio/poll", agent, headers: { ...AUTH, "x-studio-id": id, "x-studio-label": id, ...headers } }, (res) => {
+      let data = "";
+      res.on("data", (c) => (data += c));
+      res.on("end", () => resolve(j(data)));
+    });
+    r.on("socket", (s) => s.once("connect", () => { localPort = s.localPort; }));
+    r.on("error", reject);
+    r.end();
+  });
+  next.catch(() => {});
+  return { next, port: () => localPort, close: () => agent.destroy(), answer: (cmd, b) => askPost(port, `/studio/result/${cmd.id}`, b, { ...JSON_AUTH, "x-studio-id": id }) };
+}
+const studiosOf = async (port) => j((await askPost(port, "/companion/studios", {})).body).studios;
+async function polled(port, count) {
+  for (let i = 0; i < 200; i++) {
+    const studios = await studiosOf(port);
+    if (studios.length >= count) return studios;
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  assert.fail("the studio didn't show up");
+}
+
+test("the companion sees each Studio with the port it polls from, without play-test copies", async () => {
+  const { port, close } = await startCore({ authToken: "t" });
+  const studio = plugin(port, "aaaaaaaa-1111");
+  const copy = plugin(port, "bbbbbbbb-2222", { "x-studio-side": "play_server", "x-studio-parent": "aaaaaaaa-1111" });
+  try {
+    await polled(port, 1);
+    await new Promise((r) => setTimeout(r, 50));
+    const studios = await studiosOf(port);
+    assert.deepEqual(studios.map((s) => s.studio_id), ["aaaaaaaa-1111"]);
+    assert.deepEqual(studios[0].ports, [studio.port()]);
+    assert.deepEqual(studios[0].sessions, []);
+  } finally { studio.close(); copy.close(); close(); }
+});
+
+test("unsaved: the window's own answer, null when it fails, and only for a known Studio", async () => {
+  const { port, close } = await startCore({ authToken: "t" });
+  const id = "aaaaaaaa-1111";
+  const opened = [];
+  try {
+    assert.equal((await askPost(port, "/companion/unsaved", { studio_id: id })).status, 404);
+    for (const [reply, unsaved] of [[{ ok: true, return_value: true }, true], [{ ok: true, return_value: false }, false], [{ error: "no" }, null]]) {
+      const studio = plugin(port, id);
+      opened.push(studio);
+      await polled(port, 1);
+      const answer = askPost(port, "/companion/unsaved", { studio_id: id });
+      const cmd = await studio.next;
+      assert.equal(cmd.type, "run_luau");
+      await studio.answer(cmd, reply);
+      assert.deepEqual(j((await answer).body), { ok: true, unsaved });
+    }
+  } finally { for (const s of opened) s.close(); close(); }
+});
+
+test("a session that was only paired by itself doesn't count as working there; its first command does, and marks a change", async () => {
+  const { port, close } = await startCore({ authToken: "t" });
+  const id = "aaaaaaaa-1111";
+  const studio = plugin(port, id);
+  let again;
+  try {
+    await polled(port, 1);
+    const reg = await askPost(port, "/fe/register", { session_id: "11111111-aaaa", label: "idle", cwd: "C:/x", pid: process.pid });
+    const { session_token, paired_studio_id } = j(reg.body);
+    assert.equal(paired_studio_id, id);
+    assert.deepEqual((await studiosOf(port))[0].sessions, []);
+    const headers = { ...JSON_AUTH, "x-session-id": "11111111-aaaa", "x-session-token": session_token };
+    const ran = askPost(port, "/session/submit", { session_id: "11111111-aaaa", type: "run_luau", payload: { code: "" } }, headers);
+    const cmd = await studio.next;
+    await studio.answer(cmd, { ok: true });
+    await ran;
+    again = plugin(port, id);
+    assert.deepEqual((await studiosOf(port))[0].sessions.map((s) => s.session_id), ["11111111-aaaa"]);
+    assert.deepEqual(j((await askPost(port, "/companion/unsaved", { studio_id: id })).body), { ok: true, unsaved: true });
+  } finally { studio.close(); again?.close(); close(); }
+});
+
+test("the companion's questions need the token and never come from a web page", async () => {
+  const { port, close } = await startCore({ authToken: "t" });
+  try {
+    for (const path of ["/companion/studios", "/companion/unsaved"]) {
+      assert.equal((await askPost(port, path, {}, { "content-type": "application/json" })).status, 401);
+      assert.equal((await askPost(port, path, {}, { ...JSON_AUTH, origin: "https://evil.test" })).status, 403);
+    }
+  } finally { close(); }
+});
