@@ -31569,6 +31569,7 @@ local function inputMarks(player: Player, guiName: string): any
     local LIT = { face = { Color3.fromRGB(255, 104, 190), PINK }, wall = { Color3.fromRGB(214, 38, 138), Color3.fromRGB(160, 22, 103) }, text = WHITE }
     local TAP = 0.16 -- seconds a press shows at least; the key itself may be down for less
     local STAY = 1.6 -- seconds a released cap stays
+    local RUN = 1.2 -- seconds: clicks closer together than this are one run, numbered in order
     local CAPS = 9 -- caps in the row at most; the oldest released ones make room
     local LEGENDS: { [string]: string } = {
         LeftShift = "Shift", RightShift = "Shift", LeftControl = "Ctrl", RightControl = "Ctrl", LeftAlt = "Alt", RightAlt = "Alt",
@@ -32046,7 +32047,59 @@ local function inputMarks(player: Player, guiName: string): any
             tween(line, 0.42, { Transparency = 1, Thickness = 1 }, Enum.EasingStyle.Quad)
             later(0.45, function() mark:Destroy() end)
         end
-        fade(dot(pos, px(8)), 0.3, 0.5)
+    end
+    -- The points of a run of quick clicks. One place keeps a plain dot; from the second place on each has its number,
+    -- so the order can be read after the cursor has moved on. Clicks on one spot count up: x2.
+    type Spot = { pos: Vector2, dot: any, order: number, times: number, tag: any }
+    local run: { Spot } = {}
+    local places, clickedAt = 0, -math.huge
+    local function showOrder(clicked: Spot)
+        local text = if places > 1 then tostring(clicked.order) else ""
+        if clicked.times > 1 then text ..= (if text == "" then "" else " ") .. `x{clicked.times}` end
+        if text == "" then return end
+        local size = px(16)
+        local width, high = math.max(px(27), math.ceil(textWidth(text, size)) + px(15)), px(27)
+        if not clicked.tag then
+            clicked.tag = make("TextLabel", "Order", gui, { BackgroundTransparency = 0, BackgroundColor3 = INK, TextColor3 = WHITE, TextSize = size, Font = Enum.Font.GothamBold, ZIndex = 4 })
+            round(clicked.tag, -1)
+            outline(clicked.tag, PAPER, px(2))
+        end
+        clicked.tag.Text = text
+        clicked.tag.Size = UDim2.fromOffset(width, high)
+        -- up and left of the point, away from the arrow; to the other side at the view's edge
+        local x = if clicked.pos.X < width + px(8) then width / 2 + px(6) else -width / 2 - px(3)
+        local y = if clicked.pos.Y < high + px(8) then high / 2 + px(6) else -high / 2 - px(3)
+        clicked.tag.Position = UDim2.fromOffset(math.round(clicked.pos.X + x), math.round(clicked.pos.Y + y))
+    end
+    local function forget(clicked: Spot)
+        fade(clicked.dot, 0.3)
+        if clicked.tag then
+            tween(clicked.tag, 0.3, { TextTransparency = 1 })
+            fade(clicked.tag, 0.3)
+        end
+    end
+    local function markClick(pos: Vector2)
+        local now = os.clock()
+        if now - clickedAt > RUN then
+            for _, old in run do forget(old) end
+            run, places = {}, 0
+        end
+        clickedAt = now
+        local last = run[#run]
+        if last and (last.pos - pos).Magnitude <= px(6) then
+            last.times += 1
+        else
+            places += 1
+            table.insert(run, { pos = pos, dot = dot(pos, px(8)), order = places, times = 1 })
+            if #run > CAPS then forget(table.remove(run, 1) :: Spot) end
+        end
+        for _, clicked in run do showOrder(clicked) end
+        local mine = run
+        later(if places > 1 or run[1].times > 1 then STAY else 0.5, function()
+            if clickedAt ~= now or run ~= mine then return end
+            for _, clicked in run do forget(clicked) end
+            run, places = {}, 0
+        end)
     end
     local function point(pos: Vector2, glide: boolean?)
         local from = here
@@ -32113,6 +32166,7 @@ local function inputMarks(player: Player, guiName: string): any
             tint(arrowFill, PINK)
             tween(squash, 0.05, { Scale = 0.84 })
             ripple(pos)
+            markClick(pos)
             if button == "right" or button == "middle" then showBadge(button) else dropBadge() end
             if anyDown(hold) then setCap(BUTTONS[button or "left"], true) end
         end)

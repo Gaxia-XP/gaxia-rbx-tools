@@ -321,6 +321,47 @@ do
     pass(2)
     check("and outlive its end", #playerGui.kids == 1)
 end
+-- quick clicks in several places are numbered in order
+do
+    local marks = new()
+    local function click(x: number, y: number)
+        marks.press(Vector2.new(x, y))
+        pass(0.05)
+        marks.release()
+        pass(0.03)
+    end
+    local function orders(): string
+        local texts = {}
+        for _, tag in named(marks, "Order") do table.insert(texts, tag.Text) end
+        return table.concat(texts, ",")
+    end
+    click(300, 200)
+    check("one click has no number", orders() == "", orders())
+    pass(3)
+    check("and its dot leaves", #named(marks, "Dot") == 0)
+    click(300, 200)
+    click(600, 200)
+    click(600, 200)
+    click(5, 5)
+    check("quick clicks are numbered, and count on one spot", orders() == "1,2 x2,3", orders())
+    check("each number has its dot on the point", #named(marks, "Dot") == 3 and named(marks, "Dot")[2].Position.X.Offset == 600)
+    local corner = named(marks, "Order")[3]
+    check("a number at the edge stays in view", corner.Position.X.Offset - corner.Size.X.Offset / 2 >= 0 and corner.Position.Y.Offset - corner.Size.Y.Offset / 2 >= 0, corner.Position.X.Offset)
+    pass(1.3)
+    check("they stay together a moment", orders() == "1,2 x2,3", orders())
+    click(400, 400)
+    pass(0.4)
+    check("a later click starts anew", orders() == "" and #named(marks, "Dot") == 1, orders())
+    pass(3)
+    for i = 1, 14 do click(100 + i * 60, 300) end
+    pass(0.4)
+    check("a long run keeps its last nine", orders() == "6,7,8,9,10,11,12,13,14", orders())
+    pass(3)
+    check("and leaves whole", #named(marks, "Order") == 0 and #named(marks, "Dot") == 0)
+    click(700, 300)
+    click(700, 300)
+    check("a double click says so", orders() == "x2", orders())
+end
 -- the drawn arrow: its tip is at the frame's corner, and it is ink there
 do
     local marks = new()
