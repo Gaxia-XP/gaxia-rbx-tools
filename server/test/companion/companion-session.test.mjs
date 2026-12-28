@@ -646,6 +646,22 @@ test("open runs in the companion's own channel, then the session joins that Stud
   assert.deepEqual(commands(cloud).map((row) => row.command ?? row.type ?? row.detail).filter(Boolean).length, 3);
 });
 
+test("a chat that still has the older tool list sends place_id and discard as text; the PC gets their types", async (t) => {
+  const { children, cloud } = await paired(t, { version: "8.20.0" });
+  const { call } = await connect(t, cloud);
+  const got = async (args) => {
+    await call("studio", args);
+    return children.find((c) => c.server === "windows").calls.at(-1).arguments;
+  };
+  assert.deepEqual(await got({ action: "close", window: "12345678", discard: "true" }), { action: "close", window: "12345678", discard: true });
+  assert.deepEqual(await got({ action: "open", place_id: "95206881" }), { action: "open", place_id: 95206881 });
+  for (const args of [
+    { action: "close", window: "w", discard: "false" }, { action: "close", window: "w", discard: "yes" },
+    { action: "close", window: "w", discard: 1 }, { action: "close", window: "w" },
+    { action: "open", place_id: "" }, { action: "open", place_id: "1e3" }, { action: "open", file: "7" },
+  ]) assert.deepEqual(await got(args), args, "the companion judges the rest");
+});
+
 test("an open that failed or still connects joins nothing; a failed join is told", async (t) => {
   let opened = { error: "full", code: "SLOTS_FULL" };
   const serve = (_params, child) => (child.server === "windows" ? { ...textResult(opened), isError: !!opened.error } : { ...textResult({ error: "gone", code: "X" }), isError: true });

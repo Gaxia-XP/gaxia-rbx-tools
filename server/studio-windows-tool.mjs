@@ -15,6 +15,17 @@ export const WINDOW_LIMITS = Object.freeze({
 export const WINDOW_ACTIONS = Object.freeze(["open", "close", "windows"]);
 export const UPLOAD_ACTION = "upload";
 
+/**
+ * A window action's arguments with their types. A chat opened before these actions existed
+ * still has the older schema, and its client sends what that doesn't name as text.
+ */
+export function windowArgs(args) {
+  const out = { ...args };
+  if (out.discard === "true") out.discard = true;
+  if (/^\d+$/.test(out.place_id)) out.place_id = Number(out.place_id);
+  return out;
+}
+
 const NOTE = `
 Studio windows on the PC:
 • open: start Studio with \`place_id\` (a place on Roblox this account can edit), or \`file\` (a name you uploaded), or a blank Baseplate, and join it. Takes up to a minute; connecting: true means look again with windows, then join its \`studio\`. At most ${WINDOW_LIMITS.slots} windows opened by cloud sessions at once (SLOTS_FULL): close one first. Windows the person opened don't count.
