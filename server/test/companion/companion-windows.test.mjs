@@ -198,6 +198,19 @@ test("a place on Roblox opens with its universe; an unknown one takes no slot", 
   assert.equal(pc.commands.length, 1);
 });
 
+test("a blank Baseplate opens as a copy of its own name, so auto-saves don't share a file", async (t) => {
+  const { pc, folder, call } = setup(t);
+  const first = await call("open");
+  const second = await call("open");
+  const paths = pc.commands.map(([path, ...rest]) => { assert.deepEqual(rest, []); return path; });
+  assert.deepEqual(paths, [first, second].map(({ window }) => join(folder, `Baseplate ${window}.rbxlx`)));
+  assert.match(readFileSync(paths[0], "utf8"), /^<roblox [^]*<string name="Name">Baseplate<\/string>[^]*<\/roblox>\s*$/);
+  assert.equal(first.place, "blank Baseplate");
+
+  await call("close", { window: first.window });
+  assert.deepEqual(readdirSync(folder), [`Baseplate ${second.window}.rbxlx`]);
+});
+
 test("an uploaded file opens as a copy, which goes with its window unless it was saved into", async (t) => {
   const { pc, folder, call, other } = setup(t);
   pc.files.set("one/arena", { bytes: PLACE, sha256: sha256(PLACE) });
