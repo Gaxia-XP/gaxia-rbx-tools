@@ -19,7 +19,7 @@ const LOOK_MS = 1_500;
 const LOOK_AGAIN_MS = 300;
 const RUN_MS = 20_000;
 const FETCH_MS = 40_000;
-const GONE_WAIT_MS = 5_000;
+const GONE_WAIT_MS = 30_000; // a large place takes over 5 s to end
 
 class Refusal extends Error {
   constructor(code, message, more = {}) {
@@ -85,7 +85,7 @@ export const windowsSystem = {
 export function createWindows({
   settings, askBroker, sessionId, folder, log = () => {}, fetch = globalThis.fetch,
   system = windowsSystem, findExe = findStudio, platform = process.platform,
-  connectWaitMs = CONNECT_WAIT_MS, lookMs = LOOK_MS,
+  connectWaitMs = CONNECT_WAIT_MS, goneWaitMs = GONE_WAIT_MS, lookMs = LOOK_MS,
 }) {
   const seen = new Map(); // window id -> the Studio ids it had in the broker
   let last = Promise.resolve();
@@ -292,13 +292,13 @@ export function createWindows({
         if (e.code !== "ESRCH") throw new Refusal("CLOSE_FAILED", `Windows didn't let the window be closed (${e.code}).`);
       }
     }
-    for (const until = Date.now() + GONE_WAIT_MS; ;) {
+    for (const until = Date.now() + goneWaitMs; ;) {
       const left = await open();
       if (!left.some((w) => w.id === id)) {
         log(`Studio window ${id} closed${discard === true ? " (discard)" : ""}`);
         return { ok: true, closed: id, free_slots: WINDOW_LIMITS.slots - left.length };
       }
-      if (Date.now() > until) throw new Refusal("CLOSE_FAILED", "The window is still open.");
+      if (Date.now() > until) throw new Refusal("CLOSE_FAILED", "Studio was told to end but hasn't yet, so it may still be closing. Look again with studio windows before you close it again.");
       await sleep(200);
     }
   }

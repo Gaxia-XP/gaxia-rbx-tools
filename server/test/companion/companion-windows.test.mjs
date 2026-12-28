@@ -12,7 +12,7 @@ import { openSettings } from "../../../companion/settings.mjs";
 const PLACE = Buffer.concat([Buffer.from("<roblox!\x89\xff\r\n\x1a\n", "latin1"), Buffer.from("the rest")]);
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-function setup(t, { connects = true, connectWaitMs = 60 } = {}) {
+function setup(t, { connects = true, connectWaitMs = 60, goneWaitMs } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "companion-windows-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const settings = openSettings(join(dir, "companion.json"));
@@ -31,7 +31,11 @@ function setup(t, { connects = true, connectWaitMs = 60 } = {}) {
     },
     studios: async () => new Map(pc.running),
     ports: async () => new Map([...pc.running.keys()].map((pid) => [pid + 50_000, pid])),
-    end(pid) { pc.ended.push(pid); pc.running.delete(pid); },
+    end(pid) {
+      pc.ended.push(pid);
+      if (pc.closesIn) setTimeout(() => pc.running.delete(pid), pc.closesIn).unref();
+      else pc.running.delete(pid);
+    },
   };
   const askBroker = async (path, body) => {
     pc.asked.push(path);
@@ -51,7 +55,7 @@ function setup(t, { connects = true, connectWaitMs = 60 } = {}) {
   };
   const create = () => createWindows({
     settings, askBroker, sessionId: (identity) => `broker-${identity}`, folder, fetch, system,
-    findExe: () => "Studio.exe", platform: "win32", connectWaitMs, lookMs: 1,
+    findExe: () => "Studio.exe", platform: "win32", connectWaitMs, goneWaitMs, lookMs: 1,
   });
   const caller = (windows, identity = "one") => (action, args) => new Promise((resolve) => {
     windows.open({ session: "s", identity, client: "Claude Test", onMessage: ({ result }) => resolve({ isError: result.isError === true, ...JSON.parse(result.content[0].text) }) })
@@ -124,6 +128,21 @@ test("a window that may hold unsaved work stays until discard", async (t) => {
   assert.deepEqual(pc.ended, []);
   assert.equal((await call("close", { window, discard: true })).ok, true);
   assert.deepEqual(pc.ended, [100]);
+});
+
+test("a Studio that takes over 5 s to end is closed, not failed", async (t) => {
+  const { pc, call } = setup(t);
+  const { window } = await call("open");
+  pc.closesIn = 5_500; // a real place took over 5 s on 2026-12-28
+  assert.deepEqual(await call("close", { window }), { isError: false, ok: true, closed: window, free_slots: 3 });
+});
+
+test("a Studio that still hasn't ended is told as such and keeps its slot", async (t) => {
+  const { pc, call } = setup(t, { goneWaitMs: 20 });
+  const { window } = await call("open");
+  pc.closesIn = 60_000;
+  assert.match((await code(call("close", { window }), "CLOSE_FAILED")).error, /may still be closing/);
+  assert.equal((await call("windows")).free_slots, 2);
 });
 
 test("a window another session works in stays, with discard too; one's own doesn't", async (t) => {
