@@ -476,7 +476,8 @@ local function inputMarks(player: Player, guiName: string): any
     local function fade(target: any, seconds: number, wait: number?)
         tween(target, seconds, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad, wait)
         for _, line in target:GetDescendants() do
-            if line:IsA("UIStroke") then tween(line, seconds, { Transparency = 1 }, Enum.EasingStyle.Quad, wait) end
+            if line:IsA("UIStroke") then tween(line, seconds, { Transparency = 1 }, Enum.EasingStyle.Quad, wait)
+            elseif line:IsA("Frame") then tween(line, seconds, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad, wait) end
         end
         later(seconds + (wait or 0) + 0.05, function() target:Destroy() end)
     end
@@ -649,6 +650,84 @@ local function inputMarks(player: Player, guiName: string): any
             end
             lineBetween(dragLine, dragFrom :: Vector2, pos, px(5))
             point(pos)
+        end)
+    end
+
+    -- -- Fingers -- one pad for each that is down. Fingers down at the same time are linked with a "+", like keys
+    -- held together; taps one after another are numbered, like clicks.
+    type Finger = { pos: Vector2, from: Vector2, pad: any, path: any, links: { any }, alone: boolean, downAt: number }
+    local fingers: { [number]: Finger } = {}
+    local touched: { Finger } = {} -- those down, in the order they came
+    local function place(link: any)
+        local a: Vector2, b: Vector2 = link.a.pos, link.b.pos
+        lineBetween(link.line, a, b, px(4))
+        link.plus.Position = UDim2.fromOffset((a.X + b.X) / 2, (a.Y + b.Y) / 2)
+    end
+    local function linkUp(a: Finger, b: Finger)
+        local line = make("Frame", "Link", gui, { BackgroundColor3 = PAPER, ZIndex = 2 })
+        outline(line, INK, px(1.5))
+        local plus = make("Frame", "Together", gui, { Size = UDim2.fromOffset(px(24), px(24)), BackgroundColor3 = INK, ZIndex = 3 })
+        round(plus, -1)
+        outline(plus, PAPER, px(2))
+        make("Frame", "Bar", plus, { Size = UDim2.fromOffset(px(12), px(3)), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = PAPER })
+        make("Frame", "Bar", plus, { Size = UDim2.fromOffset(px(3), px(12)), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = PAPER })
+        local link = { a = a, b = b, line = line, plus = plus, over = false }
+        table.insert(a.links, link)
+        table.insert(b.links, link)
+        place(link)
+    end
+    -- a finger comes down, or moves on
+    function api.touch(id: number, pos: Vector2)
+        pcall(function()
+            local finger = fingers[id]
+            if finger then
+                finger.pos = pos
+                finger.pad.Position = UDim2.fromOffset(pos.X, pos.Y)
+                for _, link in finger.links do if not link.over then place(link) end end
+                if (pos - finger.from).Magnitude < px(8) then return end
+                if not finger.path then
+                    finger.path = make("Frame", "Path", gui, { BackgroundColor3 = PINK, ZIndex = 2 })
+                    round(finger.path, -1)
+                    outline(finger.path, PAPER, px(2))
+                end
+                lineBetween(finger.path, finger.from, pos, px(5))
+                return
+            end
+            local pad = make("Frame", "Finger", gui, { Size = UDim2.fromOffset(px(46), px(46)), Position = UDim2.fromOffset(pos.X, pos.Y), BackgroundColor3 = PINK, BackgroundTransparency = 0.35, ZIndex = 4 })
+            round(pad, -1)
+            outline(pad, INK, px(5))
+            local ring = make("Frame", "Edge", pad, { Size = UDim2.fromScale(1, 1), Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1 })
+            round(ring, -1)
+            outline(ring, PAPER, px(3))
+            round(make("Frame", "Point", pad, { Size = UDim2.fromOffset(px(9), px(9)), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = PAPER }), -1)
+            tween(make("UIScale", "Grow", pad, { Scale = 0.6 }), 0.12, { Scale = 1 }, Enum.EasingStyle.Back)
+            local new: Finger = { pos = pos, from = pos, pad = pad, path = nil, links = {}, alone = #touched == 0, downAt = os.clock() }
+            for _, other in touched do other.alone = false end
+            if #touched > 0 then linkUp(touched[#touched], new) end
+            fingers[id] = new
+            table.insert(touched, new)
+            ripple(pos)
+        end)
+    end
+    function api.lift(id: number)
+        pcall(function()
+            local finger = fingers[id]
+            if not finger then return end
+            fingers[id] = nil
+            table.remove(touched, table.find(touched, finger) :: number)
+            later(math.max(0, TAP - (os.clock() - finger.downAt)), function()
+                -- a tap by itself: its point stays, numbered when more follow
+                if finger.alone and not finger.path then markClick(finger.pos) end
+                fade(finger.pad, 0.35)
+                if finger.path then fade(finger.path, 0.35, 0.15) end
+                for _, link in finger.links do
+                    if not link.over then
+                        link.over = true
+                        fade(link.line, 0.35)
+                        fade(link.plus, 0.35)
+                    end
+                end
+            end)
         end)
     end
     function api.typed(text: string)

@@ -18,7 +18,7 @@ The same holds for `playtest run`'s `client_code`, which runs on the player's cl
 
 ## Phone first
 
-Over 90 % of players are on phones (iron rule, orchestrator § Global quality standards). Test as a phone player first: a phone screen size in the Device Simulator, touch input, the thumbstick and jump zones in play. A feature that only works with a keyboard or mouse fails. Report the phone result first.
+Over 90 % of players are on phones (iron rule, orchestrator § Global quality standards). Test as a phone player first: a phone screen size in the Device Simulator, touch input (`playtest input` `touch_tap`, `touch_down`/`touch_move`/`touch_up`, `pinch`), the thumbstick and jump zones in play: walk with one finger held while another taps the button under test. A feature that only works with a keyboard or mouse fails. Report the phone result first.
 
 ## Pick the check
 

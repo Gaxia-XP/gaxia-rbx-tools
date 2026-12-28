@@ -79,6 +79,44 @@ handlers.virtual_input = function(payload)
     end
     local keysDown: { [EnumItem]: boolean } = {}
     local buttonDown: { [EnumItem]: Vector2 } = {}
+    local touching: { [number]: Vector2 } = {}
+    local noTouch, touchedAny = false, false
+    -- Roblox's API pages don't describe SendTouch (2026-12-28), so it may change: say so plainly when it does.
+    local function sendTouch(i: number, id: number, state: Enum.UserInputState, pos: Vector2)
+        local sent, why = pcall(function() vi:SendTouch(id, state, pos) end)
+        if sent then return end
+        if string.find(tostring(why), "not a valid member", 1, true) then
+            noTouch = true
+            error(`step {i}: this Studio has no VirtualInput:SendTouch any more, so touch steps can't work until gaxia-rbx-tools is updated for it; mouse steps still do`, 0)
+        end
+        error(`step {i}: Studio refused the touch: {why}`, 0)
+    end
+    local function touchDown(i: number, id: number, pos: Vector2)
+        sendTouch(i, id, Enum.UserInputState.Begin, pos)
+        touching[id], touchedAny = pos, true
+        marks.touch(id, pos)
+    end
+    local function touchTo(i: number, id: number, pos: Vector2)
+        sendTouch(i, id, Enum.UserInputState.Change, pos)
+        touching[id] = pos
+        marks.touch(id, pos)
+    end
+    local function touchUp(i: number, id: number)
+        sendTouch(i, id, Enum.UserInputState.End, touching[id])
+        touching[id] = nil
+        marks.lift(id)
+    end
+    local function fingerOf(a: any, i: number, down: boolean): number
+        local id = if a.finger == nil then 1 else tonumber(a.finger)
+        if not id or id % 1 ~= 0 or id < 1 or id > 10 then error(`step {i}: finger is a whole number from 1 to 10`, 0) end
+        if (if touching[id] then true else false) ~= down then error(`step {i}: finger {id} is {if down then "not down; touch_down it first" else "already down"}`, 0) end
+        return id
+    end
+    local function freeFinger(): number
+        local id = 1
+        while touching[id] do id += 1 end
+        return id
+    end
     local started = os.clock()
     local deadline = started + 120
     local function pause(sec: number)
@@ -144,6 +182,59 @@ handlers.virtual_input = function(payload)
                 vi:SendMouseButton(to, btn, false, 0)
                 marks.release()
                 buttonDown[btn] = nil
+            elseif kind == "touch_tap" then
+                local points = if a.points == nil then { a } else a.points
+                if type(points) ~= "table" or #points < 1 or #points > 5 then error(`step {i}: points: give 1 to 5 of x and y, or gui`, 0) end
+                local at_once, ids = {}, {}
+                for _, p in points do table.insert(at_once, pointOf(p, i)) end
+                for _, pos in at_once do
+                    local id = freeFinger()
+                    touchDown(i, id, pos)
+                    table.insert(ids, id)
+                end
+                pause(math.max(0.05, tonumber(a.duration) or 0.08))
+                for _, id in ids do touchUp(i, id) end
+                task.wait(0.03)
+            elseif kind == "touch_down" then
+                touchDown(i, fingerOf(a, i, false), pointOf(a, i))
+            elseif kind == "touch_move" then
+                local id = fingerOf(a, i, true)
+                local from, to = touching[id], pointOf(a, i)
+                local seconds = math.clamp(tonumber(a.duration) or 0.3, 0, 10)
+                local steps = math.max(1, math.ceil(seconds / 0.03))
+                for k = 1, steps do
+                    pause(seconds / steps)
+                    touchTo(i, id, from:Lerp(to, k / steps))
+                end
+            elseif kind == "touch_up" then
+                touchUp(i, fingerOf(a, i, true))
+            elseif kind == "pinch" then
+                local times = tonumber(a.amount) or 2
+                if times < 0.1 or times > 10 or times == 1 then error(`step {i}: pinch amount is how many times as far apart the fingers end: 0.1 to 10, not 1`, 0) end
+                local far = math.min(view.X, view.Y) * 0.5
+                -- By default both fingers stay right of the lower left 40%: a finger that starts there is the
+                -- thumbstick's on a phone, and the camera then sees no pinch.
+                local middle = if a.gui ~= nil or a.x ~= nil then pointOf(a, i)
+                    else Vector2.new(math.max(view.X / 2, view.X * 0.4 + far / 2 + 12), view.Y / 2)
+                local first, last = if times > 1 then far / times else far, if times > 1 then far else far * times
+                local function points(apart: number): (Vector2, Vector2)
+                    return at(middle.X - apart / 2, middle.Y), at(middle.X + apart / 2, middle.Y)
+                end
+                local a1, b1 = points(first)
+                local one = freeFinger()
+                touchDown(i, one, a1)
+                local two = freeFinger()
+                touchDown(i, two, b1)
+                local seconds = math.clamp(tonumber(a.duration) or 0.4, 0.1, 10)
+                local steps = math.ceil(seconds / 0.03)
+                for k = 1, steps do
+                    pause(seconds / steps)
+                    local a2, b2 = points(first + (last - first) * k / steps)
+                    touchTo(i, one, a2)
+                    touchTo(i, two, b2)
+                end
+                touchUp(i, one)
+                touchUp(i, two)
             elseif kind == "type_text" then
                 local text = a.text
                 if type(text) ~= "string" or text == "" then error(`step {i}: type_text needs text`, 0) end
@@ -181,6 +272,7 @@ handlers.virtual_input = function(payload)
     -- never leave a key or button held, even after an error
     for kc in pairs(keysDown) do pcall(function() vi:SendKey(false, kc) end) end
     for btn, pos in pairs(buttonDown) do pcall(function() vi:SendMouseButton(pos, btn, false, 0) end) end
+    for id, pos in pairs(touching) do pcall(function() vi:SendTouch(id, Enum.UserInputState.End, pos) end) end
     marks.close(0.8)
     local result: { [string]: any } = {
         ok = ok,
@@ -189,7 +281,11 @@ handlers.virtual_input = function(payload)
         seconds = math.floor((os.clock() - started) * 100 + 0.5) / 100,
         view = { width = view.X, height = view.Y },
     }
+    if touchedAny and not UserInputService.TouchEnabled then
+        result.note = "This test has no touch screen: the touches arrive, but the game's thumbstick and mobile buttons aren't there. For those, set a phone in the Device Simulator before the test starts."
+    end
     if not ok then
+        if noTouch then result.code = "NO_TOUCH" end
         result.error = string.sub(tostring(err), 1, 500)
     end
     return result
