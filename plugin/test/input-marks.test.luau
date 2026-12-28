@@ -362,6 +362,46 @@ do
     click(700, 300)
     check("a double click says so", orders() == "x2", orders())
 end
+-- fingers: one pad each, linked while down together
+do
+    local marks = new()
+    marks.touch(1, Vector2.new(200, 500))
+    check("a finger has a pad on its point", #named(marks, "Finger") == 1 and named(marks, "Finger")[1].Position.X.Offset == 200 and #named(marks, "Link") == 0)
+    marks.touch(1, Vector2.new(200, 420))
+    local path = named(marks, "Path")[1]
+    check("its way is drawn from where it came down", named(marks, "Finger")[1].Position.Y.Offset == 420 and path ~= nil and path.Position.Y.Offset == 460)
+    marks.touch(2, Vector2.new(1000, 420))
+    check("a second one is linked with a plus", #named(marks, "Finger") == 2 and #named(marks, "Link") == 1 and #named(marks, "Together") == 1 and named(marks, "Together")[1].Position.X.Offset == 600)
+    marks.touch(1, Vector2.new(400, 420))
+    check("the link follows", named(marks, "Together")[1].Position.X.Offset == 700, named(marks, "Together")[1].Position.X.Offset)
+    marks.lift(2)
+    pass(1)
+    check("it leaves with the first to lift, the held one stays", #named(marks, "Finger") == 1 and #named(marks, "Link") == 0 and #named(marks, "Together") == 0)
+    marks.touch(2, Vector2.new(1000, 300))
+    marks.lift(2)
+    marks.lift(1)
+    pass(3)
+    check("then nothing is left", #named(marks, "Finger") == 0 and #named(marks, "Path") == 0 and #named(marks, "Link") == 0 and #named(marks, "Dot") == 0 and #named(marks, "Order") == 0)
+    for i = 1, 3 do
+        marks.touch(1, Vector2.new(i * 200, 300))
+        pass(0.08)
+        marks.lift(1)
+        pass(0.03)
+    end
+    pass(0.2)
+    local texts = {}
+    for _, tag in named(marks, "Order") do table.insert(texts, tag.Text) end
+    check("taps one after another are numbered, not linked", table.concat(texts, ",") == "1,2,3" and #named(marks, "Link") == 0, table.concat(texts, ","))
+    pass(3)
+    for i = 1, 3 do marks.touch(i, Vector2.new(i * 200, 300)) end
+    check("three at once have two links", #named(marks, "Together") == 2)
+    for i = 1, 3 do marks.lift(i) end
+    pass(0.25)
+    check("and no numbers", #named(marks, "Order") == 0 and #named(marks, "Dot") == 0)
+    marks.lift(7)
+    pass(2)
+    check("fingers leave no mark behind", #named(marks, "Together") == 0 and #named(marks, "Finger") == 0 and #named(marks, "Ring") == 0)
+end
 -- the drawn arrow: its tip is at the frame's corner, and it is ink there
 do
     local marks = new()

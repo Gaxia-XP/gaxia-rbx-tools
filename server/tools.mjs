@@ -611,7 +611,7 @@ const PLAYTEST = {
     "• start: begin a play test (`mode`); the character appears 1-3 s later. • stop: end this window's test (answers before it is gone).\n" +
     "• run: starts Play, runs `code`, stops, returns {success, value, error, logs, errors}. Players join after start: `Players:GetPlayers()[1] or Players.PlayerAdded:Wait()`. Set `timeout`; Studio answers nothing else while it runs. `client_code` also runs on the player's client → `client` {ok, value, error, logs}.\n" +
     "• console: recent output (in a test, its server's), or `clear` it (do that right before a test).\n" +
-    "• input: keys, mouse, text and wheel in the test's client (VirtualInput), shown on screen, max 120 s. Aim: `gui` or x/y (view screenshot px). No Esc/Tab/F9/chat.\n" +
+    "• input: keys, mouse, touch (several fingers), text and wheel in the test's client (VirtualInput), shown on screen, max 120 s. Aim: `gui` or x/y (view screenshot px). No Esc/Tab/F9/chat.\n" +
     "• player: live state of `player`: health, walk speed, position, velocity, leaderstats.\n" +
     "• move: Humanoid:Move the player (or `npc`) in world `direction`.\n" +
     "• walk: Edit mode only. In its own Play test, plan start (default spawn) → goal on course and drive the player's character within timeout. Returns reached, summary, per-move results. Supports trusses and Terrain water. If blocked, it uses nearby prompts and rides its moving platforms (flat tops, up to 6 attempts) (see tried). No conveyors, spinners or jump pads. engine=npc uses the legacy NPC pathfinder.\n" +
@@ -649,19 +649,21 @@ const PLAYTEST = {
         items: {
           type: "object",
           properties: {
-            type: { type: "string", enum: ["key_press", "key_hold", "key_down", "key_up", "mouse_click", "mouse_move", "mouse_drag", "type_text", "scroll", "wait"] },
+            type: { type: "string", enum: ["key_press", "key_hold", "key_down", "key_up", "mouse_click", "mouse_move", "mouse_drag", "touch_tap", "touch_down", "touch_move", "touch_up", "pinch", "type_text", "scroll", "wait"] },
             key: str("KeyCode name: W, One, Space, LeftShift, Up, E."),
-            duration: num("key_hold/wait seconds."),
-            gui: str("click/move/type_text/scroll: a GUI name or path under PlayerGui, instead of x/y."),
+            duration: num("Seconds."),
+            gui: str("GUI name or path under PlayerGui, instead of x/y."),
             text: str("type_text: text."),
-            amount: num("scroll: notches, + up."),
-            x: num("click/move x."),
-            y: num("click/move y."),
+            amount: num("scroll: notches, + up. pinch: spread, 2 = twice as far apart."),
+            x: num("Point x."),
+            y: num("Point y."),
             from_x: num("drag start x."),
             from_y: num("drag start y."),
             to_x: num("drag end x."),
             to_y: num("drag end y."),
             button: { type: "string", enum: ["left", "right", "middle"], description: "Default left." },
+            finger: num("touch_down/move/up: 1-10 (default 1)."),
+            points: objs("touch_tap: up to 5 {x, y} or {gui} at once."),
           },
           required: ["type"],
         },

@@ -32027,7 +32027,8 @@ local function inputMarks(player: Player, guiName: string): any
     local function fade(target: any, seconds: number, wait: number?)
         tween(target, seconds, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad, wait)
         for _, line in target:GetDescendants() do
-            if line:IsA("UIStroke") then tween(line, seconds, { Transparency = 1 }, Enum.EasingStyle.Quad, wait) end
+            if line:IsA("UIStroke") then tween(line, seconds, { Transparency = 1 }, Enum.EasingStyle.Quad, wait)
+            elseif line:IsA("Frame") then tween(line, seconds, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad, wait) end
         end
         later(seconds + (wait or 0) + 0.05, function() target:Destroy() end)
     end
@@ -32202,6 +32203,84 @@ local function inputMarks(player: Player, guiName: string): any
             point(pos)
         end)
     end
+
+    -- -- Fingers -- one pad for each that is down. Fingers down at the same time are linked with a "+", like keys
+    -- held together; taps one after another are numbered, like clicks.
+    type Finger = { pos: Vector2, from: Vector2, pad: any, path: any, links: { any }, alone: boolean, downAt: number }
+    local fingers: { [number]: Finger } = {}
+    local touched: { Finger } = {} -- those down, in the order they came
+    local function place(link: any)
+        local a: Vector2, b: Vector2 = link.a.pos, link.b.pos
+        lineBetween(link.line, a, b, px(4))
+        link.plus.Position = UDim2.fromOffset((a.X + b.X) / 2, (a.Y + b.Y) / 2)
+    end
+    local function linkUp(a: Finger, b: Finger)
+        local line = make("Frame", "Link", gui, { BackgroundColor3 = PAPER, ZIndex = 2 })
+        outline(line, INK, px(1.5))
+        local plus = make("Frame", "Together", gui, { Size = UDim2.fromOffset(px(24), px(24)), BackgroundColor3 = INK, ZIndex = 3 })
+        round(plus, -1)
+        outline(plus, PAPER, px(2))
+        make("Frame", "Bar", plus, { Size = UDim2.fromOffset(px(12), px(3)), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = PAPER })
+        make("Frame", "Bar", plus, { Size = UDim2.fromOffset(px(3), px(12)), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = PAPER })
+        local link = { a = a, b = b, line = line, plus = plus, over = false }
+        table.insert(a.links, link)
+        table.insert(b.links, link)
+        place(link)
+    end
+    -- a finger comes down, or moves on
+    function api.touch(id: number, pos: Vector2)
+        pcall(function()
+            local finger = fingers[id]
+            if finger then
+                finger.pos = pos
+                finger.pad.Position = UDim2.fromOffset(pos.X, pos.Y)
+                for _, link in finger.links do if not link.over then place(link) end end
+                if (pos - finger.from).Magnitude < px(8) then return end
+                if not finger.path then
+                    finger.path = make("Frame", "Path", gui, { BackgroundColor3 = PINK, ZIndex = 2 })
+                    round(finger.path, -1)
+                    outline(finger.path, PAPER, px(2))
+                end
+                lineBetween(finger.path, finger.from, pos, px(5))
+                return
+            end
+            local pad = make("Frame", "Finger", gui, { Size = UDim2.fromOffset(px(46), px(46)), Position = UDim2.fromOffset(pos.X, pos.Y), BackgroundColor3 = PINK, BackgroundTransparency = 0.35, ZIndex = 4 })
+            round(pad, -1)
+            outline(pad, INK, px(5))
+            local ring = make("Frame", "Edge", pad, { Size = UDim2.fromScale(1, 1), Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1 })
+            round(ring, -1)
+            outline(ring, PAPER, px(3))
+            round(make("Frame", "Point", pad, { Size = UDim2.fromOffset(px(9), px(9)), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = PAPER }), -1)
+            tween(make("UIScale", "Grow", pad, { Scale = 0.6 }), 0.12, { Scale = 1 }, Enum.EasingStyle.Back)
+            local new: Finger = { pos = pos, from = pos, pad = pad, path = nil, links = {}, alone = #touched == 0, downAt = os.clock() }
+            for _, other in touched do other.alone = false end
+            if #touched > 0 then linkUp(touched[#touched], new) end
+            fingers[id] = new
+            table.insert(touched, new)
+            ripple(pos)
+        end)
+    end
+    function api.lift(id: number)
+        pcall(function()
+            local finger = fingers[id]
+            if not finger then return end
+            fingers[id] = nil
+            table.remove(touched, table.find(touched, finger) :: number)
+            later(math.max(0, TAP - (os.clock() - finger.downAt)), function()
+                -- a tap by itself: its point stays, numbered when more follow
+                if finger.alone and not finger.path then markClick(finger.pos) end
+                fade(finger.pad, 0.35)
+                if finger.path then fade(finger.path, 0.35, 0.15) end
+                for _, link in finger.links do
+                    if not link.over then
+                        link.over = true
+                        fade(link.line, 0.35)
+                        fade(link.plus, 0.35)
+                    end
+                end
+            end)
+        end)
+    end
     function api.typed(text: string)
         pcall(note, "Typed", text)
     end
@@ -32315,6 +32394,44 @@ handlers.virtual_input = function(payload)
     end
     local keysDown: { [EnumItem]: boolean } = {}
     local buttonDown: { [EnumItem]: Vector2 } = {}
+    local touching: { [number]: Vector2 } = {}
+    local noTouch, touchedAny = false, false
+    -- Roblox's API pages don't describe SendTouch (2026-12-28), so it may change: say so plainly when it does.
+    local function sendTouch(i: number, id: number, state: Enum.UserInputState, pos: Vector2)
+        local sent, why = pcall(function() vi:SendTouch(id, state, pos) end)
+        if sent then return end
+        if string.find(tostring(why), "not a valid member", 1, true) then
+            noTouch = true
+            error(`step {i}: this Studio has no VirtualInput:SendTouch any more, so touch steps can't work until gaxia-rbx-tools is updated for it; mouse steps still do`, 0)
+        end
+        error(`step {i}: Studio refused the touch: {why}`, 0)
+    end
+    local function touchDown(i: number, id: number, pos: Vector2)
+        sendTouch(i, id, Enum.UserInputState.Begin, pos)
+        touching[id], touchedAny = pos, true
+        marks.touch(id, pos)
+    end
+    local function touchTo(i: number, id: number, pos: Vector2)
+        sendTouch(i, id, Enum.UserInputState.Change, pos)
+        touching[id] = pos
+        marks.touch(id, pos)
+    end
+    local function touchUp(i: number, id: number)
+        sendTouch(i, id, Enum.UserInputState.End, touching[id])
+        touching[id] = nil
+        marks.lift(id)
+    end
+    local function fingerOf(a: any, i: number, down: boolean): number
+        local id = if a.finger == nil then 1 else tonumber(a.finger)
+        if not id or id % 1 ~= 0 or id < 1 or id > 10 then error(`step {i}: finger is a whole number from 1 to 10`, 0) end
+        if (if touching[id] then true else false) ~= down then error(`step {i}: finger {id} is {if down then "not down; touch_down it first" else "already down"}`, 0) end
+        return id
+    end
+    local function freeFinger(): number
+        local id = 1
+        while touching[id] do id += 1 end
+        return id
+    end
     local started = os.clock()
     local deadline = started + 120
     local function pause(sec: number)
@@ -32380,6 +32497,59 @@ handlers.virtual_input = function(payload)
                 vi:SendMouseButton(to, btn, false, 0)
                 marks.release()
                 buttonDown[btn] = nil
+            elseif kind == "touch_tap" then
+                local points = if a.points == nil then { a } else a.points
+                if type(points) ~= "table" or #points < 1 or #points > 5 then error(`step {i}: points: give 1 to 5 of x and y, or gui`, 0) end
+                local at_once, ids = {}, {}
+                for _, p in points do table.insert(at_once, pointOf(p, i)) end
+                for _, pos in at_once do
+                    local id = freeFinger()
+                    touchDown(i, id, pos)
+                    table.insert(ids, id)
+                end
+                pause(math.max(0.05, tonumber(a.duration) or 0.08))
+                for _, id in ids do touchUp(i, id) end
+                task.wait(0.03)
+            elseif kind == "touch_down" then
+                touchDown(i, fingerOf(a, i, false), pointOf(a, i))
+            elseif kind == "touch_move" then
+                local id = fingerOf(a, i, true)
+                local from, to = touching[id], pointOf(a, i)
+                local seconds = math.clamp(tonumber(a.duration) or 0.3, 0, 10)
+                local steps = math.max(1, math.ceil(seconds / 0.03))
+                for k = 1, steps do
+                    pause(seconds / steps)
+                    touchTo(i, id, from:Lerp(to, k / steps))
+                end
+            elseif kind == "touch_up" then
+                touchUp(i, fingerOf(a, i, true))
+            elseif kind == "pinch" then
+                local times = tonumber(a.amount) or 2
+                if times < 0.1 or times > 10 or times == 1 then error(`step {i}: pinch amount is how many times as far apart the fingers end: 0.1 to 10, not 1`, 0) end
+                local far = math.min(view.X, view.Y) * 0.5
+                -- By default both fingers stay right of the lower left 40%: a finger that starts there is the
+                -- thumbstick's on a phone, and the camera then sees no pinch.
+                local middle = if a.gui ~= nil or a.x ~= nil then pointOf(a, i)
+                    else Vector2.new(math.max(view.X / 2, view.X * 0.4 + far / 2 + 12), view.Y / 2)
+                local first, last = if times > 1 then far / times else far, if times > 1 then far else far * times
+                local function points(apart: number): (Vector2, Vector2)
+                    return at(middle.X - apart / 2, middle.Y), at(middle.X + apart / 2, middle.Y)
+                end
+                local a1, b1 = points(first)
+                local one = freeFinger()
+                touchDown(i, one, a1)
+                local two = freeFinger()
+                touchDown(i, two, b1)
+                local seconds = math.clamp(tonumber(a.duration) or 0.4, 0.1, 10)
+                local steps = math.ceil(seconds / 0.03)
+                for k = 1, steps do
+                    pause(seconds / steps)
+                    local a2, b2 = points(first + (last - first) * k / steps)
+                    touchTo(i, one, a2)
+                    touchTo(i, two, b2)
+                end
+                touchUp(i, one)
+                touchUp(i, two)
             elseif kind == "type_text" then
                 local text = a.text
                 if type(text) ~= "string" or text == "" then error(`step {i}: type_text needs text`, 0) end
@@ -32417,6 +32587,7 @@ handlers.virtual_input = function(payload)
     -- never leave a key or button held, even after an error
     for kc in pairs(keysDown) do pcall(function() vi:SendKey(false, kc) end) end
     for btn, pos in pairs(buttonDown) do pcall(function() vi:SendMouseButton(pos, btn, false, 0) end) end
+    for id, pos in pairs(touching) do pcall(function() vi:SendTouch(id, Enum.UserInputState.End, pos) end) end
     marks.close(0.8)
     local result: { [string]: any } = {
         ok = ok,
@@ -32425,7 +32596,11 @@ handlers.virtual_input = function(payload)
         seconds = math.floor((os.clock() - started) * 100 + 0.5) / 100,
         view = { width = view.X, height = view.Y },
     }
+    if touchedAny and not UserInputService.TouchEnabled then
+        result.note = "This test has no touch screen: the touches arrive, but the game's thumbstick and mobile buttons aren't there. For those, set a phone in the Device Simulator before the test starts."
+    end
     if not ok then
+        if noTouch then result.code = "NO_TOUCH" end
         result.error = string.sub(tostring(err), 1, 500)
     end
     return result

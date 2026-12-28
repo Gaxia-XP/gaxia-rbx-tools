@@ -63,6 +63,9 @@ export function coerceProps(obj) {
   return out;
 }
 
+// Seconds a `playtest input` step takes without a `duration` (plugin/src/virtual-input.lua).
+const INPUT_SECONDS = { wait: 0.5, key_hold: 0.5, mouse_drag: 0.3, touch_move: 0.3, pinch: 0.4 };
+
 /**
  * Per-tool wall-clock timeout (ms). Tools that forward their own `timeout`/`duration`
  * to the plugin get that budget + slack; everything else uses the 30s default.
@@ -97,9 +100,9 @@ export function toolTimeoutMs(name, args) {
       budget = secs(args.duration, 10) * 1000 + SLACK_MS;
       break;
     case "virtual_input": {
-      // The plugin stops itself at 120 s: each step's duration plus a little for clicks and drags.
+      // The plugin stops itself at 120 s: each step's duration (or its default) plus a little for clicks and drags.
       const steps = Array.isArray(args.actions) ? args.actions : [];
-      const total = steps.reduce((sum, a) => sum + (Number(a?.duration) > 0 ? Number(a.duration) : 0) + 0.2
+      const total = steps.reduce((sum, a) => sum + (Number(a?.duration) > 0 ? Number(a.duration) : INPUT_SECONDS[a?.type] ?? 0) + 0.2
         + (a?.type === "scroll" ? Math.min(50, Math.abs(Number(a.amount) || 1)) * 0.05 : 0), 0);
       budget = Math.min(120, total) * 1000 + SLACK_MS;
       break;

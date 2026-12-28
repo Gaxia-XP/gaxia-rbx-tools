@@ -354,6 +354,11 @@ export const chunks = {
   ].join("\n"),
   // the keycaps and the cursor `playtest input` draws.
   marks: () => [read(join(here, "mocks.luau")), section("Input marks", "virtual_input"), read(join(here, "input-marks.test.luau"))].join("\n"),
+  // `playtest input`'s touch steps: what reaches VirtualInput, and what is said when it can't.
+  touch: () => [read(join(here, "mocks.luau")), [
+    "local handlers: any, Players: any, RunService: any, inputMarks: any = {}, nil, nil, nil",
+    "Enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function(_, name) return name end }) end }) :: any",
+  ].join("\n"), section("virtual_input", "Client relay"), read(join(here, "touch-input.test.luau"))].join("\n"),
   // mesh kit: the geometry behind the mesh tool; the same chunk minus the mocks runs inside Studio.
   mesh: () => [read(join(here, "mocks.luau")), section("Mesh kit", "Mesh handlers"), read(join(here, "mesh.test.luau"))].join("\n"),
   // creature examples: each runs through the plugin's own `run` op, then the
