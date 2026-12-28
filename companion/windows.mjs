@@ -50,13 +50,15 @@ const studioEnv = () => Object.fromEntries(Object.entries(process.env).filter(([
 export const windowsSystem = {
   /**
    * Start `exe`: { pid, started }. Start-Process, not spawn: Studio must not be a child of
-   * this program, which the installer may end together with its children.
+   * this program, which the installer may end together with its children. It starts in its
+   * own folder: Windows can't remove a folder that a running program works in, and this
+   * program's is the version folder that the next install removes.
    */
   async start(exe, args) {
     const line = args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(" ");
     const out = await powershell(
-      "$ErrorActionPreference='Stop'; $p = Start-Process -FilePath $env:GAXIA_EXE -ArgumentList $env:GAXIA_ARGS -PassThru; \"$($p.Id) $($p.StartTime.ToFileTimeUtc())\"",
-      { ...studioEnv(), GAXIA_EXE: exe, GAXIA_ARGS: line },
+      "$ErrorActionPreference='Stop'; $p = Start-Process -FilePath $env:GAXIA_EXE -ArgumentList $env:GAXIA_ARGS -WorkingDirectory $env:GAXIA_CWD -PassThru; \"$($p.Id) $($p.StartTime.ToFileTimeUtc())\"",
+      { ...studioEnv(), GAXIA_EXE: exe, GAXIA_ARGS: line, GAXIA_CWD: dirname(exe) },
     );
     const [, pid, started] = /^(\d+) (\d+)\s*$/.exec(out) ?? [];
     if (!pid) throw new Error("Start-Process gave no process");
