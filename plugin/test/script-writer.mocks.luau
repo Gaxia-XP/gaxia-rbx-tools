@@ -8,6 +8,9 @@ local os = {
     clock = function()
         return now
     end,
+    time = function()
+        return 1
+    end,
 }
 local task = {
     -- Runs `fn` at once; a coroutine that yields (a hung UpdateSourceAsync) just stays suspended.
@@ -34,6 +37,9 @@ local function fakeScript(path: string, source: string, open: boolean?): any
     end
     function s:GetFullName(): string
         return path
+    end
+    function s:IsDescendantOf(): boolean
+        return s.Parent ~= nil
     end
     scripts[path] = s
     return s
