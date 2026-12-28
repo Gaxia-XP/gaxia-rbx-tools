@@ -393,7 +393,7 @@ const failed = (result) => new Error(`nothing was built: ${saidOf(result).replac
  */
 export function pageId(page) {
   const file = realpathSync.native(page);
-  const home = realpathSync.native(homedir());
+  const home = existsSync(homedir()) ? realpathSync.native(homedir()) : null;
   const isRepo = (folder) => folder !== home && existsSync(join(folder, ".git"));
   let root = dirname(file);
   while (!isRepo(root) && dirname(root) !== root) root = dirname(root);

@@ -318,6 +318,10 @@ test("a repository of the user's whole home folder isn't a page's: its folders a
   os.homedir = () => home;
   syncBuiltinESMExports();
   assert.match(pageId(join(home, "Documents", "shop.html")), /^shop\.html \([\da-f]{8}\)$/);
+  // A user without one.
+  os.homedir = () => join(home, "gone");
+  syncBuiltinESMExports();
+  assert.equal(pageId(join(home, "Documents", "shop.html")), "Documents/shop.html");
 });
 
 test("a GUI that was made from another page is refused, and both pages are named", { skip }, async () => {
