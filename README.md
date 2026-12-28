@@ -230,6 +230,8 @@ Cloud sessions can use Blender on that PC too, and send the models into Studio: 
 
 Cloud sessions can also run PowerShell commands on that PC with the `shell` tool, but only after you turn it on there: run the installed copy's `companion\install.mjs allow-shell` and type yes. A cloud session can then do everything you can do on that PC, without asking before each command. Every command is written to `%LOCALAPPDATA%\Roblox-MCP\shell.log`; `deny-shell` or Disconnect ends what runs and turns it off. See the [design](docs/superpowers/specs/2026-12-22-companion-shell-design.md).
 
+Cloud sessions can open Studio on that PC by themselves too: a place by its id, a blank Baseplate, or a place file sent from the cloud session's own machine. At most 3 windows that they opened run at once; yours don't count and they can't close yours. A window that may hold unsaved work closes only after you agree to lose it. See [Studio windows](server/cloud/README.md#studio-windows).
+
 Run the install in a PowerShell you open from the Start menu, outside the Claude desktop app: not in the app's Terminal tab, and not by Claude. Programs the app starts see a private copy of `%LOCALAPPDATA%` and of part of `HKCU`, so the companion installed from there may never start.
 
 ```powershell

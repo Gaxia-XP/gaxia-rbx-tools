@@ -2,6 +2,7 @@
 // app with a memory store, the real link (companion/link.mjs), and fake child servers.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import http from "node:http";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -38,7 +39,7 @@ async function until(check, what, ms = 8000) {
 
 // ── the pieces ──
 
-async function startCloud(t, { clock = { ahead: 0 }, ...companionOptions } = {}) {
+async function startCloud(t, { clock = { ahead: 0 }, uploadIdleMs, ...companionOptions } = {}) {
   const store = createMemoryStore();
   await store.upsertUser({ id: OWNER, name: "Maker" }, Date.now());
   await store.addClient({ client_id: "test", secret_hash: "x", name: "Claude", redirect_uris: [] }, Date.now());
@@ -50,7 +51,7 @@ async function startCloud(t, { clock = { ahead: 0 }, ...companionOptions } = {})
     store, publicUrl: base, cookieSecret: COOKIE_SECRET, roblox: {}, allowedUserIds: new Set([OWNER]),
     now: () => Date.now() + clock.ahead, log: (line) => logs.push(line),
     relayOptions: { pollHoldMs: 100, controlHoldMs: 100 },
-    companionOptions: { pollHoldMs: 100, ...companionOptions },
+    companionOptions: { pollHoldMs: 100, ...companionOptions }, uploadIdleMs,
   });
   t.after(async () => {
     await app.close();
@@ -85,11 +86,11 @@ const textResult = (value) => ({ content: [{ type: "text", text: JSON.stringify(
 /** The companion's program: the real link, with children that are MCP servers in this process. `serve(params, child)` answers a call. */
 async function startPc(t, { app, base }, device, { serve = ({ name }) => textResult({ did: name }), version = SERVER_VERSION, ...options } = {}) {
   const children = [];
-  const spawnChild = ({ server, session, client, onMessage, onExit }) => {
+  const spawnChild = ({ server, session, identity, client, onMessage, onExit }) => {
     const mcp = new Server({ name: "fake", version: "1.0.0" }, { capabilities: { tools: {} } });
     const transport = { start: async () => {}, send: async (message) => onMessage(message), close: async () => transport.onclose?.() };
     const child = {
-      server, session, client, mcp, calls: [], cancelled: 0, stopped: false,
+      server, session, identity, client, mcp, calls: [], cancelled: 0, stopped: false,
       send: (message) => transport.onmessage(message),
       stop: async () => { child.stopped = true; await mcp.close(); },
       die: () => { child.stopped = true; onExit({ code: 1, signal: null, stderr: "" }); },
@@ -613,4 +614,109 @@ test("the shell goes only to a companion that knows it", async (t) => {
   const now = await paired(t, { version: "8.13.0" });
   assert.deepEqual(json(await (await connect(t, now.cloud)).call("shell", { action: "output" })), { did: "shell" });
   assert.equal(now.children[0].server, "shell");
+});
+
+// ── Studio windows and place files ──
+
+const RBXL = Buffer.concat([Buffer.from("<roblox!\x89\xff\r\n\x1a\n", "latin1"), Buffer.alloc(2000, 7)]);
+const put = (url, body) => fetch(url, { method: "PUT", body });
+
+test("the studio tool has the window actions only with a companion", async (t) => {
+  const cloud = await startCloud(t);
+  await pair(cloud, "studio", "Studio PC");
+  const { client } = await connect(t, cloud);
+  const now = async () => enumOf((await client.listTools()).tools, "studio");
+  assert.ok(!(await now()).some((a) => ["open", "close", "windows", "upload"].includes(a)));
+  await pair(cloud, "companion");
+  assert.deepEqual((await now()).slice(-4), ["open", "close", "windows", "upload"]);
+});
+
+test("open runs in the companion's own channel, then the session joins that Studio", async (t) => {
+  const serve = ({ arguments: a }, child) => textResult(child.server === "windows"
+    ? (a.action === "open" ? { ok: true, window: "w1", studio: "studio-9" } : { did: a.action })
+    : { ok: true, did: a.action });
+  const { children, cloud } = await paired(t, { serve, version: "8.20.0" });
+  const { call } = await connect(t, cloud);
+  assert.deepEqual(json(await call("studio", { action: "open" })), { ok: true, window: "w1", studio: "studio-9", joined: true });
+  assert.deepEqual(children.map((c) => c.server), ["windows", "roblox"]);
+  assert.deepEqual(children[1].calls, [{ name: "studio", arguments: { action: "join", studio: "studio-9" } }]);
+  assert.deepEqual(json(await call("studio", { action: "windows" })), { did: "windows" });
+  assert.deepEqual(json(await call("studio", { action: "close", window: "w1" })), { did: "close" });
+  assert.equal(children[1].calls.length, 1);
+  assert.deepEqual(commands(cloud).map((row) => row.command ?? row.type ?? row.detail).filter(Boolean).length, 3);
+});
+
+test("an open that failed or still connects joins nothing; a failed join is told", async (t) => {
+  let opened = { error: "full", code: "SLOTS_FULL" };
+  const serve = (_params, child) => (child.server === "windows" ? { ...textResult(opened), isError: !!opened.error } : { ...textResult({ error: "gone", code: "X" }), isError: true });
+  const { children, cloud } = await paired(t, { serve, version: "8.20.0" });
+  const { call } = await connect(t, cloud);
+  assert.equal(json(await call("studio", { action: "open" })).code, "SLOTS_FULL");
+  opened = { ok: true, window: "w", connecting: true };
+  assert.deepEqual(json(await call("studio", { action: "open" })), opened);
+  assert.equal(children.length, 1);
+  opened = { ok: true, window: "w", studio: "s" };
+  assert.deepEqual(json(await call("studio", { action: "open" })), { ...opened, joined: false, join_error: "gone" });
+});
+
+test("an older companion is told to update instead of waiting", async (t) => {
+  const { children, cloud } = await paired(t, { version: "8.19.0" });
+  const { call } = await connect(t, cloud);
+  assertError(await call("studio", { action: "open" }), "COMPANION_OUTDATED", BLENDER_TEXT.COMPANION_OUTDATED);
+  assert.equal(children.length, 0);
+});
+
+test("a place file goes up a link once and only its own session's PC gets it", async (t) => {
+  const { cloud, device, children } = await paired(t, { version: "8.20.0" });
+  const { call } = await connect(t, cloud);
+  const link = json(await call("studio", { action: "upload", file: "arena.rbxl" }));
+  assert.equal(link.file, "arena");
+  assert.ok(link.curl.includes(link.url));
+  const sent = await put(link.url, RBXL);
+  assert.equal(sent.status, 200);
+  const { sha256 } = await sent.json();
+  assert.equal(sha256, createHash("sha256").update(RBXL).digest("hex"));
+  assert.equal((await put(link.url, RBXL)).status, 404, "once");
+
+  await call("studio", { action: "windows" });
+  const { identity } = children[0];
+  const get = (token, body) => fetch(`${cloud.base}/companion/place`, { method: "POST", headers: { "x-mcp-token": token, "content-type": "application/json" }, body: JSON.stringify(body) });
+  const got = await get(device.token, { session: identity, name: "arena" });
+  assert.equal(got.status, 200);
+  assert.equal(got.headers.get("x-sha256"), sha256);
+  assert.deepEqual(Buffer.from(await got.arrayBuffer()), RBXL);
+  assert.equal((await get(device.token, { session: "another", name: "arena" })).status, 404);
+  assert.equal((await get("wrong", { session: identity, name: "arena" })).status, 401);
+  cloud.clock.ahead += 31 * 60_000;
+  assert.equal((await get(device.token, { session: identity, name: "arena" })).status, 404, "kept 30 minutes");
+});
+
+test("upload refuses a path, a file that is no place, one too large, and an old link", async (t) => {
+  const { cloud } = await paired(t);
+  const { call } = await connect(t, cloud);
+  const link = async () => json(await call("studio", { action: "upload", file: "a" })).url;
+  for (const file of ["C:/a.rbxl", "../a", "", undefined]) assert.equal(json(await call("studio", { action: "upload", file })).code, "BAD_ARGUMENT");
+  assert.equal((await put(await link(), "MZ")).status, 400);
+  assert.equal((await put(await link(), "<roblox version=\"4\"></roblox>")).status, 200);
+  assert.equal((await put(await link(), Buffer.alloc(50 * 1024 * 1024 + 1))).status, 413);
+  const old = await link();
+  cloud.clock.ahead += 11 * 60_000;
+  assert.equal((await put(old, RBXL)).status, 404);
+  assert.equal((await fetch(await link())).status, 404, "GET");
+});
+
+test("a stalled upload gives way: another waits, then goes through", async (t) => {
+  const { cloud } = await paired(t, undefined, { uploadIdleMs: 300 });
+  const { call } = await connect(t, cloud);
+  const link = async () => json(await call("studio", { action: "upload", file: "a" })).url;
+  const stalled = http.request(await link(), { method: "PUT", headers: { "transfer-encoding": "chunked" } });
+  const status = new Promise((resolve) => stalled.on("response", (res) => { res.resume(); resolve(res.statusCode); }));
+  stalled.on("error", () => {});
+  t.after(() => stalled.destroy());
+  stalled.write(RBXL);
+  await sleep(100);
+  const waiting = await link();
+  assert.equal((await put(waiting, RBXL)).status, 503);
+  assert.equal(await status, 408);
+  assert.equal((await put(waiting, RBXL)).status, 200, "a refused try keeps the link");
 });
