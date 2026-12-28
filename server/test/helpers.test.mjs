@@ -127,6 +127,14 @@ test("coerceProps: nested objects are not recursively coerced (shallow)", () => 
 
 // ── toolTimeoutMs ──
 
+test("toolTimeoutMs: input steps without a duration count the plugin's default", () => {
+  const budget = (type, extra = {}) => toolTimeoutMs("virtual_input", { actions: Array.from({ length: 200 }, () => ({ type, ...extra })) });
+  // 200 pinches of 0.4 s take at least 80 s in the plugin
+  for (const type of ["pinch", "touch_move", "mouse_drag", "wait", "key_hold"]) assert.ok(budget(type) >= 100_000, `${type}: ${budget(type)}`);
+  assert.ok(budget("pinch", { duration: 0.1 }) < budget("pinch"));
+  assert.ok(budget("pinch", { duration: 10 }) <= 120_000 + 60_000);
+});
+
 test("toolTimeoutMs: default tools -> 30s", () => {
   assert.equal(toolTimeoutMs("create_part", {}), 30_000);
   assert.equal(toolTimeoutMs("run_luau", {}), 30_000);
