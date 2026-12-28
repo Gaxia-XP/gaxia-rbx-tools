@@ -431,7 +431,7 @@ test("a live text that breaks where it has no space is one label with a line bre
 test("a text that the desktop page breaks in other places, at no space, is listed with its letters' size there", { skip }, async () => {
   const word = "\u0e23\u0e49\u0e32\u0e19";
   const css = fontFace("Kanit");
-  // Its width is in words, so any font does.
+  // Its width is in words, so any font breaks it alike.
   const info = (words, size, { attrs = "data-live", h = 4 * size, text = word.repeat(5) } = {}) => `<div data-ui="Info" ${attrs} style="left:20px;top:20px;width:calc(var(--word) * ${words * size});height:${h}px;font:400 ${size}px/1.6 Kanit">${text}</div>`;
   await page.goto(pathToFileURL(pageWith(`<i data-ui="Word" style="font:400 100px/1 Kanit">${word}</i>`, css)).href);
   const wide = await page.eval("document.querySelector('[data-ui=Word]').getBoundingClientRect().width / 100");
@@ -446,7 +446,8 @@ test("a text that the desktop page breaks in other places, at no space, is liste
     const [s, [line, ...more]] = await said(info(4.5, 20, { attrs }), info(3.5, 40, { attrs }));
     const [, there, built] = /^its lines break in other places on the desktop page: its letters are (\d+) px there and (\d+) px built$/.exec(line?.what) ?? [];
     assert.deepEqual([more, line?.element, line?.todo, there], [[], "Info", todo, "40"], `${attrs} ${JSON.stringify(s.listed)}`);
-    assert.ok(built >= 32 && built <= 37, `${attrs} ${built}`);
+    // About 35, and 31 to 33 for a label a line: its part in px is less of a font with wider letters, as on Linux.
+    assert.ok(built >= 30 && built <= 37, `${attrs} ${built}`);
     assert.ok(s.listed.every(({ what }) => !what.startsWith(LOOKS)), attrs);
   }
   // In a block, whose text has the block's share, and in another number of lines.
