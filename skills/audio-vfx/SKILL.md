@@ -51,7 +51,7 @@ Create the groups once and route every Sound into one:
 
 ## 5. Sound patterns
 
-- **Music**: looped, in SoundService, group Music. Switch tracks by tweening `Volume` down/up over 1–2 s.
+- **Music**: from a client script, `Gaxia.Sound.PlayMusic("rbxassetid://<id>", 1, { volume = 0.4, PlaybackSpeed = 1.1 })` loops the track, fades the old one out and the new one in, and keeps this track's own volume (for a file that is louder than the others) and speed. Add `SoundGroup = game:GetService("SoundService").Music` to the table to keep it in the Music group of §3. The player's setting is `Gaxia.Sound.SetCategoryVolume("music", v)`. A Gaxia older than bundle `1.0.0+2c57923` ignores the third argument without an error: check first (`gaxia-packages` §1). By hand: looped, in SoundService, group Music; switch tracks by tweening `Volume` down/up over 1–2 s.
 - **One-shots**: clone the sound a few times once, then play the clones in turn with a small pitch change, so rapid repeats overlap and never sound identical, and nothing is created per play:
   ```luau
   local nextVoice = 1
@@ -81,6 +81,7 @@ Create the groups once and route every Sound into one:
 - `properties` overrides every emitter, light, beam, or trail in the effect that has the property: `Color` (use the game's palette: `"#FFD54A"` or `["#FFF6C8", "#FFD54A"]`), `Rate`, `Lifetime`, `Speed`, `LightEmission` (1 = glow), `LightInfluence` (0 = ignores scene light), plus `scale` to resize sizes and speeds together.
 - Presets use Roblox's built-in particle textures. For a distinctive look, set `Texture` to an image id from the user, the Creator Store, or your own sprite (draw it with `design sketch`, then `asset upload`).
 - **Pixel-art effects from the pixelfx library, or written in its style (a sprite sheet on an `ImageLabel` or a particle flipbook):** the main session loads `pixel-fx` and runs its CLI; you place and tune the result (its `references/carriers.md` has the recipe and sizes). Hand-drawn or protex textures go to `roblox-vfx-art`, multi-layer composed effects to `roblox-vfx-compose` (a pixel-fx flipbook can be one layer via `--compose-manifest`, which carries only the texture id: copy the rest of the recipe and set `FlipbookBlendFrames` false as pixel-fx `SKILL.md` §4 says).
+- **Words and landing rings** (no preset, no asset): `Gaxia.Effects.ShowWord("BONK!", head)` pops up, floats and fades; `Gaxia.Effects.ShowLanding(point, seconds, { Radius = 5 })` is a ring on the ground that closes at the moment of landing. Client only, for smooth cartoon styles; the example is `gaxia-packages/playbooks/game/dash-and-cartoon-effects.md`. A Gaxia older than bundle `1.0.0+2c57923` lacks both (`gaxia-packages` §1): build a BillboardGui, or a flat ring that shrinks over the same `seconds`.
 - **Bursts show nothing until emitted.** Preview: `vfx emit paths=[…]`, then `view screenshot` immediately.
 - **Templates**: `template: true` stores the effect in `ReplicatedStorage.VFX.<Name>` for scripts to clone; burst emitters carry an `EmitCount` attribute.
 

@@ -68,6 +68,8 @@ Windows open with a 0.2–0.3 s transition; one that snaps open feels broken.
 
 Damage numbers and health bars are BillboardGuis on the target. Set `MaxDistance` so far-away ones stop drawing; hundreds that are always on cost real frame time. Sizing them in studs vs pixels is in `roblox-dev` `references/gameplay-and-ui.md`.
 
+A short word or number that pops up and fades ("+10", "BONK!") is one call from a client script: `Gaxia.Effects.ShowWord("+10", character.Head)` (letters, outline, size and time are options; Thai works). Build your own where the place's Gaxia lacks it (`gaxia-packages` §1), for many numbers a second (pool them), and in pixel style.
+
 ## Review flags
 
 - **One source of truth per screen.** Static layout lives as instances (or a StyleSheet tree); dynamic lists are code from a template. A screen that is half hand-edited and half built in code drifts, and every edit becomes a hunt.

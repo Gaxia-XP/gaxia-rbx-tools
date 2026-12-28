@@ -83,6 +83,7 @@ Principles, and how to key them:
 - **Holds**: repeat a pose for 0.1–0.2 s (two identical keys) so it reads; add a tiny drift so it doesn't freeze.
 - **Weight**: heavy = longer anticipation, faster impact, longer recovery. Light = quick and bouncy.
 - **Context**: cartoon games exaggerate (bigger angles, squash via crouch, Elastic landings); realistic games keep angles modest and add secondary motion.
+- **Squash and wobble with no rig** (a prop that lands, a pickup, a jelly): code, not keyframes. `Gaxia.Spring.Bouncy(0, 3, 0.25)` on the client: `Impulse` on the hit, `Update(dt)` every frame, and scale by the value (example in `gaxia-packages/playbooks/game/dash-and-cartoon-effects.md`). `Spring.new` never overshoots. A Gaxia older than bundle `1.0.0+2c57923` has no `Bouncy`: tween with `Elastic`.
 
 Starting points (seconds at 1× speed, WalkSpeed 16):
 
