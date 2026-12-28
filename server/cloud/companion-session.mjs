@@ -121,7 +121,7 @@ export function createCompanionSession({ relay, deviceId, deviceName, server, se
   /** Whether the PC refused a call that this cloud's own policy lets through. */
   function refusedByOlder({ name, arguments: args }, result, serverName) {
     if (!result.isError || !checkCall(serverName, name, args).ok) return false;
-    try { return JSON.parse(result.content[0].text).code === "FILES_OFF"; } catch { return false; }
+    try { return JSON.parse(result.content[0].text).code === (serverName === "shell" ? "ACTION_UNKNOWN" : "FILES_OFF"); } catch { return false; }
   }
 
   function dress({ name, arguments: args }, result) {
@@ -133,6 +133,7 @@ export function createCompanionSession({ relay, deviceId, deviceName, server, se
         info.hint = [info.hint, versionHint("companion", version, SERVER_VERSION)].filter(Boolean).join(" ");
       });
     }
+    if (name === "shell") return result; // a picture of the PC gets no link
     const gif = gifIn(result);
     return gif ? editJson(result, (info) => { info.gif = saveGif(gif); }) : result;
   }

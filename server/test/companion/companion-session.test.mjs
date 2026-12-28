@@ -616,6 +616,15 @@ test("the shell goes only to a companion that knows it", async (t) => {
   assert.equal(now.children[0].server, "shell");
 });
 
+test("a shell picture reaches the chat, a GIF without a link; an older companion doesn't know the action", async () => {
+  const gif = { type: "image", data: Buffer.from("GIF89a").toString("base64"), mimeType: "image/gif" };
+  const answer = (result) => scripted(({ id }, channel) => channel.onmessage({ jsonrpc: "2.0", id, result })).session.callTool({ params: { name: "shell", arguments: { action: "picture", path: "C:/a.gif" } } });
+  const shown = { content: [...textResult({ path: "C:/a.gif" }).content, gif] };
+  assert.deepEqual(await answer(shown), shown);
+  assertError(await answer({ isError: true, ...textResult({ error: "This is not a known action.", code: "ACTION_UNKNOWN" }) }), "COMPANION_OUTDATED", BLENDER_TEXT.COMPANION_OUTDATED);
+  assert.equal(json(await answer({ isError: true, ...textResult({ error: "off", code: "SHELL_OFF" }) })).code, "SHELL_OFF");
+});
+
 // ── Studio windows and place files ──
 
 const RBXL = Buffer.concat([Buffer.from("<roblox!\x89\xff\r\n\x1a\n", "latin1"), Buffer.alloc(2000, 7)]);
