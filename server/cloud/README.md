@@ -36,7 +36,8 @@ local session's `studio lease` does not hold back a cloud client.
 `shell` runs PowerShell commands on the PC for cloud sessions. It is off (`SHELL_OFF`) until the person at that PC runs
 `allow-shell` of the installed companion and types yes; `deny-shell` or a revoke turns it off and ends what runs. While
 it is on, whoever controls the account or this server controls that PC's files, and the limits below can be got around.
-Commands are logged on the PC only (`%LOCALAPPDATA%\Roblox-MCP\shell.log`); the audit here has `shell run` and no more.
+`shell picture` shows a picture file of the PC in the chat, large ones as a smaller copy.
+Commands and pictures are logged on the PC only (`%LOCALAPPDATA%\Roblox-MCP\shell.log`); the audit here has `shell run` and no more.
 Rules and limits: `docs/superpowers/specs/2026-12-22-companion-shell-design.md`.
 
 ## Studio windows

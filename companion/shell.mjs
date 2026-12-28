@@ -7,7 +7,7 @@
  * Off until allow-shell on this PC. The switch holds a hash of the device token it was
  * given for, so another pairing never finds it on.
  */
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -18,6 +18,7 @@ import { SHELL_LIMITS, SHELL_TOOLS } from "../server/shell-tool.mjs";
 import { steadyClock } from "./clock.mjs";
 
 const HOST = fileURLToPath(new URL("./shell-host.ps1", import.meta.url));
+const PICTURE = fileURLToPath(new URL("./shell-picture.ps1", import.meta.url));
 const FIRST_LINE_MAX = 2_000;
 const PIPES_WAIT_MS = 2_000; // a program outside the job may hold them open
 const TICK_MS = 1_000;
@@ -25,7 +26,7 @@ const MINUS_ONE = 0xffffffff;
 const MINUS_ONE_NOTE = "exit_code is -1. A program gets that too when Select-Object -First or -Index ends it early: tell from the output whether it failed.";
 const SAVE_AGAIN_MS = 10_000;
 const LIST_TEXT = 200; // of a command and of its folder, in the list of commands
-const CWD_MAX = 1_000;
+const PATH_MAX = 1_000;
 const LOG_HALF_BYTES = 5 * 1024 * 1024; // of the log and of the older half beside it
 
 /** Set for every command, so that install.mjs knows it was started by one. */
@@ -68,13 +69,35 @@ export function shellLog(file) {
   };
 }
 
+const WINDOWS = process.env.SystemRoot || "C:\\Windows";
+const POWERSHELL = join(WINDOWS, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+const FILE_ARGS = ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"];
+
 function startHost({ cwd }) {
-  const windows = process.env.SystemRoot || "C:\\Windows";
-  const exe = join(windows, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-  const args = ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", HOST, "-CompanionPid", String(process.pid), "-Folder", cwd];
+  const args = [...FILE_ARGS, HOST, "-CompanionPid", String(process.pid), "-Folder", cwd];
   // The host goes to `cwd` itself: a network folder that doesn't answer would hold up this whole program.
-  return spawn(exe, args, { cwd: windows, env: commandEnv(), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  return spawn(POWERSHELL, args, { cwd: WINDOWS, env: commandEnv(), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
 }
+
+/** What shell-picture.ps1 says of the file: its facts and the picture in base64, or { problem }. */
+function readPicture(path, signal) {
+  const { pictureBytes, pictureSide, pictureFileBytes, pictureMs } = SHELL_LIMITS;
+  const args = [...FILE_ARGS, PICTURE, "-Path", path, "-MaxBytes", pictureBytes, "-MaxSide", pictureSide, "-MaxFileBytes", pictureFileBytes].map(String);
+  return new Promise((resolve, reject) => {
+    execFile(POWERSHELL, args, { cwd: WINDOWS, env: commandEnv(), windowsHide: true, timeout: pictureMs, maxBuffer: 16 * 1024 * 1024, signal }, (e, stdout) => {
+      if (e) return reject(e);
+      const [facts, data] = stdout.split(/\r?\n/);
+      try { resolve({ ...JSON.parse(facts), data }); } catch (error) { reject(error); }
+    });
+  });
+}
+
+const PICTURE_PROBLEMS = {
+  elevated: ["ELEVATED", "The companion on this PC runs with administrator rights, so it reads no picture. Start it without them."],
+  missing: ["NOT_FOUND", "No file is at `path` on the PC, or this Windows user can't read it."],
+  "too big": ["PICTURE_TOO_BIG", `The file is too big to show: ${SHELL_LIMITS.pictureFileBytes / 1024 / 1024} MB at most, a WebP ${SHELL_LIMITS.pictureBytes / 1024 / 1024} MB. Make a smaller copy with a command and show that.`],
+  "not a picture": ["NOT_A_PICTURE", "The file at `path` isn't a picture that can be shown: PNG, JPEG, GIF, WebP or BMP."],
+};
 
 /** Without the half characters that a cut may leave: some JSON readers refuse them. */
 const whole = (text) => text.toWellFormed();
@@ -91,11 +114,12 @@ function cut(text, start) {
  * `settings` is the companion's; `log(entry)` writes one line of the shell log or throws.
  * `offHint` ends the refusal while shell access is off. The rest is for tests.
  */
-export function createShell({ settings, log, offHint = "", start = startHost, now = Date.now, limits = {}, platform = process.platform }) {
+export function createShell({ settings, log, offHint = "", start = startHost, read = readPicture, now = Date.now, limits = {}, platform = process.platform }) {
   const { waitMs, keptChars, keepMs, atOnce, keptCommands, keptTotalChars } = { ...SHELL_LIMITS, ...limits };
   const commands = new Map(); // id -> command, running or ended within the hour
   const running = () => [...commands.values()].filter((c) => c.running);
   const ending = new Set(); // forgotten, but their processes still end
+  const pictures = new Set(); // being read: what stops each
   const clock = steadyClock(now);
   let closed = false;
   let blocked = false; // turned off in this run, also when that can't be saved
@@ -259,7 +283,7 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
     const { command, cwd: folder = homedir(), timeout_s: seconds = SHELL_LIMITS.defaultSeconds } = args;
     if (typeof command !== "string" || !command.trim()) throw new Refusal("BAD_ARGUMENT", "run needs `command`.");
     if (command.length > SHELL_LIMITS.commandChars) throw new Refusal("BAD_ARGUMENT", `\`command\` is ${SHELL_LIMITS.commandChars} characters at most.`);
-    if (typeof folder !== "string" || !isAbsolute(folder) || folder.length > CWD_MAX) throw new Refusal("BAD_ARGUMENT", "`cwd` must be the full path of a folder on the PC.");
+    if (typeof folder !== "string" || !isAbsolute(folder) || folder.length > PATH_MAX) throw new Refusal("BAD_ARGUMENT", "`cwd` must be the full path of a folder on the PC.");
     const cwd = fullPath(folder);
     if (!Number.isFinite(seconds) || seconds < 1 || seconds > SHELL_LIMITS.maxSeconds) throw new Refusal("BAD_ARGUMENT", `\`timeout_s\` is 1 to ${SHELL_LIMITS.maxSeconds}.`);
     if (running().length + ending.size >= atOnce) {
@@ -312,6 +336,30 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
     return reportEnded(c);
   }
 
+  async function picture({ path }, { session, client }) {
+    if (typeof path !== "string" || !isAbsolute(path) || path.length > PATH_MAX) throw new Refusal("BAD_ARGUMENT", "picture needs `path`, the full path of a file on the PC.");
+    if (pictures.size >= atOnce) throw new Refusal("SHELL_BUSY", `This PC already reads ${atOnce} pictures. Try again in a moment.`);
+    const file = fullPath(path);
+    try {
+      log({ event: "picture", session, client, path: file });
+    } catch (e) {
+      throw new Refusal("LOG_FAILED", `The PC's shell log can't be written (${e.code ?? "error"}), so the picture wasn't read.`);
+    }
+    const stopper = new AbortController();
+    pictures.add(stopper);
+    let found;
+    try { found = await read(file, stopper.signal); } catch {
+      if (!stopper.signal.aborted) throw new Refusal("SHELL_FAILED", "The picture couldn't be read.");
+    } finally { pictures.delete(stopper); }
+    if (stopper.signal.aborted) throw refusedOff();
+    const { problem, data, type, smaller, shown_width, shown_height, ...facts } = found;
+    if (problem) throw new Refusal(...PICTURE_PROBLEMS[problem]);
+    return {
+      info: { path: file, ...facts, ...(smaller && { note: `This is a smaller JPEG copy, ${shown_width}x${shown_height}. The file is as it was.` }) },
+      block: { type: "image", data, mimeType: type },
+    };
+  }
+
   const refusedOff = () => new Refusal("SHELL_OFF", `Shell access is off on this PC. Only the person at the PC can turn it on.${offHint}`);
 
   /** One tools/call, as an MCP result. Never throws. */
@@ -326,6 +374,11 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
       if (args.action === "run") return answer(await run(args, caller));
       if (args.action === "output") return answer(output(args));
       if (args.action === "stop") return answer(await stopOne(args));
+      if (args.action === "picture") {
+        const { info, block } = await picture(args, caller);
+        const said = answer(info);
+        return { ...said, content: [...said.content, block] };
+      }
       throw new Refusal("ACTION_UNKNOWN", "This is not a known action.");
     } catch (e) {
       if (!(e instanceof Refusal)) return answer({ error: "The shell tool failed on the PC.", code: "SHELL_FAILED" }, true);
@@ -349,6 +402,7 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
     const live = running();
     for (const c of live) end(c, why);
     if (forget) {
+      for (const p of pictures) p.abort();
       for (const c of live) ending.add(c);
       commands.clear();
       listSince = now();

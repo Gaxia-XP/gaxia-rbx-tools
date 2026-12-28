@@ -23,7 +23,7 @@ may open this to the public as a product one day. That needs a design of its own
 
 - Administrator rights. Interactive programs (a command that waits for typing). Seeing or clicking the desktop.
 - Servers that stay up: every command has a time limit.
-- Separate tools for files: PowerShell reads and writes them.
+- Separate tools for files: PowerShell reads and writes them. (Pictures are the exception: output is text only.)
 - A list of allowed or forbidden commands. A shell can always write the same thing another way, so such a list would
   only look like protection.
 - macOS and Linux.
@@ -105,6 +105,10 @@ One tool, `shell`, for cloud sessions only:
   kept), the next position, whether it still runs, and the exit code. Reading takes nothing away, so a lost answer can be
   read again. Without an `id`: the commands running now and the last ones that ended, newest first, with the time since when the list is complete.
 - `stop`: `id`. Ends it with the programs it started.
+- `picture` (added 2026-12-28 on the owner's word, so that a cloud chat sees what flow-cli and other programs make):
+  `path`. Answers with that picture. One over 1 MB, or with a side over 1,568 pixels, comes as a smaller JPEG copy; the
+  file stays as it is. Only pictures come back, 50 MB at most (WebP 1 MB). Rules 1 to 5 hold: each has its line
+  in the log before it is read. A GIF gets no link, unlike one that the Studio tools record.
 
 **A command doesn't end with its chat.** It runs to its end or its time limit, and any cloud session of the account can
 follow or stop it. So a new connection, or a deploy of the cloud server that is over within about a minute, doesn't

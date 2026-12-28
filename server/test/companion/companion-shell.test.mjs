@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { commandEnv, createShell, shellGrant, shellLog, SHELL_MARK } from "../../../companion/shell.mjs";
@@ -17,6 +18,7 @@ import { createLink } from "../../../companion/link.mjs";
 import { createPairing } from "../../../companion/pairing.mjs";
 import { steadyClock } from "../../../companion/clock.mjs";
 import { SHELL_LIMITS, SHELL_TOOLS } from "../../shell-tool.mjs";
+import { encodePng, imageSize } from "../../lib/studio/png.mjs";
 
 const onWindows = { timeout: 240_000, skip: process.platform === "win32" ? false : "Windows PowerShell only" };
 const TOKEN = "device-token-for-tests";
@@ -576,4 +578,59 @@ test("a command that is forgotten, by age or by number, moves the time the list 
   clock.ahead = 61 * 60_000;
   await until(async () => (await call("output")).commands.length === 0, "the forgetting");
   assert.ok(Date.parse((await call("output")).since) > last);
+});
+
+// ── pictures ──
+
+test("picture: bad paths, no log line and a full house read nothing", async (t) => {
+  const reads = [];
+  const read = (path) => { reads.push(path); return new Promise(() => {}); };
+  const { call, logged } = setup(t, { platform: "win32", read });
+  for (const path of [undefined, 7, "", "relative.png", `${tmpdir()}${"/x".repeat(1000)}`]) assert.equal((await call("picture", { path })).code, "BAD_ARGUMENT");
+  assert.deepEqual([reads, logged()], [[], []]);
+  const file = join(tmpdir(), "a.png");
+  for (let n = 0; n < SHELL_LIMITS.atOnce; n++) call("picture", { path: file });
+  assert.equal((await call("picture", { path: file })).code, "SHELL_BUSY");
+  assert.deepEqual([reads.length, logged().length, logged()[0].event, logged()[0].path], [SHELL_LIMITS.atOnce, SHELL_LIMITS.atOnce, "picture", file]);
+  const full = setup(t, { platform: "win32", read, log: () => { throw Object.assign(new Error("full"), { code: "ENOSPC" }); } });
+  assert.equal((await full.call("picture", { path: file })).code, "LOG_FAILED");
+  assert.equal(reads.length, SHELL_LIMITS.atOnce);
+});
+
+test("picture: turned off while it is read, it isn't given", async (t) => {
+  let stop;
+  const { call, shell } = setup(t, { platform: "win32", read: (_path, signal) => new Promise((resolve) => { stop = signal; signal.addEventListener("abort", () => resolve({ type: "image/png", data: "AAAA" })); }) });
+  const asked = call("picture", { path: join(tmpdir(), "a.png") });
+  await until(() => stop, "the read");
+  shell.deny();
+  assert.equal((await asked).code, "SHELL_OFF");
+});
+
+test("picture: small ones as they are, large ones as a smaller copy, and no other file", onWindows, async (t) => {
+  const { request, dir, call } = setup(t);
+  const save = (name, bytes) => { const file = join(dir, name); writeFileSync(file, bytes); return file; };
+  const show = async (path) => {
+    const { result } = await request("tools/call", { name: "shell", arguments: { action: "picture", path } });
+    assert.equal(result.isError, undefined, result.content[0].text);
+    return { info: JSON.parse(result.content[0].text), mime: result.content[1].mimeType, bytes: Buffer.from(result.content[1].data, "base64") };
+  };
+  const small = encodePng(3, 2, Buffer.alloc(24, 200));
+  const same = await show(save("เห็ด [1] & 'a'.png", small));
+  assert.deepEqual([same.info.width, same.info.height, same.info.bytes, same.info.note, same.info.pc, same.mime], [3, 2, small.length, undefined, "Home PC", "image/png"]);
+  assert.ok(same.bytes.equals(small));
+
+  const clear = encodePng(3000, 1500, Buffer.alloc(3000 * 1500 * 4)); // see-through all over
+  const file = save("wide.png", clear);
+  const wide = await show(file);
+  assert.deepEqual([wide.mime, imageSize(wide.bytes), wide.info.width], ["image/jpeg", { width: 1568, height: 784 }, 3000]);
+  assert.match(wide.info.note, /1568x784/);
+  assert.ok(readFileSync(file).equals(clear));
+
+  const noise = await show(save("noise.png", encodePng(800, 800, randomBytes(800 * 800 * 4).map((b, i) => (i % 4 === 3 ? 255 : b))))); // 2.5 MB
+  assert.deepEqual([noise.mime, imageSize(noise.bytes)], ["image/jpeg", { width: 800, height: 800 }]);
+
+  for (const [path, code] of [[save("secret.txt", "password"), "NOT_A_PICTURE"], [save("empty.png", ""), "NOT_A_PICTURE"], [save("broken.png", small.subarray(0, 20)), "NOT_A_PICTURE"],
+    [join(dir, "gone.png"), "NOT_FOUND"], [dir, "NOT_FOUND"], [save("large.webp", Buffer.concat([Buffer.from("RIFF0000WEBP"), Buffer.alloc(SHELL_LIMITS.pictureBytes)])), "PICTURE_TOO_BIG"]]) {
+    assert.equal((await call("picture", { path })).code, code, path);
+  }
 });
