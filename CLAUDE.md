@@ -14,6 +14,7 @@ The orchestrator guide for game-building sessions is the `orchestrator` skill in
 | The Gaxia bundle `script install_gaxia` places | built by `tools/gaxia-payload/build.mjs` into `server/assets/gaxia/`; installed by `server/lib/luau/gaxia.mjs` |
 | Creator Store, asset vetting, Open Cloud, monetize, design board | `server/lib/assets/` |
 | Screenshots and the virtual pointer | `server/lib/studio/`, `server/os-tools.mjs` |
+| The keycaps and cursor drawn for an agent's input | `plugin/src/input-marks.lua`; `node plugin/build.mjs` also copies it to `server/lib/studio/input-marks.luau` for `playtest run virtual_pointer` |
 | The UI kit | `server/lib/uikit/` |
 | `ui convert`: an approved HTML mockup → a ScreenGui | `server/lib/htmlui/` (its picture of Studio: `plugin/src/picture.lua`) |
 | The cloud server, and what a cloud session may do | `server/cloud/`, `server/lib/cloud/` |
