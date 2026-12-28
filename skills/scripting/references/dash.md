@@ -2,7 +2,16 @@
 
 A dash that goes the same way every time and never throws the character into the air. Measured in a real game (Cooking Battle, 2026-12-26: 60 studs/s for 0.2 s, about 14 studs with the coasting).
 
-Not for places on Server Authority: there the movement belongs in the shared simulation (`server-authority.md`). Check Roblox's Character Controller Library before you write your own there.
+**Use `Gaxia.Dash` when the place has it** (the module `ReplicatedStorage.__GaxPkgs.Client.DashController`; bundles from `1.0.0+2c57923` on):
+
+```lua
+-- client; true when a dash started
+local started = Gaxia.Dash.Start(direction, { Speed = 60, Time = 0.2 }) -- direction nil: where the player steers
+```
+
+It follows rules 1 to 3 below, slides along walls, and adds `Gaxia.Dash.Stop()` and `Gaxia.Dash.IsDashing()`. It has no cooldown: rule 4 and "Starting it" stay your code. The playbook is `gaxia-packages/playbooks/game/dash-and-cartoon-effects.md`. An older Gaxia lacks it: use the module below, and don't add both. The measurements on this page were made with the module below.
+
+Neither is for places on Server Authority: there the movement belongs in the shared simulation (`server-authority.md`). Check Roblox's Character Controller Library before you write your own there.
 
 ## Who does what
 
@@ -27,7 +36,7 @@ The client simulates its own character, so a push made by the server is only a w
 3. **Cap the force** (`MaxForce = AssemblyMass * 2400`). Under about 600 the Humanoid's own braking wins; unlimited, the solver throws the character.
 4. **A press that started no dash must not cost the cooldown.** A press just before the cooldown ends is too early for the client, but reaches the server after it. Tell the server that nothing started, and let it refuse. Until the server has answered, start no second dash.
 
-## The module
+## The module, for a place whose Gaxia has no `Dash`
 
 ```luau
 --!strict
@@ -119,6 +128,8 @@ end
 `RespectCanCollide` and the root's `CollisionGroup` make the cast see what the body would hit, and nothing else. The cast is as tall as the root: something solid but lower than the root's underside is not seen.
 
 ## Starting it
+
+`Dash(…)` is the module above. With Gaxia, write `Gaxia.Dash.Start(flatLook, { Speed = stats.Speed, Time = stats.Duration })` in its place; the rest is the same.
 
 ```lua
 -- client: the button

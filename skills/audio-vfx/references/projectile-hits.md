@@ -179,7 +179,7 @@ Nothing flies, but the weapon still travels: wind-up, then swing. The clip's `Hi
 | the target is picked when the swing starts | pick it at the contact, from where everyone is then |
 | the hit lands although the attacker died, was stunned or put the weapon away | check the attacker again at the contact |
 | a fast clicker stacks hits | the cooldown starts with the swing and is longer than `hitAt` |
-| an NPC's hit comes without a warning | play its wind-up on every client: that is the player's time to dodge |
+| an NPC's hit comes without a warning | play its wind-up on every client: that is the player's time to dodge. For a hit on a spot (a slam, a falling rock) also `Gaxia.Effects.ShowLanding(point, hitAt, { Radius = reach })` there: its ring closes at the contact (older Gaxia: a ring of your own) |
 
 The client sends "I swing" when the swing starts and plays the clip at once; the server times the contact. With that, a cheater can't skip the wind-up, and the health drops just after the blade arrives, not before. Sending the request at the client's `Hit` marker instead (the `animation` skill's example) also lands at the contact, but then the server only knows the cooldown. Use one or the other: `Melee.swing` behind a request sent at the marker waits the wind-up twice.
 
