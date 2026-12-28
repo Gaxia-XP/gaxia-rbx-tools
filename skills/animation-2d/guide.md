@@ -7,7 +7,17 @@
 - At every joint the part behind goes on under the part in front, ending in a round cap about as wide as the limb. Leave the outline off where a part disappears into the next one, or a line crosses the joint. At an elbow make the front cap narrower than the limb by the outline's width, or it covers the other part's outline when it bends. Robots, dolls and armour have it easier: a round joint with its own outline never opens a gap. Give the disc to the part that is drawn later, so list the bones that way round.
 - Draw the far arm, leg and wing only once: `bone("armF", ..., image="arm", tint=FAR, offset=...)` uses the near one's picture, darker and moved.
 - Two wide parts, such as a big head and a big body, limit the size: together they must fit on a page 1024 wide. `pack` prints what is left of the resolution.
-- Extra faces are parts too: a closed eyelid over the eye, a flame at the mouth, both `hidden=True`.
+- Extra faces are parts too: a closed eyelid over the eye, a flame at the mouth, both `hidden=True`. A whole other head (a shout) takes the place of the first: the same parent and joint, its `a` 1 while the head's is 0.
+
+### Generated pictures: the joint rule
+A generated limb comes with a dark outline all round, so its joints are made another way than drawn ones (`source/generated/cutter.py` does it):
+- **The part in front ends at the cut, the part behind starts with a round end that has the outline.** Never round both: the two arcs leave a step. Behind is always the outer piece, so `BONES` lists it before the piece it hangs on.
+- **The joint is the middle of the largest circle that fits inside the limb there.** The circle touches the outline once on each side, and the cut runs from the middle to those two points, so it can have a bend in the middle. One straight cut is right only where both sides of the limb are parallel: on a tail that widens, its ends slide off the outline and leave steps.
+- Put a joint where the limb is smooth, between tufts, spikes and folds, or under another part. At a knee, ankle, elbow or wrist keep the whole circle on one colour: when it crosses the edge of a boot or a glove, crumbs of the other colour show in the bend.
+- A thick tail or neck turns at most about 12° per joint: three joints or more, the root counted. An elbow or knee takes about 75° before a dark crease shows in the bend.
+- A leg needs an ankle of its own as soon as the character walks: hip, knee, ankle.
+- Ask for limbs that are almost straight. A joint in a sharp bend is hard to cut.
+- Ask for whole limbs instead of cutting them out of the body along their outline: the first character took about 190 coordinates that way, the second, with whole limbs, 8 points.
 
 **Avoid:** light that comes from one side on a part that turns far, soft shadows across a joint, and thin lines under 3 canvas pixels: they vanish on a phone.
 
@@ -19,15 +29,15 @@
 
 ## 3. Key the clips
 - **Idle** (about 2 s): `wave` on the torso (a few pixels up and down), then the neck, head and tail, each about .15 later than its parent. The delay is what makes it look alive. One blink.
-- **Walk** (0.7 to 1 s): `gait` solves each leg from the path of its ankle, so the standing foot moves at one steady speed and stays on the ground. Give it the three joints of the leg, the `stride` and the `lift`; a foot of its own stays flat with the third track. The body bobs twice per step cycle (`cycles` = 2), the head goes against it.
-- **A one-shot**, with `action`: wind up against the direction (a quarter of the time), strike in 0.15 to 0.2 s, hold so the player can read it, settle. Outer joints get their keys 0.04 to 0.1 s later. Start and end at rest, so it fits every loop. A gesture such as a wave is slower: 0.4 s to raise the arm.
+- **Walk** (0.7 to 1 s): `gait` solves each leg from the path of its ankle, so the standing foot moves at one steady speed and stays on the ground. Give it the three joints of the leg, the `stride` and the `lift` (short legs: at most .7 and .3 of the length from hip to ankle, less when the knee bends more than 75°); a foot of its own stays flat with the third track; add about -9° where it lands and 20° just after it leaves, as the fox does, and it rolls. When the body moves in a one-shot, `plant` keeps the feet where they are: copy it from the skill's `source/generated/character.py` and scale its keys to your leg's length. The body bobs twice per step cycle (`cycles` = 2), the head goes against it.
+- **A one-shot**, with `action`: wind up against the direction (a quarter of the time), strike in 0.15 to 0.2 s, hold so the player can read it, settle. Outer joints get their keys 0.04 to 0.1 s later. The hand with the weapon stays clear of the head and the body in the wind-up and in the hold, or the weapon can't be seen. Start and end at rest, so it fits every loop. A gesture such as a wave is slower: 0.4 s to raise the arm.
 - Big and few beats small and many: on a phone a head turn under 3° can't be seen.
 - `s` and `sy` stretch only the part itself, not its children: use them for breathing and flames, not for the whole body.
 
 **Avoid:** the same phase on all parts (a puppet on one string), turns less than 0.2 s apart when the character is also shown small (15 poses a second miss the ends), a clip longer than about 3 s when a loop does it.
 
 ## 4. Check
-- `python make.py pack` reads the whole table. Its last line says how tall the character may be before it gets blurry.
+- `python make.py pack` reads the whole table. Its first line says how tall the character may be before it gets blurry.
 - `out/look.jpg` shows six moments of every clip in the game's poses, drawn from the whole parts: blur shows only in the review place. Look at the joints in the most turned pose.
 - In the review place watch the blends too: press a clip while another one is half way.
 

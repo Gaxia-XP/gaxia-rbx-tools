@@ -22,13 +22,13 @@ The same dragon as a sheet (3 clips, 48 frames at 0.24 of the drawing's size) to
 
 | Part | Where |
 |---|---|
-| Assets | `assets/RedDragon.png` (the finished picture), `source/parts/*.svg` (its 15 parts) |
-| Drop-in template | kit `rig-2d` (`kit/Rig2D`): it plays any character, and `RedDragon` is one; `source/` makes the next one |
-| [Playbook](playbook.md) | see it, put it in a game, make another character |
+| Assets | `assets/RedDragon.png` (the finished picture), `source/parts/*.svg` (its 15 parts); `assets/FoxHero.png`, a fox with a sword made from generated pictures, `source/generated/parts/*.png` (its 15 parts) |
+| Drop-in template | kit `rig-2d` (`kit/Rig2D`): it plays any character, and holds `RedDragon` and `FoxHero`; `source/` makes the next one from drawn parts, `source/generated/` from pictures of an image tool |
+| [Playbook](playbook.md) | see it, put it in a game, make another character: drawn (C) or generated (D) |
 | [Pitfalls](pitfalls.md) | symptom → cause → fix: read it when something looks wrong |
 | [Guide](guide.md) | how to cut the parts, place the joints and key the clips |
 
-`review/without-with.jpg` shows the same task done without and with the skill. There is no `rbxm`: the kit builds its labels in code. The picture must be uploaded, and only with the user's OK.
+`review/without-with.jpg` shows the same task done without and with the skill, `review/generated-without-with.jpg` the same generated layers cut by two agents without `source/generated/` and two with it (all four tails swung by the same 20°, more than their own clips do). There is no `rbxm`: the kit builds its labels in code. The picture must be uploaded, and only with the user's OK.
 
 ## Use it
 

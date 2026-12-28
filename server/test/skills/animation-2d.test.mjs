@@ -3,7 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -51,9 +53,39 @@ test("every piece lies inside the picture, away from its neighbours", () => {
   }
 });
 
+test("FoxHero was packed from the generated template that ships, and its bones, parts and clips agree", () => {
+  const source = read("source", "generated", "character.py");
+  const fox = read("kit", "Rig2D", "FoxHero.luau");
+  const bones = [...source.matchAll(/^ {4}bone\("(\w+)", "\w+", (?:\([\d, ]+\)|[A-Z]+)(?:, "(\w+)")?/gm)];
+  assert.equal(bones.length, 18);
+  assert.deepEqual(all(fox, /^\t\t\{ name = "(\w+)"/gm), bones.map((m) => m[1]));
+  assert.deepEqual(all(fox, /^\t\t(\w+) = \{$/gm), ["Idle", "Walk", "Attack"]);
+  const parts = readdirSync(join(skill, "source", "generated", "parts")).sort();
+  assert.deepEqual(parts, [...new Set(bones.map((m) => `${m[2] ?? m[1]}.png`))].sort());
+  const hash = createHash("sha256").update(source.replaceAll("\r\n", "\n")).update(read("source", "rig.py").replaceAll("\r\n", "\n"));
+  for (const f of parts) hash.update(readFileSync(join(skill, "source", "generated", "parts", f), "latin1").replaceAll("\r\n", "\n"), "latin1"); // as pack.py does
+  assert.equal(fox.match(/^-- Made from (\w+), /m)[1], hash.digest("hex").slice(0, 16), "run make.py new ... generated + pack, then copy the module into the kit and the picture into assets/");
+  assert.equal(fox.match(/, picture (\w+)\.$/m)[1], createHash("sha256").update(readFileSync(join(skill, "assets", "FoxHero.png"))).digest("hex").slice(0, 16));
+  // every picture that cuts.py asks for has its prompt under the same file name
+  const prompts = read("source", "generated", "prompts.md");
+  for (const layer of all(read("source", "generated", "cuts.py"), /^(?:whole|limb|difference)\("(\w+)"/gm)) assert.ok(prompts.includes(`\`${layer}\``), layer);
+});
+
+const python = ["python", "python3"].find((p) => spawnSync(p, ["-c", "import cv2, numpy, PIL"]).status === 0);
+test("the cutter finds joints, reports moved layers and keeps curled limbs whole", { skip: python ? false : "needs Python with numpy, Pillow and OpenCV", timeout: 120_000 }, (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "cutter-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const env = { ...process.env, PYTHONDONTWRITEBYTECODE: "1" };
+  const made = spawnSync(python, [join(skill, "source", "make.py"), "new", join(folder, "x"), "Check", "generated"], { env, encoding: "utf8" });
+  assert.equal(made.status, 0, made.stderr);
+  const run = spawnSync(python, [join(dirname(fileURLToPath(import.meta.url)), "cutter_check.py")], { cwd: join(folder, "x"), env, encoding: "utf8" });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+});
+
 test("the docs name files that exist, and the template no folder of the machine it was made on", () => {
-  for (const doc of ["SKILL.md", "playbook.md", "guide.md", "pitfalls.md"]) {
+  for (const doc of ["SKILL.md", "playbook.md", "guide.md", "pitfalls.md", "source/generated/prompts.md"]) {
     for (const link of all(read(doc), /\]\((?!http)([^)#]+)/g)) assert.ok(existsSync(join(skill, link)), `${doc}: ${link}`);
+    for (const path of all(read(doc), /`((?:assets|review|source)\/[\w./-]+)`/g)) assert.ok(existsSync(join(skill, path)), `${doc}: ${path}`);
   }
-  for (const file of ["make.py", "pack.py", "rig.py", "character.py", "place/open.ps1", "place/default.project.json", "place/src/Demo.client.luau"]) assert.doesNotMatch(read("source", file), /C:[\\/](dev|Users)/i, file);
+  for (const file of ["make.py", "pack.py", "rig.py", "character.py", "place/open.ps1", "place/default.project.json", "place/src/Demo.client.luau", "generated/cutter.py", "generated/cuts.py", "generated/seams.py", "generated/character.py", "generated/prompts.md"]) assert.doesNotMatch(read("source", file), /C:[\\/](dev|Users)/i, file);
 });
