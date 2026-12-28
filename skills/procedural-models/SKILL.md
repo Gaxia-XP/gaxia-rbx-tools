@@ -37,7 +37,7 @@ The pieces are sculpted with two modules of the skill mesh-modeling, `Sculpt` an
 
 ```luau
 local kit = game.ReplicatedStorage.ProceduralKit
-local models = game.ReplicatedStorage.CodeModels -- wherever Sculpt and CodeMesh are
+local models = game.ServerStorage.CodeModels -- from `script install kit="code-models"`
 require(kit.StallPieces).build({ Sculpt = require(models.Sculpt), CodeMesh = require(models.CodeMesh) }) -- once, in Edit mode
 
 local stall = Instance.new("ProceduralModel")
