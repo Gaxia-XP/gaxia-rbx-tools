@@ -6,13 +6,12 @@ const pointerSource = `local GaxiaVirtualInput = (function()
 ${marksSource}` + String.raw`
  local players=game:GetService("Players")
  local run=game:GetService("RunService")
- local inset=game:GetService("GuiService")
  local input=game:GetService("UserInputService")
  assert(run:IsStudio(),"Studio playtest required")
  local native=assert(input:CreateVirtualInput(),"VirtualInput unavailable")
  local marks=inputMarks(players.LocalPlayer,"GaxiaVirtualInputPointer")
  local gui=marks.gui
- local tip=workspace.CurrentCamera.ViewportSize/2
+ local tip=gui.AbsoluteSize/2
  local forward=Vector2.new(0,-1)
  local function pointFor(button)
   assert(button:IsA("GuiButton") and button:IsDescendantOf(gui.Parent) and button.Interactable,"Expected an interactive PlayerGui button")
@@ -22,7 +21,7 @@ ${marksSource}` + String.raw`
    ancestor=ancestor.Parent
   end
   assert(ancestor and ancestor.Enabled and button.AbsoluteSize.X>0 and button.AbsoluteSize.Y>0,"Button has no visible layout")
-  return button.AbsolutePosition+button.AbsoluteSize/2+inset:GetGuiInset()
+  return button.AbsolutePosition+button.AbsoluteSize/2-gui.AbsolutePosition
  end
  local mousePoint
  local function click(button,options)

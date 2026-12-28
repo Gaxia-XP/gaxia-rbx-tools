@@ -25,9 +25,10 @@ function methods.FindFirstChild(self: any, name: string): any
 end
 function methods.Destroy(self: any) self.Parent = nil end
 
+local screen = Vector2.new(1280, 720) -- the full screen: what a ScreenInsets.None gui measures
 local function fake(class: string): any
     if refused[class] then error(`{class} isn't a class here`) end
-    local data: any = { ClassName = class, kids = {}, Visible = true, LayoutOrder = 0 }
+    local data: any = { ClassName = class, kids = {}, Visible = true, LayoutOrder = 0, AbsoluteSize = screen }
     return setmetatable({}, {
         __index = function(_: any, key: string): any return if data[key] ~= nil then data[key] else methods[key] end,
         __newindex = function(self: any, key: string, value: any)
@@ -410,6 +411,18 @@ do
     local x, y = -edge.Position.X.Offset, -edge.Position.Y.Offset
     local function alpha(px: number, py: number): number return buffer.readu8(image.pixels, (py * image.Size.X + px) * 4 + 3) end
     check("the arrow's tip is the point", alpha(x + 1, y + 2) > 200 and alpha(x, y - 2) == 0 and alpha(x - 4, y + 1) == 0, alpha(x + 1, y + 2))
+end
+-- a phone with a notch: the marks measure the whole screen, not the camera's smaller safe area
+do
+    screen, workspace.CurrentCamera.ViewportSize = Vector2.new(873, 401), Vector2.new(749, 381) -- iPhone 17 Pro, landscape
+    local marks = new()
+    marks.press(Vector2.new(780, 200), "right")
+    check("the mouse stays on its side past the safe area", named(marks, "Mouse")[1].Position.X.Offset > 0, named(marks, "Mouse")[1].Position.X.Offset)
+    marks.release()
+    marks.press(Vector2.new(860, 390), "right")
+    local at = named(marks, "Mouse")[1].Position
+    check("and changes sides at the screen's edge", at.X.Offset < 0 and at.Y.Offset < 0, at.X.Offset)
+    screen, workspace.CurrentCamera.ViewportSize = Vector2.new(1280, 720), Vector2.new(1280, 720)
 end
 -- a Studio that refuses the images or the shadows still shows every mark
 for _, missing in { "EditableImage", "UIShadow" } do

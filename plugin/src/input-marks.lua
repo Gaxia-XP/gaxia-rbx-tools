@@ -44,8 +44,7 @@ local function inputMarks(player: Player, guiName: string): any
     gui.ScreenInsets = Enum.ScreenInsets.None
     gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     gui.Parent = playerGui
-    local camera = workspace.CurrentCamera
-    local view = if camera then camera.ViewportSize else Vector2.new(1280, 720)
+    local view = gui.AbsoluteSize -- the full screen, as the points are; the camera's ViewportSize leaves a notch out
     local scale = math.clamp(math.min(view.X, view.Y) / 720, 0.8, 1.5)
     local function px(n: number): number return math.max(1, math.round(n * scale)) end
 

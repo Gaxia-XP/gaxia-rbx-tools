@@ -26,6 +26,7 @@ local services: any = {
     GuiService = { GetGuiInset = function(): any return Vector2.new(0, 58) end },
 }
 game = { GetService = function(_: any, name: string): any return services[name] end } :: any
+-- marks with no gui, as when they can't be drawn: aim then falls back to the top bar's inset (virtual-input.test.luau has the gui)
 inputMarks = function(): any
     return {
         touch = function(id: number, pos: any) table.insert(drawn, `{id} {math.round(pos.X)},{math.round(pos.Y)}`) end,

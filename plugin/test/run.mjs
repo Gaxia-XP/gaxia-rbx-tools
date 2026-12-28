@@ -238,6 +238,14 @@ export const chunks = {
   ].join("\n"),
   // view screenshot's older route during a play test.
   captureplay: () => [grab("legacyFrame"), read(join(here, "capture-play.test.luau"))].join("\n"),
+  // playtest input: where a gui name, x/y, a drag and a finger land on notched and plain screens.
+  virtualinput: () => [
+    read(join(here, "mocks.luau")),
+    "local handlers: any, Players: any, RunService: any, inputMarks: any = {}, nil, nil, nil",
+    "Enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function(_, item) return item end }) end })", // any item is its name
+    section("virtual_input: `playtest input`", "Client relay:"),
+    read(join(here, "virtual-input.test.luau")),
+  ].join("\n"),
   // asset vetting: the collector's caps, escape and budget, planInsert, ownership.
   vet: () => [
     ...["VET_BUDGET", "VET_MAX_NODES", "VET_STRING_CAP", "VET_SOURCE_CAP", "vetCut", "vetEscape", "vetString", "vetValue", "newVetCollect", "vetAddNode",

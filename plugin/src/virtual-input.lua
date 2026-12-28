@@ -1,8 +1,8 @@
 -- ---------------------------------------------------------------------------
 -- virtual_input: `playtest input`, sent inside the test's client with
 -- VirtualInput (no OS mouse or keyboard). Runs in the play_client (or
--- play_solo) copy; the broker routes it there. x/y are game-view pixels, the
--- same as a full-size `view screenshot` of the test.
+-- play_solo) copy; the broker routes it there. x/y are full-screen pixels, from
+-- the corner of a ScreenInsets.None gui; the result's `view` is that screen's size.
 -- ---------------------------------------------------------------------------
 do
 local DIGITS = { ["0"] = "Zero", ["1"] = "One", ["2"] = "Two", ["3"] = "Three", ["4"] = "Four",
@@ -40,8 +40,13 @@ handlers.virtual_input = function(payload)
     if #actions == 0 or #actions > 200 then
         return { error = "actions: give 1 to 200 steps" }
     end
-    local view = cam.ViewportSize
     local marks = marksFor(Players.LocalPlayer :: Player)
+    -- VirtualInput's pixels, for the mouse and for touches, start at the screen's corner, and so do the
+    -- marks' in their full-screen gui: measure that. On a notched phone the camera's ViewportSize is only
+    -- the safe area inside it. Without the gui, the safe area is all that is known.
+    local full = marks.gui
+    local view: Vector2 = if full then full.AbsoluteSize else cam.ViewportSize
+    local corner: Vector2 = if full then full.AbsolutePosition else -game:GetService("GuiService"):GetGuiInset()
     local function at(x: any, y: any): Vector2
         local px, py = tonumber(x), tonumber(y)
         if not px or not py then error("needs x and y", 0) end
@@ -49,7 +54,7 @@ handlers.virtual_input = function(payload)
     end
     -- A GUI element by name (searched anywhere under PlayerGui) or by a dotted path
     -- from PlayerGui ("HUD.Shop.Buy"); returns the point at its centre in the same
-    -- pixels as x/y. The inset is added as measured on 2026-10-22 (references/virtual-input.md).
+    -- pixels as x/y. AbsolutePosition counts from the safe area's corner, not the screen's.
     local playerGui = (Players.LocalPlayer :: Player):FindFirstChildOfClass("PlayerGui")
     local function guiPoint(ref: any, i: number): Vector2
         if type(ref) ~= "string" or ref == "" then error(`step {i}: gui needs a name or a path`, 0) end
@@ -69,8 +74,7 @@ handlers.virtual_input = function(payload)
         if not g.Visible or g.AbsoluteSize.X <= 0 or g.AbsoluteSize.Y <= 0 then
             error(`step {i}: {ref} is hidden or has no size`, 0)
         end
-        local inset = game:GetService("GuiService"):GetGuiInset()
-        local c = g.AbsolutePosition + g.AbsoluteSize / 2 + inset
+        local c = g.AbsolutePosition + g.AbsoluteSize / 2 - corner
         return Vector2.new(math.clamp(c.X, 0, view.X - 1), math.clamp(c.Y, 0, view.Y - 1))
     end
     local function pointOf(a: any, i: number): Vector2
@@ -212,10 +216,10 @@ handlers.virtual_input = function(payload)
                 local times = tonumber(a.amount) or 2
                 if times < 0.1 or times > 10 or times == 1 then error(`step {i}: pinch amount is how many times as far apart the fingers end: 0.1 to 10, not 1`, 0) end
                 local far = math.min(view.X, view.Y) * 0.5
-                -- By default both fingers stay right of the lower left 40%: a finger that starts there is the
-                -- thumbstick's on a phone, and the camera then sees no pinch.
+                -- By default both fingers stay right of the safe area's lower left 40%: a finger that starts there is
+                -- the thumbstick's on a phone, and the camera then sees no pinch.
                 local middle = if a.gui ~= nil or a.x ~= nil then pointOf(a, i)
-                    else Vector2.new(math.max(view.X / 2, view.X * 0.4 + far / 2 + 12), view.Y / 2)
+                    else Vector2.new(math.max(view.X / 2, cam.ViewportSize.X * 0.4 - corner.X + far / 2 + 12), view.Y / 2)
                 local first, last = if times > 1 then far / times else far, if times > 1 then far else far * times
                 local function points(apart: number): (Vector2, Vector2)
                     return at(middle.X - apart / 2, middle.Y), at(middle.X + apart / 2, middle.Y)
