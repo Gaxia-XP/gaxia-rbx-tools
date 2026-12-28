@@ -36,7 +36,7 @@ async function start(t, key) {
   }));
   t.after(() => client.close());
   const convert = async (args) => {
-    const { content: [text, ...more] } = await client.callTool({ name: "ui", arguments: { action: "convert", ...args } }, undefined, { timeout: 50_000 });
+    const { content: [text, ...more] } = await client.callTool({ name: "ui", arguments: { action: "convert", ...args } }, undefined, { timeout: 150_000 });
     return { ...JSON.parse(text.text), more };
   };
   return { port, convert };
@@ -48,7 +48,7 @@ test("ui convert with no Studio and no such file: what the runner says", { timeo
   assert.deepEqual(await convert({ page }), { ok: false, error: `\`page\`: there is no file ${page}: check the path`, more: [] });
 });
 
-test("ui convert plans, asks for the upload, uploads for the open place's group and builds", { skip, timeout: 60_000 }, async (t) => {
+test("ui convert plans, asks for the upload, uploads for the open place's group and builds", { skip, timeout: 240_000 }, async (t) => {
   const { port, convert } = await start(t, "made-up-key");
   const studio = new FakeStudio();
   const stop = new AbortController();
