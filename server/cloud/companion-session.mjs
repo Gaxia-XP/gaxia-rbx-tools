@@ -17,7 +17,7 @@ import { CallToolResultSchema, ElicitRequestSchema } from "@modelcontextprotocol
 import { TOOLS } from "../tools.mjs";
 import { BLENDER_TOOLS, BLENDER_TOOL_NAMES } from "../../blender/tools.mjs";
 import { SHELL_TOOLS } from "../shell-tool.mjs";
-import { UPLOAD_ACTION, WINDOW_ACTIONS, WINDOW_LIMITS, withWindowActions } from "../studio-windows-tool.mjs";
+import { UPLOAD_ACTION, WINDOW_ACTIONS, WINDOW_LIMITS, windowArgs, withWindowActions } from "../studio-windows-tool.mjs";
 import { placeName } from "../lib/cloud/cloud-places.mjs";
 import { allowedTools, checkCall } from "../lib/cloud/companion-policy.mjs";
 import { ELICIT_TIMEOUT_MS } from "../lib/luau/script-guard.mjs";
@@ -186,7 +186,7 @@ export function createCompanionSession({ relay, deviceId, deviceName, server, se
         const client = await connected(serverName);
         signal?.throwIfAborted();
         sent = true;
-        const request = { method: "tools/call", params: { name: params.name, arguments: params.arguments } };
+        const request = { method: "tools/call", params: { name: params.name, arguments: serverName === "windows" ? windowArgs(params.arguments) : params.arguments } };
         const result = await client.request(request, CallToolResultSchema, { signal, timeout: callTimeoutMs });
         if (refusedByOlder(params, result, serverName)) return errorResult(ERROR_TEXT.COMPANION_OUTDATED(deviceName), "COMPANION_OUTDATED");
         return action === "open" ? await joinOpened(result, signal) : dress(params, result);
