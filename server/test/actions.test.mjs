@@ -86,6 +86,7 @@ const CASES = {
     lint: [{}, "plugin:ui_lint"],
     inspect: [{ path: "StarterGui.HUD" }, "plugin:ui_inspect"],
     export: [{ path: "StarterGui.Shop" }, "plugin:ui_export"],
+    convert: [{ page: "C:/mockups/shop.html" }, "local:ui_convert"],
   },
   animation: {
     rig: [{}, "plugin:anim_rig"],
@@ -291,6 +292,10 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["playtest", { action: "debug", breakpoints: [{ path: "S", line: 1.5 }] }, /breakpoints\[0\] needs/],
     ["playtest", { action: "debug", breakpoints: Array.from({ length: 21 }, () => ({ path: "S", line: 1 })) }, /at most 20 breakpoints/],
     ["playtest", { action: "debug", break_on: "error", client_code: "return 1", mode: "run_server" }, /playtest debug: client_code needs a player/],
+    ["ui", { action: "convert" }, /^ui convert: missing `page`/],
+    ["ui", { action: "convert", page: "C:/shop.html", apply: "yes" }, /ui convert: apply must be true or false/],
+    ["ui", { action: "convert", page: "C:/shop.html", upload: 1 }, /ui convert: upload must be true or false/],
+    ["ui", { action: "convert", page: "C:/shop.html", replace: "all" }, /ui convert: replace must be true or false/],
     ["uikit", { action: "build" }, /missing `spec`/],
     ["uikit", { action: "build", spec: "{not json" }, /spec must be a component or a list of them/],
     ["uikit", { action: "retheme", path: "StarterGui.Shop" }, /`path` and `theme`/],
@@ -642,4 +647,10 @@ test("studio: shared-Studio args and the claim ttl_ms -> ttlMs mapping", () => {
 
 test("script sync_pull passes the branch the caller names on", () => {
   assert.equal(translate("script", { action: "sync_pull", project: "C:/g", branch: "main" }).args.branch, "main");
+});
+
+test("ui convert: what the caller left out is left out, and a plan is the default", () => {
+  assert.deepEqual(translate("ui", { action: "convert", page: "C:/shop.html" }).args, { page: "C:/shop.html", parent: "StarterGui", apply: false, upload: false, replace: false });
+  assert.deepEqual(translate("ui", { action: "convert", page: "C:/shop.html", desktop: "C:/wide.html", name: "Shop", parent: "ReplicatedStorage", apply: true, upload: false, replace: true }).args,
+    { page: "C:/shop.html", desktop: "C:/wide.html", name: "Shop", parent: "ReplicatedStorage", apply: true, upload: false, replace: true });
 });

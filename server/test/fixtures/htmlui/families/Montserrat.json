@@ -1,0 +1,35 @@
+{
+ "name": "Montserrat",
+ "faces": [
+  {
+   "name": "Thin",
+   "weight": 100,
+   "style": "normal",
+   "assetId": "rbxasset://fonts/x.ttf"
+  },
+  {
+   "name": "Regular",
+   "weight": 400,
+   "style": "normal",
+   "assetId": "rbxasset://fonts/x.ttf"
+  },
+  {
+   "name": "Bold",
+   "weight": 700,
+   "style": "normal",
+   "assetId": "rbxasset://fonts/x.ttf"
+  },
+  {
+   "name": "Black",
+   "weight": 900,
+   "style": "normal",
+   "assetId": "rbxasset://fonts/x.ttf"
+  },
+  {
+   "name": "Black Italic",
+   "weight": 900,
+   "style": "italic",
+   "assetId": "rbxasset://fonts/x.ttf"
+  }
+ ]
+}

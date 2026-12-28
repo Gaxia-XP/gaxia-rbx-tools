@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runUikit, ROUNDS } from "../../lib/uikit/index.mjs";
+import { runUikit, conflictIssue, ROUNDS } from "../../lib/uikit/index.mjs";
 import { MAX_ISSUES } from "../../lib/uikit/report.mjs";
 import { FakeStudio } from "./uikit-fake-studio.mjs";
 
@@ -248,6 +248,24 @@ test("build: a GUI with a kit root's name that the kit didn't make is never repl
   assert.equal(r.status, "NEEDS");
   assert.deepEqual(r.issues.map((i) => [i.code, i.say]), [["exists", "StarterGui.Shop already exists and wasn't made by the kit"]]);
   assert.match(r.issues[0].next, /^ask the user .*another name/);
+});
+
+test("build: a GUI ui convert made is not the kit's: refused, and only replace: true builds over it", async () => {
+  const studio = new FakeStudio({ theme: "after-hours", existing: { "StarterGui.HUD": [{ path: "StarterGui.HUD", prop: "(other maker)" }] } });
+  const spec = { use: "Bar", label: "HP", kind: "health", value: 1 };
+  const r = await run(studio, "build", { spec });
+  assert.equal(r.status, "NEEDS");
+  assert.deepEqual(r.issues.map((i) => [i.code, i.path, i.say]), [["exists", "StarterGui.HUD", "StarterGui.HUD already exists and wasn't made by the kit"]]);
+  assert.match(r.issues[0].next, /^ask the user .*another name/);
+  assert.equal((await run(studio, "build", { spec, replace: true })).status, "PASS");
+});
+
+test("conflictIssue: names the maker it is asked for", () => {
+  for (const prop of ["(added)", "(other maker)"]) {
+    const c = { path: "StarterGui.HUD", edits: [{ path: "StarterGui.HUD", prop }] };
+    assert.equal(conflictIssue(c).say, "StarterGui.HUD already exists and wasn't made by the kit");
+    assert.equal(conflictIssue(c, "ui convert").say, "StarterGui.HUD already exists and wasn't made by ui convert");
+  }
 });
 
 test("build: a theme the kit doesn't have changes nothing and lists the themes", async () => {

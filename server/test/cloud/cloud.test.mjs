@@ -55,6 +55,7 @@ test("cloud tools leave out what needs the PC and stay Gemini-safe", () => {
     const banned = JSON.stringify(t.inputSchema).match(/"(oneOf|anyOf|allOf|\$ref|\$defs)"/);
     assert.equal(banned, null, `${t.name} schema`);
   }
+  assert.ok(!tools.find((t) => t.name === "ui").inputSchema.properties.action.enum.includes("convert"), "its page is a file on the PC");
   assert.ok(tools.find((t) => t.name === "studio").inputSchema.properties.action.enum.includes("attach"));
 });
 

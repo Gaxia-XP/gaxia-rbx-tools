@@ -412,6 +412,12 @@ function ui(a) {
     case "export":
       if (!has(a.path)) return missing("ui", "export", "`path`", "a ScreenGui, e.g. StarterGui.Shop");
       return plugin("ui_export", clean({ path: a.path, sheet: a.sheet, apply: a.apply === true }));
+    case "convert": {
+      if (!has(a.page)) return missing("ui", "convert", "`page`", "the approved mockup's file, e.g. C:/game/mockups/shop.html");
+      const flags = { apply: flag(a.apply), upload: flag(a.upload), replace: flag(a.replace) };
+      for (const k of Object.keys(flags)) if (flags[k] === null) return { kind: "error", error: `ui convert: ${k} must be true or false.` };
+      return local("ui_convert", clean({ page: a.page, desktop: a.desktop, name: a.name, parent: a.parent ?? "StarterGui", ...flags }));
+    }
   }
 }
 

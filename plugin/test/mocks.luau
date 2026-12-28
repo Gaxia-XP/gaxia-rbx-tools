@@ -298,6 +298,13 @@ do
         ServerScriptService = { base = "Instance", service = true, props = { LoadStringEnabled = { type = "bool", default = false } } },
         ReplicatedStorage = { base = "Instance", service = true },
         StarterGui = { base = "Instance", service = true },
+        ScreenGui = { base = "Instance", props = { Enabled = { type = "bool", default = true }, DisplayOrder = { type = "number", default = 0 } } },
+        ImageButton = { base = "Instance", props = {
+            Visible = { type = "bool", default = true },
+            Image = { type = "string", default = "" },
+            ImageTransparency = { type = "number", default = 0 },
+            LayoutOrder = { type = "number", default = 0 },
+        } },
     }
 
     local function defaultOf(def: any): any

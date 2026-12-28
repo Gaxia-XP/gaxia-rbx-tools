@@ -296,6 +296,7 @@ const EFFECTS = {
   },
   ui_lint: READ,
   ui_inspect: READ,
+  ui_picture: READ, // a copy of the GUIs in StarterGui, removed after
   ui_export: {
     effect: (p) => (p.apply === true ? "write" : "read"),
     paths: (p) => [...pathArg(p), given(p.sheet) ? sheetPath(p.sheet) : "ReplicatedStorage.Design"],

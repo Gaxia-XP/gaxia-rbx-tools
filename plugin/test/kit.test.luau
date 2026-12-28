@@ -92,6 +92,10 @@ check("face turned front", sameFace(kitFace({ 0, 5, 0 }, turned, { 8, 4, 2 }, "F
 check("face turned right", sameFace(kitFace({ 0, 5, 0 }, turned, { 8, 4, 2 }, "Right"), { 0, 5, -4 }, { 0, 0, -1 }, { { -1, 3, -4 }, { -1, 7, -4 }, { 1, 7, -4 }, { 1, 3, -4 } }, 4))
 check("face unknown", kitFace({ 0, 0, 0 }, I, { 1, 1, 1 }, "Inside") == nil)
 
+-- who made a GUI: only a tag that starts with html/ is ui convert's
+check("maker converted", kitConverted("html/ScreenGui"))
+check("maker kit", not kitConverted("Panel/ScreenGui") and not kitConverted("Panel/html/x") and not kitConverted("html") and not kitConverted(nil) and not kitConverted(1))
+
 local summary = ("%d passed, %d failed"):format(passed, failed)
 print(summary)
 if failed > 0 and not KIT_TESTS_RETURN then

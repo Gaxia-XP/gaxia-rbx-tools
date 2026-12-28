@@ -1,0 +1,41 @@
+/* A made-up shop HUD for the htmlui tests. The phone page draws it at 1, the desktop page at 1.55. */
+/* Any font of this machine's under that name: the tests need no font file. */
+@font-face { font-family: "Fredoka One"; src: local("Times New Roman"), local("Liberation Serif"), local("DejaVu Serif"); }
+* { box-sizing: border-box; }
+body { margin: 0; font: 400 16px/1 "Fredoka One"; color: #fff; }
+.stage { position: relative; width: 1280px; height: 720px; overflow: hidden; background: #5B8C5A; --k: 1.55; }
+.safe { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; }
+.phone .stage { width: 844px; height: 390px; --k: 1; }
+.phone .safe { left: 47px; width: 750px; height: 369px; }
+.bg2 { position: absolute; inset: 0; background: #456; }
+.bg2 i { position: absolute; left: 5px; top: 5px; width: 9px; height: 9px; background: #000; }
+.notch { position: absolute; left: 0; top: 105px; width: 32px; height: 180px; background: #000; }
+.at { position: absolute; transform: scale(var(--k)); transform-origin: 0 0; }
+svg, img { display: block; }
+
+.coins { left: 12px; top: 8px; width: 120px; height: 40px; border-radius: 20px; background: #12325F; }
+.coins svg { position: absolute; left: 8px; top: 8px; }
+.coins b { position: absolute; left: 38px; top: 10px; font-weight: 400; font-size: 20px; line-height: 20px; }
+.play { left: 300px; top: 300px; width: 120px; height: 44px; border: 3px solid #8CC4FF; outline: 4px solid #0A1030; border-radius: 12px;
+  background: linear-gradient(#5BD15B, #2E9E3F); box-shadow: 0 6px 0 #14521E; font-size: 22px; line-height: 38px; text-align: center; }
+.card { left: 200px; top: 60px; width: 64px; height: 96px; background: #FFF6E2; transform: scale(var(--k)) rotate(-4deg); transform-origin: 50% 50%; }
+.card > * { position: absolute; }
+.card svg { left: 20px; top: 6px; }
+.card img { left: 12px; top: 40px; width: 19px; height: 19px; }
+.card img + img { left: 33px; opacity: .7; }
+.card .pts { left: 0; right: 0; top: 66px; text-align: center; font-size: 17px; line-height: 15px; color: #20222E; }
+.card .bar { left: 6px; right: 6px; top: 84px; height: 8px; padding: 2px; display: flex; gap: 1px; background: #20222E; }
+.card .bar i { flex: 1; background: #59B83C; }
+.card .gone { left: 0; top: 0; visibility: hidden; }
+.stamp { left: 320px; top: 80px; width: 62px; height: 50px; border: 3px solid #20222E; padding: 3px 0; background: #008AE6; font-size: 17px;
+  line-height: 19px; text-align: center; transform: scale(var(--k)) rotate(-7deg); transform-origin: 50% 50%; }
+.badge { left: 420px; top: 80px; width: 60px; height: 24px; background: #D64146; font-size: 14px; line-height: 24px; text-align: center;
+  clip-path: polygon(0 6px, 6px 6px, 6px 0, 54px 0, 54px 6px, 60px 6px, 60px 18px, 54px 18px, 54px 24px, 6px 24px, 6px 18px, 0 18px); }
+.paper { left: 420px; top: 130px; width: 40px; height: 60px; opacity: .7; filter: drop-shadow(0 3px 0 #000); }
+.paper i { position: absolute; left: 10px; top: 10px; width: 10px; height: 10px; background: #f00; visibility: hidden; }
+.rail { left: 440px; top: 10px; width: 120px; }
+.rail i { position: absolute; left: 0; top: 0; width: 120px; height: 12px; background: #8D96A8; border: 3px solid #20222E; box-shadow: inset 0 2px 0 #C9D0DC; }
+.masked { left: 20px; top: 200px; width: 40px; height: 40px; background: #F2B632; -webkit-mask-image: linear-gradient(#000, #0000); mask-image: linear-gradient(#000, #0000); }
+.dotted { left: 80px; top: 200px; width: 40px; height: 40px; background: #2E3452; }
+.dotted::before { content: ""; position: absolute; left: 4px; top: 4px; width: 8px; height: 8px; background: #fff; }
+.key { left: 500px; top: 400px; width: 24px; height: 24px; background: #fff; color: #20222E; font-size: 15px; line-height: 24px; text-align: center; }
