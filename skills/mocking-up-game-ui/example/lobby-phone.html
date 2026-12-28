@@ -1,0 +1,32 @@
+<!doctype html><html class="phone"><head><meta charset="utf-8"><title>Example: lobby HUD, phone</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@1,900&display=block">
+<link rel="stylesheet" href="style.css">
+</head><body><div class="stage"><div class="bg2"></div><div class="safe">
+<div class="rbx" data-mock><i></i><i></i></div>
+<div class="at runbar" data-ui="RunBar" style="left:181px;top:3px">
+ <div class="slab sk side" data-ui="Humans" style="left:0;width:160px;justify-content:flex-start;--bgc:var(--blueD);--rimc:#7FB0FF"><span class="un"><span class="t" style="font-size:17px;--sw:4px">HUMANS</span><span class="t" data-ui="HumansLeft" data-live style="font-size:24px;--sw:5px;color:#BFE2FF">3</span></span></div>
+ <div class="slab sk side" data-ui="Bots" style="right:0;width:138px;justify-content:flex-end;--bgc:#D8362B;--rimc:#FFA39C"><span class="un"><span class="t" data-ui="BotsLeft" data-live style="text-align:right;font-size:24px;--sw:5px;color:#FFE1DE">5</span><span class="t" style="font-size:17px;--sw:4px">BOTS</span></span></div>
+ <div class="slab sk stripes echo next" data-ui="NextRun"><span class="un"><span class="t" style="font-size:18px;--sw:4px">NEXT RUN IN</span><span class="g" style="--fs:40px;--gs:6px"><span class="s" data-live>12</span><span class="f" data-ui="Seconds" data-live>12</span></span></span></div>
+ <div class="slab low trial" data-ui="Trial">AI TRIAL #1243</div>
+</div>
+<div class="at" data-ui="Settings" data-button style="left:692px;top:8px"><div class="slab dark pill low" style="width:52px;height:52px;--rimc:var(--cyan)"><i data-icon="gear" data-size="38"></i></div></div>
+<div class="at coins" data-ui="Coins" style="left:608px;top:74px"><div class="slab dark pill"><span class="t" data-ui="CoinsText" data-live style="font-size:20px;--sw:0px">1,200</span></div><div class="coin big">C</div></div>
+<div class="at" data-ui="Skill" style="left:343px;top:86px"><div class="slab dark low sk" style="width:164px;height:30px;--r:8px"><span class="un" style="gap:3px"><i data-icon="dash" data-size="32"></i><span class="t" style="font-size:17px;--sw:0px">SKILL: <span style="color:var(--cyan)">DASH</span></span></span></div></div>
+<div class="at panel" data-gui="DailyQuests" style="left:8px;top:80px">
+ <div class="ht"></div>
+ <div class="slab sk plate"><span class="un">DAILY QUESTS</span></div>
+ <div class="hit" data-ui="CloseQuests" data-button><div class="slab x"><span class="t" style="font-size:17px;--sw:0px">X</span></div></div>
+ <div class="qc" data-ui="Quest1"><div class="ic" style="--c:var(--pink)"><i data-icon="flag" data-size="28"></i></div><div class="mid"><div class="qt" data-ui="Quest1Name" data-live>Find 3 exits</div><div class="bl"><div class="bar"><i data-ui="Quest1Fill" data-live style="width:33%"></i></div><b data-ui="Quest1Count" data-live>1/3</b></div></div><div class="rw"><span class="coin sm">C</span><span data-ui="Quest1Reward" data-live>150</span></div></div>
+ <div class="qc done" data-ui="Quest2" data-button><div class="ic" style="--c:var(--green)"><i data-icon="check" data-size="28"></i></div><div class="mid"><div class="qt" data-ui="Quest2Name" data-live>Dash twice</div><div class="claim">CLAIM</div></div><div class="rw"><span class="coin sm">C</span><span data-ui="Quest2Reward" data-live>100</span></div></div>
+ <div class="qc" data-ui="Quest3"><div class="ic" style="--c:var(--violet)"><i data-icon="chevrons" data-size="28"></i></div><div class="mid"><div class="qt" data-ui="Quest3Name" data-live>Play 5 runs</div><div class="bl"><div class="bar"><i data-ui="Quest3Fill" data-live style="width:40%"></i></div><b data-ui="Quest3Count" data-live>2/5</b></div></div><div class="rw"><span class="coin sm">C</span><span data-ui="Quest3Reward" data-live>200</span></div></div>
+</div>
+<div class="at nav" data-ui="Nav" style="left:172px;top:289px">
+ <div class="navi" data-ui="Shop" data-button><div class="burst" style="--c:var(--gold);--rot:-6deg"><i data-icon="shop" data-size="50"></i></div><div class="tab" style="--c:var(--gold)"><span>SHOP</span></div></div>
+ <div class="navi" data-ui="Quests" data-button><div class="burst" style="--c:var(--green);--rot:4deg"><i data-icon="quests" data-size="50"></i></div><div class="tab" style="--c:var(--green)"><span>QUESTS</span></div><div class="badge" data-ui="QuestsBadge" data-live style="right:28px;top:-4px">2</div></div>
+ <div class="navi" data-ui="Inventory" data-button><div class="burst" style="--c:var(--pink);--rot:-4deg"><i data-icon="inventory" data-size="50"></i></div><div class="tab" style="--c:var(--pink)"><span>INVENTORY</span></div></div>
+</div>
+<div class="at dash" data-ui="Dash" data-button style="left:640px;top:142px"><div class="slab pill ring"><i data-icon="dash" data-size="60"></i></div><div class="slab low tag"><span class="t" style="font-size:17px;--sw:0px">DASH</span></div><div class="key" data-ui="DashKey" style="visibility:hidden">E</div></div>
+</div>
+<div class="safe-line"></div><div class="notch"></div><div class="homebar"></div>
+<div class="label">F2 · ARCADE POP, phone</div>
+</div><script src="kit.js"></script></body></html>

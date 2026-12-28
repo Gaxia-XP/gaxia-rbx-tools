@@ -748,7 +748,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `terrain` | `fill` · `replace` · `clear` · `generate` |
 | `environment` | `apply` · `inspect` |
 | `script` | `write` · `edit` · `revert` · `check` · `lint` · `typecheck` · `install_gaxia` · `sync` · `sync_status` · `sync_release` · `run` |
-| `ui` | `build` · `style` · `theme` · `lint` · `inspect` |
+| `ui` | `build` · `style` · `theme` · `lint` · `inspect` · `export` · `convert` (แปลงหน้า mockup HTML ที่อนุมัติแล้วเป็น ScreenGui พร้อมภาพเทียบหน้าเว็บกับ Studio คุณตรวจบนหน้าเว็บก่อน พอบอกว่าผ่านจึงอัปโหลดรูปและสร้างให้เลยโดยไม่ถามซ้ำ) |
 | `animation` | `rig` · `joints` · `create` · `preview` · `stop` · `info` · `publish` |
 | `vfx` | `create` · `emit` · `presets` |
 | `audio` | `preview` · `create` · `inspect` · `stop` |

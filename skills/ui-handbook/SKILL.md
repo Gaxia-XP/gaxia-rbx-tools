@@ -15,7 +15,8 @@ what you need; each component is one ModuleScript with its own README.
 ## How to use it
 
 0. **Settle the look first.** If you can talk to the user, mock up 2-3 looks with the
-   `mocking-up-game-ui` skill and let them pick; then match the pick with a `Theme` preset or a copy of
+   `mocking-up-game-ui` skill and let them pick. A picked page becomes the GUI with `ui convert`
+   (`mocking-up-game-ui/converting.md`): use this kit for what it leaves to scripts. Else match the pick with a `Theme` preset or a copy of
    one with your tokens. If nobody can answer (an unattended run), pick the preset by genre and say
    which in your report: **Cartoon** (simulator, tycoon, obby, pets, kids), **Clean** (social,
    roleplay, RPG menus, puzzle), **Neon** (racing, sci-fi, shooter, rhythm). Never ship the
