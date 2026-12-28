@@ -31818,9 +31818,9 @@ handlers.ui_picture = function(payload)
     end
 
     local starter: any = game:GetService("StarterGui")
-    for _, one in starter:GetChildren() do
-        if one.Name == PICTURE_NAME and one:GetAttribute(PICTURE_NAME) == true then
-            one:Destroy() -- of a picture that a reload of the plugin cut short
+    for _, leftover in starter:GetChildren() do
+        if leftover.Name == PICTURE_NAME and leftover:GetAttribute(PICTURE_NAME) == true then
+            leftover:Destroy() -- of a picture that a reload of the plugin cut short
         end
     end
     local island: any = game:GetService("CoreGui"):FindFirstChild("GaxiaRbxToolsIsland")
