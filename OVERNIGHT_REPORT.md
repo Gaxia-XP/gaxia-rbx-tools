@@ -1,7 +1,7 @@
 # Overnight Report — template มังกรกนก: วิธีปั้น + rig
 Status: PARTIAL · ✅0 merged · ⏸1 parked · ❌0 tests fail
 2026-12-29 04:15 · branch: feat/kanok-boss-template (9a612364, อยู่ในเครื่องเท่านั้น) · session: 20261228-225200-1433911646
-Shutdown: pending
+Shutdown: done by this session 
 
 ## Scope
 "ผ่านแล้ว เก็บเลย ... ทำ template บน branch ใหม่ ... ไม่ merge" แล้ว "เสร็จแล้วก็ทำ rig ต่อแล้วเพิ่มเข้าไปใน template แล้วเดี๋ยวเราจะทำแบบเดียวกันกับ animation ด้วย"
