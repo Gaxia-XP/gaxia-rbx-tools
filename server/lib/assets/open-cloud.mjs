@@ -58,6 +58,18 @@ function logErr(scope, headers, msg) {
   console.error(`[open-cloud] ${scope}: ${msg} (headers: ${JSON.stringify(redactHeaders(headers))})`);
 }
 
+/** Why a request never left this PC. */
+const NOT_SENT = ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT"];
+/** The same for a TLS connection that never came to be: a certificate that Node refuses, or no agreement on the protocol. */
+const NO_TLS = /CERT|^UNABLE_TO_|^INVALID_(CA|PURPOSE)$|^PATH_LENGTH_EXCEEDED$|^HOSTNAME_MISMATCH$|^ERR_SSL_.*(VERSION|PROTOCOL|HANDSHAKE|PACKET_LENGTH)/;
+
+/** Whether an upload that got no answer can have reached Roblox. With several addresses, `errors` has one of each. */
+function isSent({ code = "", syscall, message = "", errors = [] } = {}) {
+  const isConnecting = syscall === "connect" || (errors.length > 0 && errors.every((one) => one.syscall === "connect"));
+  return !(isConnecting || NOT_SENT.includes(code) || NO_TLS.test(code) || message.includes("before secure TLS connection was established"));
+}
+
+/** An error with `unanswered`: it was sent, and what Roblox did with it isn't known. */
 export async function uploadAsset({ apiKey, creatorId, creatorType = "User", filePath, displayName, description = "", assetType, bytes, baseUrl = "https://apis.roblox.com" }) {
   if (!apiKey) throw new Error("missing apiKey");
   // fetch would quote such a key in its error.
@@ -75,15 +87,19 @@ export async function uploadAsset({ apiKey, creatorId, creatorType = "User", fil
   form.append("fileContent", new Blob([bytes], { type: contentType }), basename(filePath));
 
   const headers = { "x-api-key": apiKey };
-  const res = await fetch(`${baseUrl}/assets/v1/assets`, { method: "POST", headers, body: form });
+  const unanswered = (error) => {
+    throw Object.assign(error, isSent(error.cause) && { unanswered: true });
+  };
+  const res = await fetch(`${baseUrl}/assets/v1/assets`, { method: "POST", headers, body: form }).catch(unanswered);
   if (!res.ok) {
     logErr("upload", headers, `HTTP ${res.status}`);
     const text = await res.text().catch(() => "");
-    throw new Error(`upload failed: HTTP ${res.status} ${text.slice(0, 200)}`);
+    // A server that fails says nothing about what it has done.
+    throw Object.assign(new Error(`upload failed: HTTP ${res.status} ${text.slice(0, 200)}`), { status: res.status, ...(res.status >= 500 && { unanswered: true }) });
   }
-  const json = await res.json();
+  const json = await res.json().catch(unanswered);
   const operationId = json.operationId || (json.path || "").split("/").pop();
-  if (!operationId) throw new Error(`no operationId in upload response: ${JSON.stringify(json)}`);
+  if (!operationId) throw Object.assign(new Error(`no operationId in upload response: ${JSON.stringify(json)}`), { unanswered: true });
   return { operationId, path: json.path, assetType: type };
 }
 
@@ -100,11 +116,11 @@ export async function pollOperation({ apiKey, operationId, baseUrl = "https://ap
     }
     if (!res.ok) {
       logErr("poll", headers, `HTTP ${res.status}`);
-      throw new Error(`poll failed: HTTP ${res.status}`);
+      throw Object.assign(new Error(`poll failed: HTTP ${res.status}`), { status: res.status });
     }
     const json = await res.json();
     if (json.done) {
-      if (json.error) throw new Error(`operation failed: ${JSON.stringify(json.error)}`);
+      if (json.error) throw Object.assign(new Error(`operation failed: ${JSON.stringify(json.error)}`), { failed: true });
       const assetId = json.response && json.response.assetId;
       if (!assetId) throw new Error(`done but no assetId: ${JSON.stringify(json)}`);
       return { assetId: String(assetId) };

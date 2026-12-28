@@ -7,7 +7,7 @@ import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PARTS, build, buildPieces, buildText, staleness, whereIs } from "../../../plugin/build.mjs";
+import { PARTS, build, buildPieces, buildText, copyMarks, staleness, whereIs } from "../../../plugin/build.mjs";
 
 const PLUGIN = fileURLToPath(new URL("../../../plugin/", import.meta.url));
 
@@ -26,6 +26,10 @@ const edit = (file, from, to) => {
 
 test("plugin/GaxiaRbxTools.lua is what plugin/src builds", () => {
   assert.equal(staleness(), null);
+});
+
+test("the server's copy of the input marks is the plugin's part", () => {
+  assert.equal(copyMarks(PLUGIN, false), false, "run node plugin/build.mjs");
 });
 
 test("a changed part, a changed embedded source and a hand edit of the built file are each stale until a build", (t) => {

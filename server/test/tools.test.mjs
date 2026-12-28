@@ -91,6 +91,22 @@ test("monetize declares every argument its translator reads", () => {
   }
 });
 
+test("ui convert declares every argument its translator reads, and says that a plan comes first", () => {
+  const declared = byName("ui").inputSchema.properties;
+  const read = new Set();
+  translate("ui", new Proxy({ action: "convert", page: "C:/shop.html" }, {
+    get(t, k) {
+      if (typeof k === "string") read.add(k);
+      return t[k];
+    },
+  }));
+  for (const k of ["page", "desktop", "name", "parent", "apply", "upload", "replace"]) assert.ok(read.has(k), k);
+  for (const k of read) assert.ok(Object.hasOwn(declared, k), `ui convert reads undeclared \`${k}\``);
+  const line = byName("ui").description.split("\n").find((one) => one.startsWith("• convert"));
+  assert.match(line, /local only.*Plans first; `apply` builds\. `upload` once the user approved the page/);
+  assert.match(declared.replace.description, /convert: also one edited or made by hand/);
+});
+
 test("tool descriptions stay within a sane size budget", () => {
   // 63,000 until 2026-10-04; build lint added about 750 characters, uikit about 2,100.
   // 2026-10-06: descriptions shrunk from 65,964 to ~54,500 so new actions fit (cap kept).
@@ -98,8 +114,10 @@ test("tool descriptions stay within a sane size budget", () => {
   // 2026-12-17: 67,500 for script test (about 480 characters after trimming; main stood at 66,989).
   // 2026-12-21: 68,000 for playtest input's gui, type_text and scroll (about 220 characters after trimming; main stood at 67,491).
   // 2026-12-24: 68,500 for script install (about 300 characters after trimming; main stood at 67,808).
+  // 2026-12-28: 69,000 for playtest input's touch steps (about 260 characters after trimming; main stood at 68,498).
+  // 2026-12-28: 69,300 for ui convert (about 580 characters, 280 of them trimmed off ui; main stood at 68,764).
   const total = JSON.stringify(TOOLS).length;
-  assert.ok(total < 68_500, `tool schemas are ${total} chars`);
+  assert.ok(total < 69_300, `tool schemas are ${total} chars`);
   for (const t of TOOLS) assert.ok(t.description.length < 4000, `${t.name} description is ${t.description.length} chars`);
 });
 

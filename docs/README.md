@@ -31,6 +31,7 @@ Designs, plans, and bug reports are records of their date. Paths in them can be 
   [M3](superpowers/specs/2026-11-27-super-pathfinding-m3-design.md),
   [platforms](superpowers/specs/2026-11-27-super-pathfinding-m4-platforms-design.md),
   [prompts](superpowers/specs/2026-11-27-super-pathfinding-m5-prompts-design.md)
+- **UI:** [HTML mockup to ScreenGui](superpowers/specs/2026-12-26-ui-convert-design.md)
 - **Blender:** [bridge](superpowers/specs/2026-06-22-blender-mcp-bridge-design.md)
 - **Pixel FX:** [toolkit](superpowers/specs/2026-12-08-pixel-fx-toolkit-design.md)
 - **The repo:** [rename](superpowers/specs/2026-12-08-gaxia-rbx-tools-rename-design.md),

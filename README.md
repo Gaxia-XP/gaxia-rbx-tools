@@ -24,7 +24,7 @@ Gaxia RBX Tools is for when you want the agent to do more of the work itself, in
 - **Design first.** The `design` tool pulls references from the web, generates concept images (your Codex CLI on your ChatGPT plan, or `agy` on your Google plan), and draws wireframes and pixel art locally. The agents agree the look with you before building UI, models, or maps.
 - **World building.** Nested instance specs, smart value conversion (hex colors, UDim2, CFrames, sequences, enums), align/drop/pivot on parts and models, CSG, welds, collision groups, pixel/voxel art, scatter on terrain, tiling grid textures on parts, noise terrain generation, and lighting presets.
 - **Mesh modeling in Studio.** The `mesh` tool builds and sculpts MeshParts with EditableMesh: quad primitives, sculpt brushes (draw, crease, grab, inflate, …), deformers (twist, bend, taper, noise), extrude and inset, subdivision, mirror, vertex colors, UVs, and custom Luau. The editable source is saved with the place, every call is one undo step, and `mesh publish` uploads the result so it shows in live games.
-- **UI that holds up.** Styled like the web: a StyleSheet holds the tokens and rules (sizes, colors, fonts, hover states, container queries) and the GUI tree holds only structure, so one rule restyles every screen. `ui lint` lays the UI out on phone, tablet, desktop, and VR sizes and catches overflowing text, low contrast, tiny buttons, off-screen and overlapping elements, and style rules that don't apply. `ui export` moves an existing GUI onto a sheet in place, and checks that nothing on screen changed.
+- **UI that holds up.** Styled like the web: a StyleSheet holds the tokens and rules (sizes, colors, fonts, hover states, container queries) and the GUI tree holds only structure, so one rule restyles every screen. `ui lint` lays the UI out on phone, tablet, desktop, and VR sizes and catches overflowing text, low contrast, tiny buttons, off-screen and overlapping elements, and style rules that don't apply. `ui export` moves an existing GUI onto a sheet in place, and checks that nothing on screen changed. `ui convert` turns an approved HTML mockup into the ScreenGui: same places, letters and colors on a phone and on a desktop, its art uploaded once (your yes to the page covers it), and pictures of the page and Studio side by side.
 - **Animation end to end.** Build R15/R6 or custom Motor6D rigs, author KeyframeSequences with easing and sync markers, preview poses in Edit mode, and publish through Open Cloud.
 - **Sound and VFX.** Verify sound ids before using them, mix with SoundGroups, and drop in 16 tuned effect presets (fire, explosion, rain, beams, trails, …) or templates for scripts.
 - **Playtests that actually play.** Real OS keyboard and mouse input, NPC path walks, whole tests in one call with logs and a return value, FPS/memory profiling.
@@ -40,7 +40,7 @@ Gaxia RBX Tools is for when you want the agent to do more of the work itself, in
 
 - **Windows 10/11.** The screenshot and input actions use Win32 APIs, and the setup scripts are PowerShell. Other platforms are untested.
 - **Roblox Studio**
-- **Node.js 20+.** CI tests on 20, 22, and 24.
+- **Node.js 20+.** CI tests on 20, 22, and 24. `ui convert` (an HTML mockup page to a ScreenGui) needs Node 22 or newer, and Chrome, Chromium or Edge.
 - **An MCP client.** [Claude Code](https://claude.com/claude-code) is recommended: it installs everything as a plugin, including the subagents and skills. Any MCP client can use the tools.
 - Optional: **Blender 4.5 LTS or 5.0** for the Blender bridge; **Open Cloud API keys** for uploads; the **[Codex CLI](https://learn.chatgpt.com/docs/codex/cli)**, signed in with ChatGPT, for concept images, with the [Antigravity CLI](https://antigravity.google/docs/getting-started/?tab=cli) (`agy`) as its backup.
 
@@ -158,7 +158,7 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 | `terrain` | `fill` · `replace` · `clear` · `generate` |
 | `environment` | `apply` · `inspect` |
 | `script` | `write` · `edit` · `revert` · `check` · `lint` · `typecheck` · `install` · `install_gaxia` · `sync` · `sync_pull` · `sync_status` · `sync_release` · `run` · `test` |
-| `ui` | `build` · `style` · `theme` · `lint` · `inspect` |
+| `ui` | `build` · `style` · `theme` · `lint` · `inspect` · `export` · `convert` |
 | `animation` | `rig` · `joints` · `create` · `preview` · `stop` · `info` · `publish` |
 | `vfx` | `create` · `emit` · `presets` |
 | `audio` | `preview` · `create` · `inspect` · `stop` |

@@ -105,7 +105,7 @@ print(#scan({ Vector3.new(0, 50, 0) }, Vector3.new(0, -100, 0), {}))
 
 ## Pools
 
-Instances that are created and destroyed often (projectiles, hit effects, damage numbers) come from a pool.
+Instances that are created and destroyed often (projectiles, hit effects, damage numbers) come from a pool. A word now and then ("BONK!", "+10") doesn't need one: `Gaxia.Effects.ShowWord` makes a new label per call and removes it.
 
 ```luau
 --!strict

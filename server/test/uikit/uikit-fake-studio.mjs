@@ -2,22 +2,45 @@
 // It lays screen GUIs out with the kit's own predictor and measures world GUIs
 // the way the plugin does: anchor = the part + StudsOffsetWorldSpace, pixel or
 // stud sizes, TextSize as px (billboards) or studs (SurfaceGuis).
+import { encodePng } from "../../lib/studio/png.mjs";
 import { checkScreenRoot } from "../../lib/uikit/verify.mjs";
 import { faceGeometry } from "../../lib/uikit/components/sign.mjs";
+
+/** ui_picture's answer: nothing but the backdrop, in one tile unless the caller asks for less. */
+function emptyView({ width, height, x, y, backdrop, max_width = width, max_height = height }) {
+  const [w, h] = [Math.min(width - x, max_width), Math.min(height - y, max_height)];
+  const png = encodePng(w, h, Buffer.alloc(w * h * 4, Buffer.from(`${backdrop.slice(1)}FF`, "hex")));
+  return { ok: true, format: "png", frames: [{ width: w, height: h, data: png.toString("base64") }], x, y, width: w, height: h, scale: 1, images: { total: 0 } };
+}
 
 export class FakeStudio {
   /**
    * @param {object} o
    *   theme: StarterGui's GaxiaKit_Theme; targets: {path: kit_probe answer}; hud: the HUD's spec JSON;
-   *   existing: {rootPath: [human edits]} roots already in the place; asleep; specs: {rootPath: spec JSON};
+   *   existing: {rootPath: [human edits]} roots already in the place; problem: why no root can be built there; asleep; specs: {rootPath: spec JSON};
    *   inject: [[findings for the 1st kit_check], [for the 2nd], ...]; others: extra world GUI descriptors;
-   *   lost: {rootPath: [human edits a retheme can't carry over]}
+   *   lost: {rootPath: [human edits a retheme can't carry over]}; makers: false for a plugin from before ui convert;
+   *   lint: {path: ui_lint's issues there}; picture: what ui_picture answers to its payload
    */
-  constructor({ theme = null, targets = {}, hud = null, existing = {}, asleep = false, specs = {}, inject = [], others = [], lost = {} } = {}) {
-    Object.assign(this, { theme, targets, hud, existing: { ...existing }, asleep, specs, inject: [...inject], others, lost });
+  constructor({ theme = null, targets = {}, hud = null, existing = {}, problem = null, asleep = false, specs = {}, inject = [], others = [], lost = {}, makers = true, lint = {}, picture = emptyView } = {}) {
+    Object.assign(this, { theme, targets, hud, existing: { ...existing }, problem, asleep, specs, inject: [...inject], others, lost, makers, lint, picture });
     this.calls = [];
     this.built = new Map();
     this.send = this.send.bind(this);
+  }
+
+  /** What stands in the way of these roots, as the plugin says it to kit_probe and to kit_build. */
+  inTheWay(roots) {
+    if (this.problem) return { error: this.problem };
+    const conflicts = [];
+    for (const r of roots) {
+      const path = `${r.container}.${r.name}`;
+      const edits = this.existing[path];
+      if (!edits) continue;
+      if (r.replace === true || (r.replace === "if-unedited" && edits.length === 0)) continue;
+      conflicts.push({ path, edits });
+    }
+    return { conflicts };
   }
 
   async send(cmd, p) {
@@ -25,19 +48,14 @@ export class FakeStudio {
     switch (cmd) {
       case "kit_probe":
         return {
-          theme: this.theme, hud: this.hud,
+          theme: this.theme, ...(this.makers && { makers: true }), hud: this.hud,
           targets: (p.adornees ?? []).map((a) => this.targets[a] ?? { path: a, found: false, near: [] }),
           specs: (p.specs ?? []).map((s) => (this.specs[s] ? { path: s, found: true, spec: this.specs[s] } : { path: s, found: false })),
+          ...(p.roots && this.inTheWay(p.roots)),
         };
       case "kit_build": {
-        const conflicts = [];
-        for (const r of p.roots) {
-          const path = `${r.container}.${r.name}`;
-          const edits = this.existing[path];
-          if (!edits) continue;
-          if (r.replace === true || (r.replace === "if-unedited" && edits.length === 0)) continue;
-          conflicts.push({ path, edits });
-        }
+        const { error, conflicts } = this.inTheWay(p.roots);
+        if (error) return { error };
         if (conflicts.length) return { ok: false, conflicts };
         this.theme = p.theme;
         const made = [];
@@ -77,6 +95,15 @@ export class FakeStudio {
         this.theme = this.theme ?? p.theme;
         return { ok: true, made: [path], kept: this.existing[path] ?? [], lost: this.lost[path] ?? [] };
       }
+      case "ui_lint": {
+        // As the plugin: the first 60, and all of them counted.
+        const issues = this.lint[p.path] ?? [];
+        const counts = {};
+        for (const { issue } of issues) counts[issue] = (counts[issue] ?? 0) + 1;
+        return { ok: true, checked: 1, issues: issues.slice(0, 60), counts };
+      }
+      case "ui_picture":
+        return this.picture(p);
       default:
         return { error: `unknown command ${cmd}` };
     }

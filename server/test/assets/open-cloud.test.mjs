@@ -45,6 +45,39 @@ test("uploadAsset sends multipart + x-api-key and returns operationId", async ()
   }
 });
 
+test("an upload error says whether the file can have been sent", async (t) => {
+  const upload = (baseUrl) => uploadAsset({ apiKey: "KEY", creatorId: "1", filePath: "a.png", bytes: Buffer.from("x"), baseUrl }).then(() => assert.fail("it went up"), (error) => error);
+  const { fetch } = globalThis;
+  t.after(() => { globalThis.fetch = fetch; });
+  // No TLS on the other side, and one that answers.
+  let [status, body] = [500, "no"];
+  const srv = http.createServer((req, res) => { req.resume(); res.writeHead(status).end(body); });
+  await new Promise((ready) => srv.listen(0, "127.0.0.1", ready));
+  t.after(() => { srv.close(); srv.closeAllConnections(); });
+  const at = `127.0.0.1:${srv.address().port}`;
+  const tls = await upload(`https://${at}`);
+  assert.equal(tls.unanswered, undefined, tls.cause?.code);
+  for (status of [500, 502, 504]) assert.equal((await upload(`http://${at}`)).unanswered, true, String(status));
+  for (status of [400, 401, 403, 429]) assert.equal((await upload(`http://${at}`)).unanswered, undefined, String(status));
+  // A yes that names no operation.
+  [status, body] = [200, "{}"];
+  assert.equal((await upload(`http://${at}`)).unanswered, true);
+
+  const failed = async (cause) => {
+    globalThis.fetch = async () => { throw new TypeError("fetch failed", { cause: Object.assign(new Error("made up"), cause) }); };
+    return (await upload("http://127.0.0.1:1")).unanswered === true;
+  };
+  for (const cause of [
+    { code: "CERT_HAS_EXPIRED" }, { code: "DEPTH_ZERO_SELF_SIGNED_CERT" }, { code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE" }, { code: "ERR_TLS_CERT_ALTNAME_INVALID" },
+    { code: "ERR_SSL_SSLV3_ALERT_HANDSHAKE_FAILURE" }, { code: "ECONNRESET", message: "Client network socket disconnected before secure TLS connection was established" },
+    { code: "ETIMEDOUT", syscall: "connect" }, { code: "ETIMEDOUT", errors: [{ code: "ETIMEDOUT", syscall: "connect" }, { code: "ENETUNREACH", syscall: "connect" }] },
+    { code: "UND_ERR_CONNECT_TIMEOUT" }, { code: "ECONNREFUSED" },
+  ]) assert.equal(await failed(cause), false, JSON.stringify(cause));
+  for (const cause of [
+    { code: "ECONNRESET", syscall: "read" }, { code: "ETIMEDOUT", syscall: "read" }, { code: "UND_ERR_SOCKET" }, { code: "UND_ERR_HEADERS_TIMEOUT" }, { code: "ERR_SSL_DECRYPTION_FAILED_OR_BAD_RECORD_MAC" }, {},
+  ]) assert.equal(await failed(cause), true, JSON.stringify(cause));
+});
+
 test("pollOperation returns assetId once done:true", async () => {
   const m = await mockCloud();
   try {

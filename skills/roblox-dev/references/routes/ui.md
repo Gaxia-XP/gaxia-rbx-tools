@@ -16,6 +16,7 @@ Usually known already (don't ask):
 | The work is | Load | Read |
 |---|---|---|
 | A new look or a restyle, before anything is built (a reference screenshot, "bland", "more wow") | `gaxia-rbx-tools:mocking-up-game-ui` | — |
+| A mockup page that the owner approved, into Studio | `gaxia-rbx-tools:mocking-up-game-ui` | its `converting.md` (`ui convert`; the yes covers its pictures) |
 | New GUI or restyle with a StyleSheet | `gaxia-rbx-tools:ui-design` | `gameplay-and-ui.md` (HUD), `quality-gates.md` (UI inset) |
 | UI built or laid out in code: safe areas, phone dead zones, windows (open/close, close all on a game event), side rail, item cards (shop, inventory, collection), motion, toasts; a UI bug on phones | `gaxia-rbx-tools:ui-handbook` (guide + drop-in components) | its `guide/bugs-and-fixes.md` first for a bug |
 | Studs-style UI ("studs", toy-brick plates); stud toasts or an announcement band | `gaxia-rbx-tools:ui-handbook` | its `components/studs/README.md` (images, component, pitfalls), then `ui-design/references/style-studs.md` |
@@ -25,7 +26,7 @@ Usually known already (don't ask):
 | Clicking UI in a running test | `studio-tools/references/virtual-input.md` | — (never in the owner's game window) |
 | In-world boards (leaderboards, stock signs) | `gaxia-rbx-tools:ui-design` | `studio-gotchas.md` (SurfaceGui raycast, CanQuery) |
 | A UI that needs new server data | this lane, then the systems lane | `systems.md` |
-| Icons or pictures that need uploading | the ugc-store lane, for the upload OK | `ugc-store.md` |
+| Icons or pictures that need uploading, other than those of an approved mockup page | the ugc-store lane, for the upload OK | `ugc-store.md` |
 
 ## Plan and verify
 - **Plan line:** "Restyle X with sheet Y (ui-design); lint on the quality-gates inset sizes; Edit screenshot; nothing uploaded."

@@ -374,36 +374,41 @@ const UI = {
   description:
     "Build and check GUIs. Design first: take the look from approved or web references. " +
     "Two ways (ui-design skill): styled (a ui style StyleSheet + build mode:\"structure\") or classic (build sets every prop).\n" +
-    "• build: create `tree` under `parent`. Spec = {class, name, props{}, tags[], children[]} (other keys such as Text are props too). TextLabel/ImageLabel/ImageButton backgrounds default to clear (style base rules too). Classic only: \"$name\" strings are `theme` tokens, plus shorthands on any GuiObject: corner (px or \"full\"), stroke {color, thickness, transparency, mode: border|text}, padding (px, [v,h] or [t,r,b,l]), list {direction, padding, align, valign, wraps}, grid {cell [w,h], gap [x,y]} (<= 1 is scale), aspect (ratio), text_size [min,max] (TextScaled + constraint), gradient {colors, rotation, transparency}, size_constraint {min, max}, scale. " +
-    "mode:\"structure\" sets only class, name, tags, Text/Image (look props block style rules) and puts a ScreenGui's content in a full-size `Screen` frame (tag Screen).\n" +
+    "• build: `tree` → `parent`. Spec = {class, name, props{}, tags[], children[]} (other keys, e.g. Text, are props). Labels' and ImageButtons' backgrounds default to clear (style base rules too). Classic only: \"$name\" = a `theme` token; on any GuiObject: corner (px | \"full\"), stroke {color, thickness, transparency, mode: border|text}, padding (px | [v,h] | [t,r,b,l]), list {direction, padding, align, valign, wraps}, grid {cell [w,h], gap [x,y]} (<= 1 is scale), aspect, text_size [min,max] (TextScaled + constraint), gradient {colors, rotation, transparency}, size_constraint {min, max}, scale. " +
+    "mode:\"structure\": only class, name, tags, Text/Image (look props block style rules); a ScreenGui's content goes in a full-size `Screen` frame (tag Screen).\n" +
     "• style: create or update StyleSheet `sheet`; no `sheet` lists the sheets, `sheet` alone returns its tokens and rules. Selectors: Class, .tag, #Name, :Hover, :Press, ::UICorner (any UI component), > child, >> descendant, commas. Props as in build, or \"$Token\". Reports priorities, matches, and errors.\n" +
     "• theme: read or set classic `theme` tokens in ReplicatedStorage.UITheme; changing one restyles every element built with it.\n" +
-    "• lint: check `path` on styled values, as drawn: text fit, off-screen, overlap, crowding, edge-touching, lopsided padding, buttons under 44 px, low contrast, unbounded TextScaled, Offset sizes, default names, content outside the safe area, blocked, unmatched or tied style rules, missing tokens. `screens` lays the GUI out on virtual screens (issues and panel sizes per screen).\n" +
+    "• lint: check `path` as drawn: text fit, off-screen, overlap, crowding, edge-touching, lopsided padding, buttons under 44 px, contrast, unbounded TextScaled, Offset sizes, default names, safe area, blocked/unmatched/tied style rules, missing tokens. `screens`: per virtual screen, with panel sizes.\n" +
     "• inspect: outline of `path`: absolute sizes/positions, styled colors, texts, tags.\n" +
     "• export: `path` (a GUI whose look is on its instances) as `sheet` (a style call) + `tree` (a structure spec); read-only unless `apply`.\n" +
+    "• convert (local only): a mockup `page` (+ its `desktop` twin) → a ScreenGui. Plans first; `apply` builds. `upload` once the user approved the page. Read mocking-up-game-ui.\n" +
     SAME_VALUE_FORMATS,
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["build", "style", "theme", "lint", "inspect", "export"]),
-      parent: str("build: where to put the tree (default StarterGui)."),
-      tree: anyValue("build: a spec object or a list of specs."),
-      replace: bool("build: replace existing children with the same name."),
-      merge: bool("build (structure): patch existing GUIs by name instead of building new ones."),
+      action: action(["build", "style", "theme", "lint", "inspect", "export", "convert"]),
+      parent: str("build/convert: default StarterGui."),
+      tree: anyValue("build: a spec or a list of them."),
+      replace: bool("build: replace same-named children. convert: also one edited or made by hand."),
+      merge: bool("build (structure): patch existing GUIs by name."),
       prune: bool("build merge: delete GuiObjects the tree doesn't list."),
-      apply: bool("export: convert the ScreenGui in place (default: only return sheet and tree)."),
-      mode: { type: "string", enum: ["classic", "structure"], description: "build: classic (default) or structure." },
-      stylesheet: str("build: StyleSheet name or path to link (structure mode)."),
+      apply: bool("export: change the ScreenGui in place. convert: build the plan."),
+      mode: { type: "string", enum: ["classic", "structure"], description: "build (default classic)." },
+      stylesheet: str("build (structure): StyleSheet name or path to link."),
       sheet: str("style/export: StyleSheet name (in ReplicatedStorage.Design) or path."),
       tokens: obj("style: {Name: \"#hex\" | number | [scale,offset] | \"$Other\"} on the sheet."),
       rules: objs("style: [{selector, props, priority?, transition?, query?, rules?}], upserted by selector; priority defaults to specificity. query {name, min_size [w,h], max_size, aspect_ratio [min,max]} gates nested rules like @Name > .X."),
       remove: strs("style: selectors or \"$Token\" names to delete."),
-      derives: objs("style: [{sheet, priority}] sheets to inherit from (replaces the current list)."),
-      link: strs("style: GUI paths (ScreenGui) to style with this sheet."),
+      derives: objs("style: [{sheet, priority}] sheets to inherit from (replaces the list)."),
+      link: strs("style: ScreenGui paths to style with this sheet."),
       base: bool("style: add base rules to a new sheet (default: true when it has no derives)."),
       theme: obj("theme: tokens to set, e.g. {primary: \"#3B82F6\", radius: 12, font: \"GothamBold\"}."),
       path: str("lint/inspect/export: ScreenGui or GuiObject path (lint default: all of StarterGui)."),
       screens: strs("lint: virtual screens: [\"all\"], names, or \"WxH\"."),
+      page: str("convert: the phone mockup's full path (.html)."),
+      desktop: str("convert: the desktop mockup's."),
+      name: str("convert: the ScreenGui's name (default: page title)."),
+      upload: bool("convert: upload its pictures."),
     },
     required: ["action"],
   },
@@ -611,7 +616,7 @@ const PLAYTEST = {
     "• start: begin a play test (`mode`); the character appears 1-3 s later. • stop: end this window's test (answers before it is gone).\n" +
     "• run: starts Play, runs `code`, stops, returns {success, value, error, logs, errors}. Players join after start: `Players:GetPlayers()[1] or Players.PlayerAdded:Wait()`. Set `timeout`; Studio answers nothing else while it runs. `client_code` also runs on the player's client → `client` {ok, value, error, logs}.\n" +
     "• console: recent output (in a test, its server's), or `clear` it (do that right before a test).\n" +
-    "• input: keys, mouse, text and wheel in the test's client (VirtualInput), shown on screen, max 120 s. Aim: `gui` or x/y (view screenshot px). No Esc/Tab/F9/chat.\n" +
+    "• input: keys, mouse, touch (several fingers), text and wheel in the test's client (VirtualInput), shown on screen, max 120 s. Aim: `gui` or x/y (px of the result's `view`). No Esc/Tab/F9/chat.\n" +
     "• player: live state of `player`: health, walk speed, position, velocity, leaderstats.\n" +
     "• move: Humanoid:Move the player (or `npc`) in world `direction`.\n" +
     "• walk: Edit mode only. In its own Play test, plan start (default spawn) → goal on course and drive the player's character within timeout. Returns reached, summary, per-move results. Supports trusses and Terrain water. If blocked, it uses nearby prompts and rides its moving platforms (flat tops, up to 6 attempts) (see tried). No conveyors, spinners or jump pads. engine=npc uses the legacy NPC pathfinder.\n" +
@@ -649,19 +654,21 @@ const PLAYTEST = {
         items: {
           type: "object",
           properties: {
-            type: { type: "string", enum: ["key_press", "key_hold", "key_down", "key_up", "mouse_click", "mouse_move", "mouse_drag", "type_text", "scroll", "wait"] },
+            type: { type: "string", enum: ["key_press", "key_hold", "key_down", "key_up", "mouse_click", "mouse_move", "mouse_drag", "touch_tap", "touch_down", "touch_move", "touch_up", "pinch", "type_text", "scroll", "wait"] },
             key: str("KeyCode name: W, One, Space, LeftShift, Up, E."),
-            duration: num("key_hold/wait seconds."),
-            gui: str("click/move/type_text/scroll: a GUI name or path under PlayerGui, instead of x/y."),
+            duration: num("Seconds."),
+            gui: str("GUI name or path under PlayerGui, instead of x/y."),
             text: str("type_text: text."),
-            amount: num("scroll: notches, + up."),
-            x: num("click/move x."),
-            y: num("click/move y."),
+            amount: num("scroll: notches, + up. pinch: spread, 2 = twice as far apart."),
+            x: num("Point x."),
+            y: num("Point y."),
             from_x: num("drag start x."),
             from_y: num("drag start y."),
             to_x: num("drag end x."),
             to_y: num("drag end y."),
             button: { type: "string", enum: ["left", "right", "middle"], description: "Default left." },
+            finger: num("touch_down/move/up: 1-10 (default 1)."),
+            points: objs("touch_tap: up to 5 {x, y} or {gui} at once."),
           },
           required: ["type"],
         },

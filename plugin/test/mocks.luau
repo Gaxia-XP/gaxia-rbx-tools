@@ -62,6 +62,7 @@ V2.__mul = function(a, b)
     return Vector2.new(a.X * b.X, a.Y * b.Y)
 end
 V2.__div = function(a, b) return Vector2.new(a.X / b, a.Y / b) end
+V2.__unm = function(a) return Vector2.new(-a.X, -a.Y) end
 function V2:Lerp(o, t) return self + (o - self) * t end
 Vector2 = { new = function(x, y) return setmetatable({ X = x or 0, Y = y or 0 }, V2) end }
 
@@ -298,6 +299,13 @@ do
         ServerScriptService = { base = "Instance", service = true, props = { LoadStringEnabled = { type = "bool", default = false } } },
         ReplicatedStorage = { base = "Instance", service = true },
         StarterGui = { base = "Instance", service = true },
+        ScreenGui = { base = "Instance", props = { Enabled = { type = "bool", default = true }, DisplayOrder = { type = "number", default = 0 } } },
+        ImageButton = { base = "Instance", props = {
+            Visible = { type = "bool", default = true },
+            Image = { type = "string", default = "" },
+            ImageTransparency = { type = "number", default = 0 },
+            LayoutOrder = { type = "number", default = 0 },
+        } },
     }
 
     local function defaultOf(def: any): any

@@ -22,10 +22,10 @@ const toolOf = (server, tool) => (tool.startsWith(toolPrefix(server)) ? tool.sli
 const handlers = new Set([...lua.matchAll(/^handlers\.(\w+)\s*=/gm)].map((m) => m[1]));
 
 test("every plugin command the server sends has a handler in the Studio plugin", () => {
-  const src = read("server/lib/actions.mjs") + read("server/server.mjs") + read("server/lib/assets/monetize.mjs") + read("server/lib/uikit/index.mjs")
+  const src = read("server/lib/actions.mjs") + read("server/server.mjs") + read("server/lib/assets/monetize.mjs") + read("server/lib/uikit/index.mjs") + read("server/lib/htmlui/index.mjs") + read("server/lib/htmlui/compare.mjs")
     + read("server/lib/assets/asset-vet.mjs") + read("server/lib/luau/script-guard.mjs");
-  const commands = new Set([...src.matchAll(/(?:\bplugin|runPlugin|send|pin\.submit)\("(\w+)"|\bsend3\(send, "(\w+)"/g)].map((m) => m[1] ?? m[2]));
-  for (const c of ["asset_insert", "asset_release", "asset_collect"]) assert.ok(commands.has(c), `${c} is not found in the server sources`);
+  const commands = new Set([...src.matchAll(/(?:\bplugin|runPlugin|send|pin\.submit)\("(\w+)"|\bsend3\(send, "(\w+)"|\bcommand: "(\w+)"/g)].map((m) => m[1] ?? m[2] ?? m[3]));
+  for (const c of ["asset_insert", "asset_release", "asset_collect", "ui_picture"]) assert.ok(commands.has(c), `${c} is not found in the server sources`);
   assert.ok(commands.size > 60, `only found ${commands.size} commands`);
   const missing = [...commands].filter((c) => !handlers.has(c));
   assert.deepEqual(missing, []);
@@ -37,7 +37,7 @@ test("what a tool takes out of the place is detached, not destroyed, so undo can
   const own = {
     "animation.lua": ["model", "p.anim", "anim"], "asset.lua": ["container", "byI[plan.destroy[k]]", "model", "em"], "build.lua": ["mesh"],
     "checkpoints.lua": ["probe", "found", "other", "copy", "k", "new"], "environment.lua": [], "gaxia.lua": [], "instance.lua": ["inst"],
-    "script.lua": ["s", "s"], "sync.lua": ["batch"], "ui.lua": ["v.clone"], "uikit.lua": ["gui"], "vfx.lua": [],
+    "script.lua": ["s", "s"], "sync.lua": ["batch"], "picture.lua": ["leftover", "copy"], "ui.lua": ["v.clone"], "uikit.lua": ["gui"], "vfx.lua": [],
   };
   for (const [part, names] of Object.entries(own)) {
     const found = [...read(`plugin/src/${part}`).matchAll(/([^\s(;]+):Destroy\(\)/g)].map((m) => m[1]).filter((n) => n !== "");

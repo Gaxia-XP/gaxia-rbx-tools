@@ -23,7 +23,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `terrain` | `fill`, `replace`, `clear`, `generate` |
 | `environment` | `apply` (presets + overrides), `inspect` |
 | `script` | `write`, `edit`, `revert`, `check`, `lint`, `typecheck`, `install`, `install_gaxia`, `sync`, `sync_pull`, `sync_status`, `sync_release`, `run` |
-| `ui` | `build`, `style`, `theme`, `lint`, `inspect`, `export` |
+| `ui` | `build`, `style`, `theme`, `lint`, `inspect`, `export`, `convert` |
 | `animation` | `rig`, `joints`, `create`, `preview`, `stop`, `info`, `publish` |
 | `vfx` | `create`, `emit`, `presets` |
 | `audio` | `preview`, `create`, `inspect`, `stop` |
@@ -102,6 +102,7 @@ Every property value is converted to the property's real type, so JSON works eve
 | Several scripts | `script write items=[…]` |
 | A whole screen of UI | one `ui style` with every rule, then one `ui build mode="structure" tree=…` |
 | Changes to that screen | the same `ui build` with `merge: true` (matches children by name) |
+| An approved HTML mockup page | `ui convert page=… desktop=…` plans (Studio untouched), then `apply=true`; `upload=true` once the user approved the page: that yes covers its pictures. `mocking-up-game-ui/converting.md` |
 | An existing GUI with its look on the instances | `ui export` (read the sheet it proposes), then `ui export apply=true` |
 | A curved or organic shape as one MeshPart | one `mesh create` with every op in `ops` |
 | Anything the tools can't express | one `script run` with the loop inside |
@@ -121,8 +122,8 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 - During a play test, `view screenshot` goes to the test's client copy by itself: it shows what the player sees, with `viewport` = the game view's size. `source: "window"` (local server only) still captures the whole Studio window. A Studio that gives plugins no view while a test runs gets that window capture by itself on the local server (the result's first line says so; it is one still, never a burst or a `region`, and x/y read off it don't fit `playtest input`: aim with `gui`), and `CAPTURE_IN_PLAY` in a cloud session. Tell the user which one you used.
 - `frames` 2-16 takes a burst, `interval` seconds apart (default 0.25): you get one contact sheet with every frame labelled `#n +seconds`, then a GIF for the person (you see only its first frame). `gif` in the result gives its file (local) or a link that works for an hour (cloud): pass that to the person. Use a burst for motion (a jump, an animation, a door), not a single still.
 - `view diff` shows whether something moves on its own (a spinner, a patrol). It can't show the effect of your last action: for that, screenshot, act, screenshot.
-- `playtest input` is the tool for in-game input: keys, clicks, drags, typing (`type_text`) and the wheel (`scroll`), with VirtualInput in the test's client, on the local and the cloud server; it never touches the user's mouse or keyboard. Every step shows in the game view as keycaps and a cursor, so the person watching sees it. Aim with `gui` (a GUI element by name or dotted path under PlayerGui) or with x/y (game-view pixels of a full-size `view screenshot` taken in the test). `key` is a KeyCode name (`W`, `Space`, `LeftShift`, `E`). Max 120 s. It needs `playtest start` first and one real click in the game view after Studio opens; Escape, Tab, F9 and chat are Roblox's own and are refused.
-- Write VirtualInput yourself in `playtest run` `client_code` (with `virtual_pointer: true`, so it shows too) only for what `playtest input` can't do: pinch or pan, double-click, mouse-look: `references/virtual-input.md`. Latency, packet loss and "simulate 4G": `references/network-simulator.md`.
+- `playtest input` is the tool for in-game input: keys, clicks, drags, touch (`touch_tap`; `touch_down`/`touch_move`/`touch_up` hold one finger while others tap, so a character can walk on the thumbstick while a button is pressed; `pinch`), typing (`type_text`) and the wheel (`scroll`), with VirtualInput in the test's client, on the local and the cloud server; it never touches the user's mouse or keyboard. Every step shows in the game view as keycaps, a cursor and finger pads, so the person watching sees it. Aim with `gui` (a GUI element by name or dotted path under PlayerGui) or with x/y: full-screen pixels, up to the `view` size the result gives. A `view screenshot` of a simulated device is larger than that, so scale what you read off it by `view.width` / the picture's width. `key` is a KeyCode name (`W`, `Space`, `LeftShift`, `E`). Max 120 s. It needs `playtest start` first and one real click in the game view after Studio opens; Escape, Tab, F9 and chat are Roblox's own and are refused.
+- Write VirtualInput yourself in `playtest run` `client_code` (with `virtual_pointer: true`, so it shows too) only for what `playtest input` can't do: trackpad pinch or pan, double-click, mouse-look: `references/virtual-input.md`. Latency, packet loss and "simulate 4G": `references/network-simulator.md`.
 - **Pictures of a run.** `playtest run` holds Studio (no `view screenshot` until it returns) and stops Play when it ends, so nothing is left to capture afterwards. Start a background window capture before the run (`references/virtual-input.md` §8), or use `playtest start` + `playtest input` and take screenshots between steps.
 
 ## 8. Edit mode and Play mode

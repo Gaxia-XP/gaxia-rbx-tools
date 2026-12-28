@@ -6,7 +6,8 @@
  * repairs (at most ROUNDS rounds) before it answers in the one reply format
  * (report.mjs). send(command, payload, timeoutMs) reaches the Studio this
  * call is pinned to; the plugin's kit_* ops are:
- *   kit_probe   {adornees, specs?} -> {theme, hud, targets: [...], specs?: [{path, found, spec}]}
+ *   kit_probe   {adornees, specs?, roots?} -> {theme, makers, hud, targets: [...], specs?: [{path, found, spec}]}
+ *               with roots (ui convert's, the first node of each) also what kit_build would refuse: conflicts, or error
  *   kit_build   {theme, roots}     -> {ok: true, made} | {ok: false, conflicts: [{path, edits}]}
  *   kit_check   {paths}            -> {asleep, screen: [findings], world: [GUI descriptors], checked, missing: [paths]}
  *   kit_retheme {theme, root}      -> {ok: true, made, kept: [{path, prop, now}], lost: [...]}
@@ -28,11 +29,23 @@ const specIssue = (e) => ({ code: "spec_error", path: e.at, say: e.problem, next
 const studioIssue = (r, step) => ({ code: "studio", path: step, say: r?.error ?? `Studio didn't answer ${step}`, next: "check the connection with studio status, then call uikit again" });
 const within = (paths, p) => p && paths.some((m) => p === m || p.startsWith(`${m}.`));
 
-function conflictIssue(c) {
+/** Whether a conflict of kit_build's is about a GUI of another maker, or one made by hand (its root has no GaxiaKit tag). */
+export const isForeign = ({ path, edits = [] }) => edits.some((e) => e.path === path && ["(added)", "(other maker)"].includes(e.prop));
+
+/** The issue for one of kit_build's conflicts. maker: who was building, "the kit" or "ui convert". */
+export function conflictIssue(c, maker = "the kit") {
   const edits = c.edits ?? [];
-  // The root itself has no GaxiaKit tag: a GUI made by hand that happens to have the kit's name.
-  if (edits.some((e) => e.path === c.path && e.prop === "(added)")) {
-    return { code: "exists", path: c.path, say: `${c.path} already exists and wasn't made by the kit`, next: "ask the user whether to replace it; only if they agree, build again with replace: true. Or give the new GUI another name" };
+  if (isForeign(c)) {
+    return { code: "exists", path: c.path, say: `${c.path} already exists and wasn't made by ${maker}`, next: "ask the user whether to replace it; only if they agree, build again with replace: true. Or give the new GUI another name" };
+  }
+  const other = edits.find((e) => e.prop === "(other page)");
+  if (other) {
+    const lost = edits.length - 1;
+    return {
+      code: "exists", path: c.path,
+      say: `${c.path} already exists and was made from another page: from ${other.kit}, and this one is ${other.now}${lost ? `, and a rebuild would lose ${lost} edit${lost > 1 ? "s" : ""} made by hand` : ""}`,
+      next: "give this GUI another name. Or ask the user whether to replace the other one, and only if they agree, build again with replace: true",
+    };
   }
   // A property edit is "<path>.<prop>"; an instance added or removed by hand is "<path> added|removed".
   const list = edits.slice(0, 5).map((e) => (e.prop.startsWith("(") ? `${e.path} ${e.prop.slice(1, -1)}` : `${e.path}.${e.prop}`)).join(", ");
@@ -148,7 +161,7 @@ async function build(a, send, log) {
     const ops = buildOps(roots.map((r) => (mine.has(r.path) ? { ...r, replace: true } : r)), theme);
     const b = await send("kit_build", ops, WAIT.build);
     if (!b || b.error) return reply({ made, fixed, issues: [studioIssue(b, "kit_build")] });
-    if (!b.ok) return reply({ made, fixed, issues: (b.conflicts ?? []).map(conflictIssue) });
+    if (!b.ok) return reply({ made, fixed, issues: (b.conflicts ?? []).map((c) => conflictIssue(c)) });
     made = b.made;
     for (const p of made) mine.add(p);
     const notes = [...kit.fixed, ...fixed];

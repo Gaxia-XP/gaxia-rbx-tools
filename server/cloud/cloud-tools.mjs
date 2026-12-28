@@ -35,6 +35,7 @@ export const CLOUD_HIDDEN_ACTIONS = Object.freeze({
   studio: ["join", "name", "lease", "release", "who"],
   script: ["install", "sync", "sync_pull", "sync_status", "sync_release", "test"],
   asset: ["upload", "import"],
+  ui: ["convert"],
 });
 export const CLOUD_HIDDEN_TOOLS = new Set(["design"]);
 

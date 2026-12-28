@@ -16,7 +16,7 @@ import { Canvas } from "./png.mjs";
 
 const SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-/** Decode an 8-bit, non-interlaced PNG (gray, RGB, gray+alpha, RGBA, or palette) to RGBA. */
+/** Decode an 8-bit, non-interlaced PNG (gray, RGB, gray+alpha, RGBA, or palette) to RGBA. It refuses a gray or RGB one with a clear colour (tRNS). */
 export function decodePng(buf) {
   if (!Buffer.isBuffer(buf)) buf = Buffer.from(buf);
   if (buf.length < 33 || !buf.subarray(0, 8).equals(SIG)) throw new Error("not a PNG");
@@ -41,6 +41,7 @@ export function decodePng(buf) {
   if (depth !== 8 || interlace !== 0) throw new Error(`PNG kind not supported (depth ${depth}, interlace ${interlace})`);
   const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[color];
   if (!channels) throw new Error(`PNG color type ${color} not supported`);
+  if (trns && (color === 0 || color === 2)) throw new Error("PNG with a clear colour (tRNS) not supported");
   const raw = inflateSync(Buffer.concat(idat));
   const stride = width * channels;
   if (raw.length < (stride + 1) * height) throw new Error("PNG data is short");

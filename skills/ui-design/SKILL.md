@@ -23,6 +23,8 @@ Never build UI from your own taste. The look comes from exactly one of these, an
 
 For a new look or a restyle of a whole HUD, the session that talks to the user mocks it up first with the `mocking-up-game-ui` skill: 2–3 HTML mockups of the real HUD, and the user picks one.
 
+**An approved page with markup (`data-ui` names) goes through `ui action=convert`**, before the kit and before a StyleSheet: it builds the page's own places, letters and look. The steps are in `mocking-up-game-ui/converting.md`. Where a converted GUI breaks a rule below on purpose, the rule says so; don't "fix" it to the rule. An approved page without markup: add the names to it first. If `ui convert` can't run here, tell the user before you build it by hand.
+
 For how a UI behaves rather than how it looks (sizing and safe areas, phone dead zones, windows that close on a game event, card lists that turn a shop into an inventory, motion, toasts) and the bugs that come back in every project, use `ui-handbook`: a game-neutral guide plus drop-in Luau components. Build the structure with them and keep the look in this skill's StyleSheet.
 
 Then **ask the user to approve** (or pick between two options) before building. Save the decision as the `note` on the reference ("approved: dark glass panels, gold accents"). If the user already gave a clear design (an image, a Figma export, a detailed spec), that is the reference: save it with `design fetch` or note it and continue.
@@ -38,14 +40,14 @@ New UI is built in two layers:
 
 One rule restyles every matching element on every screen, container queries adapt the layout to the screen, and the sheets open in Studio's Style Editor. The order: design gate → `ui style` → `ui build mode="structure" stylesheet=…` → controller script → `ui lint screens=["all"]`.
 
-Classic builds (§11) put the look on each instance instead. Use them only to edit existing classic UI or when the user asks, and never on a styled GUI: a property set on an instance overrides every rule for it. To move an existing classic or hand-made GUI onto a sheet, use `ui export` (§10).
+Classic builds (§11) put the look on each instance instead. Use them only to edit existing classic UI or when the user asks, and never on a styled GUI: a property set on an instance overrides every rule for it. A **converted GUI** has its look on the instances too, and stays so: its page is its style sheet, so change the page and convert again. To move an existing classic or hand-made GUI onto a sheet, use `ui export` (§10).
 
 ## 3. Layout rules
 
-- **Scale, not Offset.** Sizes, positions, paddings, gaps, and corner radii are Scale (`[0.8, 0, 0.9, 0]`, `[0.05, 0]`), so the UI grows and shrinks with the screen. Pixels only for limits: `::UISizeConstraint` MinSize/MaxSize, `::UITextSizeConstraint` MinTextSize/MaxTextSize, stroke Thickness, and the 44 px touch floor. Never mix Scale and Offset in one value. `ui lint` flags pixel sizes (`offset_size`).
+- **Scale, not Offset.** Sizes, positions, paddings, gaps, and corner radii are Scale (`[0.8, 0, 0.9, 0]`, `[0.05, 0]`), so the UI grows and shrinks with the screen. Pixels only for limits: `::UISizeConstraint` MinSize/MaxSize, `::UITextSizeConstraint` MinTextSize/MaxTextSize, stroke Thickness, and the 44 px touch floor. Never mix Scale and Offset in one value. `ui lint` flags pixel sizes (`offset_size`). Exception: `ui convert` mixes them, so that one value fits the phone page and the desktop page.
 - **Keep shapes** with `::UIAspectRatioConstraint` (panels, icons, square buttons). Padding in Scale is a fraction of the element's own width (left, right) and height (top, bottom).
-- **AnchorPoint `[0.5, 0.5]` on every element** unless there is a reason for another value, and that reason is written down (a rule comment, the controller, or your report): a bar pinned to the bottom edge (`[0.5, 1]`), a strip along one side. The anchor is the point a `Size` or `Position` tween, a `::UIScale` grow on `:Hover`/`:Press` and `Rotation` work from, so a corner anchor makes a pop grow sideways and a slide-in start from the wrong place. Position is then the element's centre (centred: `[0.5, 0, 0.5, 0]`). Elements placed by a `UIListLayout` or `UIGridLayout` get it too, for their animations.
-- **Safe areas.** Keep content out of the top bar and the notch: leave `ScreenInsets` at CoreUISafeInsets (`IgnoreGuiInset` false). Lint flags buttons and text in a ScreenGui set to None or DeviceSafeInsets (`screen_insets`). On mobile the thumbstick sits bottom-left and the jump button bottom-right: put action buttons above or beside them.
+- **AnchorPoint `[0.5, 0.5]` on every element** unless there is a reason for another value, and that reason is written down (a rule comment, the controller, or your report): a bar pinned to the bottom edge (`[0.5, 1]`), a strip along one side. The anchor is the point a `Size` or `Position` tween, a `::UIScale` grow on `:Hover`/`:Press` and `Rotation` work from, so a corner anchor makes a pop grow sideways and a slide-in start from the wrong place. Position is then the element's centre (centred: `[0.5, 0, 0.5, 0]`). Elements placed by a `UIListLayout` or `UIGridLayout` get it too, for their animations. Exception: `ui convert` anchors a block at the edge it is nearest to, so it stays there on every screen; to pop one from its middle, scale a part inside it.
+- **Safe areas.** Keep content out of the top bar and the notch: leave `ScreenInsets` at CoreUISafeInsets (`IgnoreGuiInset` false). Lint flags buttons and text in a ScreenGui set to None or DeviceSafeInsets (`screen_insets`). Exception: a converted GUI uses DeviceSafeInsets, the safe area of its phone page, so `screen_insets` is expected there; the converter checks Roblox's top left buttons itself. On mobile the thumbstick sits bottom-left and the jump button bottom-right: put action buttons above or beside them.
 - **Touch targets** ≥ 44 px on the smallest screen. A base rule sets the floor; lint checks it (`small_target`).
 - **Text.** `TextScaled` + `::UITextSizeConstraint` (MinTextSize 14, MaxTextSize 32–36). The box's height sets the size, so give text a height that renders at least MinTextSize on `phone_small` (lint: `text_overflow`). Two fonts at most.
 - **Color.** 1 primary + 1 accent + neutrals. Text needs 4.5:1 contrast against its background (3:1 for large text).
@@ -143,7 +145,7 @@ The structure build wraps each ScreenGui's content in a full-size `Screen` frame
 
 ## 7. Scripts and styles
 
-One LocalScript per ScreenGui (`StarterGui.<Gui>.<Gui>Controller`), written with `script write`.
+One LocalScript per ScreenGui (`StarterGui.<Gui>.<Gui>Controller`), written with `script write`. For a converted GUI it goes outside (`StarterPlayer.StarterPlayerScripts.<Gui>Controller`) and finds parts by their `data-ui` names: a new convert replaces the whole GUI, and refuses when something was added to it. The points on tags, rules and `GetStyled` are for styled GUIs.
 
 - **States are tags.** For a state a script decides (selected tab, sold out, open or closed), add or remove a tag and style it with a rule (`.Tab.Selected`, `.Panel.Closed`); the base rule's `transition` animates the change. Hover and press are `:Hover`/`:Press` rules, with no script.
 - **Scripts write only what the sheet doesn't style:** texts, images, a progress bar fill's `Size`. A property written from a script (or set in the Properties window) overrides every rule for it until `inst:ResetPropertyToDefault("Prop")`.
@@ -211,7 +213,7 @@ Classic builds also set defaults (explicit props win): no border on any GuiObjec
 
 ## 12. Check it
 
-1. `ui lint path=StarterGui.<Gui> screens=["all"]` lays the GUI out on 7 virtual screens and reports issues per screen, plus each screen's panel sizes, smallest button, and smallest text. The presets are the ScreenGui sizes of `phone_small` 640×360, `phone` 749×368 (iPhone 13 Pro), `tablet` 1024×768, `tablet_large` 1366×1024, `desktop` 1280×720, `desktop_hd` 1920×1080, and `vr` 687×678 (Quest 3). iPads differ by model: add the target's landscape size as `"WxH"` (`"1180x820"` iPad 10th gen and Air 11", `"1194x834"` iPad Pro 11", `"1133x744"` iPad mini). Fix until clean, or explain each remaining item. The spacing codes (`crowded`, `near_edge`, `lopsided`) measure what is drawn, and a deliberate design (a price chip that straddles a card's edge) can still trip them: judge each one from a screenshot.
+1. `ui lint path=StarterGui.<Gui> screens=["all"]` lays the GUI out on 7 virtual screens and reports issues per screen, plus each screen's panel sizes, smallest button, and smallest text. The presets are the ScreenGui sizes of `phone_small` 640×360, `phone` 749×368 (iPhone 13 Pro), `tablet` 1024×768, `tablet_large` 1366×1024, `desktop` 1280×720, `desktop_hd` 1920×1080, and `vr` 687×678 (Quest 3). iPads differ by model: add the target's landscape size as `"WxH"` (`"1180x820"` iPad 10th gen and Air 11", `"1194x834"` iPad Pro 11", `"1133x744"` iPad mini). Fix until clean, or explain each remaining item (on a converted GUI `screen_insets` is expected). The spacing codes (`crowded`, `near_edge`, `lopsided`) measure what is drawn, and a deliberate design (a price chip that straddles a card's edge) can still trip them: judge each one from a screenshot.
 2. `ui inspect` shows the layout as text (absolute sizes, styled colors, tags, `::` helpers): cheaper than a screenshot for checking alignment.
 3. `view screenshot` once per screen, compared side by side with the approved reference (`design show`).
 4. `look_by_eye` in the lint result lists what numbers can't show (hover and press colors, transitions, shadows, VR in Play mode). Ask the user to check those.
@@ -221,9 +223,9 @@ Classic builds also set defaults (explicit props win): no border on any GuiObjec
 
 - [ ] Phone first: `phone_small` and `phone` pass every iron-rule check above (text ≥ 14 px, taps ≥ 44 px, all inside the safe area, nothing cut off or overlapping); the report gives the phone result first.
 - [ ] The look traces to an approved reference or user direction (name it in your report).
-- [ ] Every size, color, and font lives in the sheet as rules and tokens; the tree holds only structure (no `rule_blocked`).
-- [ ] Scale everywhere; pixels only in constraints.
-- [ ] AnchorPoint `[0.5, 0.5]` everywhere, except elements whose other anchor has a written reason.
+- [ ] Every size, color, and font lives in the sheet as rules and tokens; the tree holds only structure (no `rule_blocked`). Converted GUI: instead, both compare pictures were looked at, and what `listed` still says is in your report.
+- [ ] Scale everywhere; pixels only in constraints (not for a converted GUI).
+- [ ] AnchorPoint `[0.5, 0.5]` everywhere, except elements whose other anchor has a written reason, and converted GUIs.
 - [ ] `ui lint screens=["all"]` is clean (or exceptions are explained), and the user has checked the `look_by_eye` items.
-- [ ] Buttons have `:Hover` and `:Press` rules and do what the plan says.
+- [ ] Buttons have `:Hover` and `:Press` rules (converted GUI: their hover and press look comes from the script) and do what the plan says.
 - [ ] No default names (`Frame`, `TextLabel`); every element the scripts touch has a unique name.
