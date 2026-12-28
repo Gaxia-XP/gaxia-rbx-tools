@@ -131,7 +131,7 @@ export function createWindows({
    * `windows`, each with the Studio its plugin is in the broker: { ...window, studio } (null:
    * not connected). Looks again for one it misses: a plugin between two polls has no port.
    * `sessions` are those of every Studio the window was: a reloaded plugin has a new one, and
-   * one that hangs keeps its last.
+   * one that hangs keeps its last. `asked`: whether the broker answered at all.
    */
   async function withStudios(windows, looks = 3) {
     if (windows.length === 0) return [];
@@ -142,7 +142,7 @@ export function createWindows({
       const known = seen.get(w.id) ?? new Set();
       for (const s of polling) known.add(s.studio_id);
       seen.set(w.id, known);
-      return { ...w, studio: polling.at(-1) ?? null, sessions: studios.filter((s) => known.has(s.studio_id)).flatMap((s) => s.sessions) };
+      return { ...w, asked: Array.isArray(answer?.studios), studio: polling.at(-1) ?? null, sessions: studios.filter((s) => known.has(s.studio_id)).flatMap((s) => s.sessions) };
     });
     if (looks <= 1 || found.every((w) => w.studio)) return found;
     await sleep(LOOK_AGAIN_MS);
@@ -274,7 +274,8 @@ export function createWindows({
     const windows = await open();
     const mine = windows.find((w) => w.id === id);
     if (!mine) throw new Refusal("NOT_FOUND", "No window with this `window` id is open. studio windows lists those that cloud sessions opened; others can't be closed from here.");
-    const [{ studio, sessions }] = await withStudios([mine]);
+    const [{ studio, sessions, asked }] = await withStudios([mine]);
+    if (!asked) throw new Refusal("TRY_AGAIN", "The PC can't tell now whether another session works in this window. It wasn't closed; try again in a minute.");
     const others = sessions.filter((s) => s.session_id !== sessionId(identity));
     if (others.length > 0) {
       throw new Refusal("IN_USE", `Another session works in this window (${others.map((s) => `${s.label} #${s.tag}`).join(", ")}). It wasn't closed.`);

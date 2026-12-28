@@ -25,7 +25,7 @@ function setup(t, { connects = true, connectWaitMs = 60 } = {}) {
   const system = {
     async start(exe, args) {
       const pid = pc.next++;
-      pc.running.set(pid, String(pid * 10));
+      if (!pc.crashes) pc.running.set(pid, String(pid * 10));
       pc.commands.push(args);
       return { pid, started: String(pid * 10) };
     },
@@ -35,6 +35,7 @@ function setup(t, { connects = true, connectWaitMs = 60 } = {}) {
   };
   const askBroker = async (path, body) => {
     pc.asked.push(path);
+    if (pc.brokerGone) return null;
     if (path === "/companion/unsaved") return { ok: true, unsaved: pc.unsaved, body };
     return { ok: true, studios: pc.connects ? [...[...pc.running.keys()].map((pid) => ({
       studio_id: `studio-${pid}`, label: `Place ${pid}`, place_id: 0, live: !pc.hung, ports: [pid + 50_000], sessions: pc.sessions.get(pid) ?? [],
@@ -145,6 +146,16 @@ test("a window that hangs still belongs to the session that works in it", async 
   assert.equal((await call("close", { window, discard: true })).ok, true);
 });
 
+test("while the broker doesn't answer nothing is closed, with discard too", async (t) => {
+  const { pc, call } = setup(t);
+  const { window } = await call("open");
+  pc.brokerGone = true;
+  await code(call("close", { window, discard: true }), "TRY_AGAIN");
+  assert.deepEqual(pc.ended, []);
+  pc.brokerGone = false;
+  assert.equal((await call("close", { window, discard: true })).ok, true);
+});
+
 test("after a plugin reload the sessions of both its Studio ids count", async (t) => {
   const { pc, call } = setup(t);
   const { window } = await call("open");
@@ -208,10 +219,8 @@ test("a Studio that doesn't connect in time keeps its slot; one that closed agai
   assert.equal(slow.ok, true);
   assert.equal(slow.connecting, true);
   assert.equal((await call("windows")).free_slots, 2);
-  const crashing = call("open");
-  await new Promise((r) => setTimeout(r, 5));
-  pc.running.delete(101);
-  await code(crashing, "STUDIO_FAILED");
+  pc.crashes = true;
+  await code(call("open"), "STUDIO_FAILED");
 });
 
 test("an unknown action, and a PC that isn't Windows", async (t) => {
