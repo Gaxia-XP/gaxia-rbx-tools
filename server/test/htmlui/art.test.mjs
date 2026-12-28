@@ -75,6 +75,9 @@ test("an img that is framed, cropped or mirrored is cut, not taken as its file",
   for (const look of looks) assert.equal((await read(pageWith(`<img data-ui="A" src="${src}" style="width:9px;height:19px;${look}">`)))[0].file, null, look);
   const within = async (outside, look = "") => (await read(pageWith(`<div data-ui="A" style="${outside}"><img src="${src}" style="${look}"></div>`)))[0].file;
   for (const look of ["transform:scaleX(-1)", "scale:-1 1", "scale:1 -1"]) assert.equal(await within(look), null, look);
+  // One way by what it is in and the other by itself: it stands on its head.
+  assert.equal(await within("transform:scaleX(-1)", "transform:scaleY(-1)"), null);
+  assert.equal(await within("rotate:y 180deg"), null);
   // Mirrored twice is as it was, and larger isn't mirrored.
   assert.equal(await within("scale:-1 1", "transform:scaleX(-1)"), src);
   assert.equal(await within("scale:2"), src);

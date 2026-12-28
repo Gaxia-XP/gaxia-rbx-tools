@@ -107,8 +107,11 @@ function readInPage(styleProps, asWritten, opaque, mockClasses) {
   /** The 2x2 part of an element's own transform (the rotate and scale properties, then transform), and its translation. */
   function ownTransform(style) {
     const turn = new DOMMatrix();
-    const rotate = /^(-?[\d.]+)deg$/.exec(style.rotate);
-    if (rotate) turn.rotateSelf(Number(rotate[1]));
+    if (style.rotate !== "none") {
+      const [degrees, ...axis] = style.rotate.split(" ").reverse(); // "30deg", "y 180deg" or "1 1 0 30deg"
+      const [x, y, z] = { x: [1, 0, 0], y: [0, 1, 0] }[axis[0]] ?? (axis.length === 3 ? axis.reverse().map(Number) : [0, 0, 1]);
+      turn.rotateAxisAngleSelf(x, y, z, Number.parseFloat(degrees));
+    }
     if (style.scale !== "none") {
       const [sx, sy = sx] = style.scale.split(" ").map(Number);
       turn.scaleSelf(sx, sy);

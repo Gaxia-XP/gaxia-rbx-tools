@@ -167,6 +167,7 @@ test("backdrop-filter, blend modes, 3D transforms, a drawn ::before and other un
     [{ "backdrop-filter": "blur(4px)" }, /backdrop-filter/],
     [{ "mix-blend-mode": "multiply" }, /mix-blend-mode/],
     [{ transform: "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)" }, /3D/],
+    [{ rotate: "y 180deg" }, /3D/],
     [{ pseudo: ["before"] }, /::before/],
     [{ text: "A", "letter-spacing": "2px" }, /letter-spacing/],
     [{ text: "A", "text-decoration-line": "underline" }, /underline/],

@@ -38,7 +38,7 @@ function namesOf(siblings) {
  * The nodes of one ScreenGui. No name has a dot (nameNodes), so an id is the path that the plugin writes for the part.
  * @param {TreeNode} tree
  * @param {Record<string, string>} images a picture's name to its rbxassetid://
- * @param {string} [page] the page's file name, which the ScreenGui remembers: another page's isn't replaced unasked
+ * @param {string} [page] which page it is (pageId), which the ScreenGui remembers: another page's isn't replaced unasked
  * @returns {BuildNode[]}
  */
 export function toNodes(tree, images, page) {

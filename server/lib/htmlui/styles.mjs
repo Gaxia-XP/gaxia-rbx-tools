@@ -386,7 +386,7 @@ function undrawn(node, art, listed) {
   const list = (what, todo) => listed.push({ what, todo });
   if (style["backdrop-filter"] !== "none") list(`backdrop-filter ${style["backdrop-filter"]}`, "Roblox can't blur what is behind a frame: use a darker, less see-through fill");
   if (style["mix-blend-mode"] !== "normal") list(`mix-blend-mode ${style["mix-blend-mode"]}`, "Roblox draws every GUI normally: pick the blended colour");
-  if (style.transform.startsWith("matrix3d(")) list("a 3D transform", "Roblox turns a GUI only in its plane: draw it flat");
+  if (style.transform.startsWith("matrix3d(") || style.rotate.includes(" ")) list("a 3D transform", "Roblox turns a GUI only in its plane: draw it flat");
   if (style["animation-name"] !== "none") list(`the animation ${style["animation-name"]}`, "built at rest: play it from a script");
   if (["video", "audio", "iframe", "object", "embed", "input", "select", "textarea"].includes(node.tag)) list(`a <${node.tag}>`, "build it by hand");
   if (["progress", "meter"].includes(node.tag)) list(`a <${node.tag}>`, "draw it as a track with a data-live fill");

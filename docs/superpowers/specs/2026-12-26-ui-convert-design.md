@@ -174,7 +174,7 @@ unmeasured face builds, with a note.
 The ScreenGui remembers what the converter built. If someone changed or added anything since, a second convert is refused with the list, as `uikit`
 does; `replace: true`, only with the user's OK, rebuilds it and drops those edits. An attribute or a tag that the converter didn't give counts too, and
 so does a common property that it left at the class's default (the list is `KIT_COMMON` in `plugin/src/uikit.lua`); one that isn't on that list is not
-seen. A GUI that was made from another page file is refused the same way, with both names. The place keeps the page's path in its repository, or outside one its folder, its name and a hash of its path. Two GUIs of one name are refused also with `replace: true`. Scripts belong outside the GUI, finding parts by their `data-ui` names.
+seen. A GUI that was made from another page file is refused the same way, with both names. The place keeps the page's path in its repository, or outside one its name and a hash of its path. Two GUIs of one name are refused also with `replace: true`. Scripts belong outside the GUI, finding parts by their `data-ui` names.
 
 ### Proof in every answer
 

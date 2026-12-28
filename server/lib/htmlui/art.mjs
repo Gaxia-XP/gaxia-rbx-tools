@@ -43,8 +43,7 @@ function isPlainImage(node) {
   const plain = { "clip-path": "none", "mask-image": "none", "-webkit-mask-image": "none", filter: "none", "box-shadow": "none", "background-image": "none", "object-fit": "fill", "border-top-left-radius": "0px", "border-top-right-radius": "0px", "border-bottom-right-radius": "0px", "border-bottom-left-radius": "0px", "outline-style": "none", "padding-top": "0px", "padding-right": "0px", "padding-bottom": "0px", "padding-left": "0px" };
   if (Object.entries(plain).some(([prop, value]) => style[prop] !== value)) return false;
   if (!/^rgba\(.*, 0\)$/.test(style["background-color"]) || ["top", "right", "bottom", "left"].some((side) => style[`border-${side}-style`] !== "none")) return false;
-  // What it is in counts. Both ways round is a half turn.
-  return node.mirror[0] === node.mirror[1];
+  return !node.mirror.some(Boolean); // what it is in counts too
 }
 
 /**

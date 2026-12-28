@@ -87,7 +87,9 @@ function ownTemp(t) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
-    rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    try {
+      rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch {} // on a busy PC, Chrome's helper processes can still have it
   });
   return folder;
 }

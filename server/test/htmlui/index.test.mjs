@@ -5,8 +5,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import fs, { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import os, { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { openUploader } from "../../lib/assets/image-upload.mjs";
 import { loadFamilies } from "../../lib/htmlui/fonts.mjs";
 import { LABEL } from "../../lib/htmlui/compare.mjs";
@@ -285,7 +285,7 @@ test("a GUI that somebody edited is refused, with every edit as a sentence", { s
   assert.deepEqual([answer.edits_file, readFileSync(answer.edits_file, "utf8")], [own(page, "Hud", "edits.txt"), `${answer.edits.join("\n")}\n`]);
 });
 
-test("a page is known by its place in its repository, or else by its folder and a hash of where it is", () => {
+test("a page is known by its place in its repository, or else by its name and a hash of where it is", () => {
   const at = mkdtempSync(join(tmpdir(), "htmlui-id-"));
   const file = (...path) => {
     mkdirSync(join(at, ...path.slice(0, -1)), { recursive: true });
@@ -300,10 +300,24 @@ test("a page is known by its place in its repository, or else by its folder and 
   assert.equal(pageId(file("game", "ui", "shop", "index.html")), "ui/shop/index.html");
   // In no repository.
   const [lobby, shop] = [pageId(file("lobby", "ui", "index.html")), pageId(file("shop", "ui", "index.html"))];
-  for (const id of [lobby, shop]) assert.match(id, /^ui\/index\.html \([\da-f]{8}\)$/);
+  for (const id of [lobby, shop]) assert.match(id, /^index\.html \([\da-f]{8}\)$/);
   assert.notEqual(lobby, shop);
   assert.equal(pageId(join(at, "shop", "..", "lobby", "ui", "index.html")), lobby);
-  assert.ok(!lobby.includes(basename(at)));
+});
+
+test("a repository of the user's whole home folder isn't a page's: its folders are the user's", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "htmlui-home-"));
+  mkdirSync(join(home, ".git"));
+  mkdirSync(join(home, "Documents"));
+  writeFileSync(join(home, "Documents", "shop.html"), "");
+  const { homedir } = os;
+  t.after(() => {
+    os.homedir = homedir;
+    syncBuiltinESMExports();
+  });
+  os.homedir = () => home;
+  syncBuiltinESMExports();
+  assert.match(pageId(join(home, "Documents", "shop.html")), /^shop\.html \([\da-f]{8}\)$/);
 });
 
 test("a GUI that was made from another page is refused, and both pages are named", { skip }, async () => {
@@ -601,7 +615,7 @@ test("before the uploads Studio is asked about each GUI, by its first node alone
   const [first, second, , built] = world.studio.calls.map(({ p }) => p.roots);
   for (const [roots, replace] of [[first, "if-unedited"], [second, true]]) {
     assert.deepEqual(roots.map(({ nodes, ...root }) => root), ["Hud", "Panel"].map((name) => ({ container: parent, name, replace })));
-    assert.deepEqual(roots.map(({ nodes }) => nodes.map(({ id, attrs }) => [id, attrs.GaxiaKit, attrs.GaxiaKit_Page])), ["Hud", "Panel"].map((name) => [[name, "html/ScreenGui", "page.html"]]));
+    assert.deepEqual(roots.map(({ nodes }) => nodes.map(({ id, attrs }) => [id, attrs.GaxiaKit, attrs.GaxiaKit_Page])), ["Hud", "Panel"].map((name) => [[name, "html/ScreenGui", pageId(world.page)]]));
   }
   assert.ok(built[0].nodes.length > 1);
 });

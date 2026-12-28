@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { conflictIssue, isForeign } from "../uikit/index.mjs";
 import { artGroups, cutAll, sha256 } from "./art.mjs";
@@ -387,15 +388,16 @@ const failed = (result) => new Error(`nothing was built: ${saidOf(result).replac
 
 /**
  * Which page a GUI is from, for the place to keep: two pages can have one file name. It is the path in its repository, so
- * that every checkout gives the same and the place holds no folder of the user's; in none, its folder and a hash of its path.
+ * that every checkout gives the same and the place holds no folder of the user's; in none, its name and a hash of its path.
  * @param {string} page
  */
 export function pageId(page) {
   const file = realpathSync.native(page);
-  const isRepo = (folder) => existsSync(join(folder, ".git"));
+  const home = realpathSync.native(homedir());
+  const isRepo = (folder) => folder !== home && existsSync(join(folder, ".git"));
   let root = dirname(file);
   while (!isRepo(root) && dirname(root) !== root) root = dirname(root);
-  return isRepo(root) ? relative(root, file).replaceAll("\\", "/") : `${basename(dirname(file))}/${basename(file)} (${sha256(file).slice(0, 8)})`;
+  return isRepo(root) ? relative(root, file).replaceAll("\\", "/") : `${basename(file)} (${sha256(file).slice(0, 8)})`;
 }
 
 /** The trees as the roots that kit_build makes. @param {Record<string, string>} images */
