@@ -1,5 +1,6 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
 import { withBrowser } from "../../lib/htmlui/browser.mjs";
 import { artGroups, cutAll } from "../../lib/htmlui/art.mjs";
 import { convertPages } from "../../lib/htmlui/convert.mjs";
@@ -432,7 +433,7 @@ test("a text that the desktop page breaks in other places, at no space, is liste
   const css = fontFace("Kanit");
   // Its width is in words, so any font does.
   const info = (words, size, { attrs = "data-live", h = 4 * size, text = word.repeat(5) } = {}) => `<div data-ui="Info" ${attrs} style="left:20px;top:20px;width:calc(var(--word) * ${words * size});height:${h}px;font:400 ${size}px/1.6 Kanit">${text}</div>`;
-  await page.goto(pageWith(`<i data-ui="Word" style="font:400 100px/1 Kanit">${word}</i>`, css));
+  await page.goto(pathToFileURL(pageWith(`<i data-ui="Word" style="font:400 100px/1 Kanit">${word}</i>`, css)).href);
   const wide = await page.eval("document.querySelector('[data-ui=Word]').getBoundingClientRect().width / 100");
   const said = async (here, there) => {
     const { out: s } = await convert(pageWith(here, `${css}.safe{--word:${wide}px}`), wideWith(there, `${css}.safe{--word:${wide}px}`));

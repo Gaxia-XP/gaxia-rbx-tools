@@ -31710,6 +31710,7 @@ end
 local function pictureCopy(guis: { any }, width: number, height: number, x: number, y: number, backdrop: Color3): (any, { any })
     local gui: any = Instance.new("ScreenGui")
     gui.Name = PICTURE_NAME
+    gui:SetAttribute(PICTURE_NAME, true) -- a game's GUI can have the name
     gui.Archivable = false -- never saved with the place
     gui.ScreenInsets = Enum.ScreenInsets.None
     gui.ClipToDeviceSafeArea = false
@@ -31817,9 +31818,10 @@ handlers.ui_picture = function(payload)
     end
 
     local starter: any = game:GetService("StarterGui")
-    local leftover = starter:FindFirstChild(PICTURE_NAME) -- of a picture that a reload of the plugin cut short
-    if leftover then
-        leftover:Destroy()
+    for _, one in starter:GetChildren() do
+        if one.Name == PICTURE_NAME and one:GetAttribute(PICTURE_NAME) == true then
+            one:Destroy() -- of a picture that a reload of the plugin cut short
+        end
     end
     local island: any = game:GetService("CoreGui"):FindFirstChild("GaxiaRbxToolsIsland")
     local hide = island ~= nil and island.Enabled

@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { conflictIssue, isForeign } from "../uikit/index.mjs";
 import { artGroups, cutAll, sha256 } from "./art.mjs";
 import { withBrowser } from "./browser.mjs";
@@ -385,8 +385,21 @@ const editLine = ({ path, prop, kit, now }) => ({ "(added)": `${path} was added,
 
 const failed = (result) => new Error(`nothing was built: ${saidOf(result).replace(/^nothing was built: /, "")}`);
 
+/**
+ * Which page a GUI is from, for the place to keep: two pages can have one file name. It is the path in its repository, so
+ * that every checkout gives the same and the place holds no folder of the user's; in none, its folder and a hash of its path.
+ * @param {string} page
+ */
+export function pageId(page) {
+  const file = realpathSync.native(page);
+  const isRepo = (folder) => existsSync(join(folder, ".git"));
+  let root = dirname(file);
+  while (!isRepo(root) && dirname(root) !== root) root = dirname(root);
+  return isRepo(root) ? relative(root, file).replaceAll("\\", "/") : `${basename(dirname(file))}/${basename(file)} (${sha256(file).slice(0, 8)})`;
+}
+
 /** The trees as the roots that kit_build makes. @param {Record<string, string>} images */
-const rootsOf = ({ page, parent = "StarterGui", replace }, trees, images) => trees.map((tree) => ({ container: parent, name: tree.name, replace: replace ? true : "if-unedited", nodes: toNodes(tree, images, basename(page)) }));
+const rootsOf = ({ page, parent = "StarterGui", replace }, trees, images) => trees.map((tree) => ({ container: parent, name: tree.name, replace: replace ? true : "if-unedited", nodes: toNodes(tree, images, pageId(page)) }));
 
 /** What Studio says before a build. An error when it can't build this. @param {Send} send @param {object[]} [roots] with these: what of the place is in their way */
 async function probeOf(send, roots) {

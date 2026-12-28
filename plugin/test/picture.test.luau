@@ -209,9 +209,19 @@ do -- refused before anything changes
 end
 
 do -- what a picture cut short left behind
-    newPlace({ main(), screen("GaxiaRbxPicture", { Enabled = true }, {}) })
+    local left = screen("GaxiaRbxPicture", { Enabled = true }, {})
+    left:SetAttribute("GaxiaRbxPicture", true)
+    newPlace({ main(), left })
     local r = handlers.ui_picture(asked())
     check("a leftover goes", r.ok and starter:FindFirstChild("GaxiaRbxPicture") == nil, r.error)
+    check("a picture says that it is one", place.shots[2].gui:GetAttribute("GaxiaRbxPicture") == true)
+end
+
+do -- a GUI of the game that has the picture's name
+    local own = screen("GaxiaRbxPicture", { Enabled = true }, {})
+    newPlace({ main(), own })
+    local r = handlers.ui_picture(asked())
+    check("a GUI of that name stays", r.ok and starter:FindFirstChild("GaxiaRbxPicture") == own and #starter:GetChildren() == 2, r.error)
 end
 
 print(`picture: {passed} passed, {failed} failed`)

@@ -71,9 +71,13 @@ test("an icon with no text inside is one picture; a shape around text is the sha
 
 test("an img that is framed, cropped or mirrored is cut, not taken as its file", { skip }, async () => {
   const src = group("Card_Img").file;
-  const looks = ["border: 1px solid #000", "object-fit: cover", "border-radius: 4px", "background: #fff", "transform: scaleX(-1)", "padding: 2px", "outline: 2px solid #00f"];
+  const looks = ["border: 1px solid #000", "object-fit: cover", "border-radius: 4px", "border-radius: 0 4px 4px 0", "border-radius: 0 0 0 4px", "background: #fff", "transform: scaleX(-1)", "scale: -1 1", "padding: 2px", "outline: 2px solid #00f"];
   for (const look of looks) assert.equal((await read(pageWith(`<img data-ui="A" src="${src}" style="width:9px;height:19px;${look}">`)))[0].file, null, look);
-  assert.equal((await read(pageWith(`<div data-ui="A" style="transform:scaleX(-1)"><img src="${src}"></div>`)))[0].file, null);
+  const within = async (outside, look = "") => (await read(pageWith(`<div data-ui="A" style="${outside}"><img src="${src}" style="${look}"></div>`)))[0].file;
+  for (const look of ["transform:scaleX(-1)", "scale:-1 1", "scale:1 -1"]) assert.equal(await within(look), null, look);
+  // Mirrored twice is as it was, and larger isn't mirrored.
+  assert.equal(await within("scale:-1 1", "transform:scaleX(-1)"), src);
+  assert.equal(await within("scale:2"), src);
 });
 
 test("the picture has only that shape, on transparent, at 3x", { skip }, async () => {

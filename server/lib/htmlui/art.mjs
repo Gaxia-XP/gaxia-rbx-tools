@@ -37,17 +37,14 @@ import { pairTwins } from "./twins.mjs";
 const SCALE = 3;
 
 /** Whether an <img> shows just its file: nothing around it, not cropped, and no part of it cut or mirrored. */
-function isPlainImage(node, nodes) {
+function isPlainImage(node) {
   const { style, tag, src } = node;
   if (tag !== "img" || !src || !(src.startsWith("data:image/png;base64,") || /^file:.*\.png$/i.test(src))) return false;
-  const plain = { "clip-path": "none", "mask-image": "none", "-webkit-mask-image": "none", filter: "none", "box-shadow": "none", "background-image": "none", "object-fit": "fill", "border-top-left-radius": "0px", "outline-style": "none", "padding-top": "0px", "padding-right": "0px", "padding-bottom": "0px", "padding-left": "0px" };
+  const plain = { "clip-path": "none", "mask-image": "none", "-webkit-mask-image": "none", filter: "none", "box-shadow": "none", "background-image": "none", "object-fit": "fill", "border-top-left-radius": "0px", "border-top-right-radius": "0px", "border-bottom-right-radius": "0px", "border-bottom-left-radius": "0px", "outline-style": "none", "padding-top": "0px", "padding-right": "0px", "padding-bottom": "0px", "padding-left": "0px" };
   if (Object.entries(plain).some(([prop, value]) => style[prop] !== value)) return false;
   if (!/^rgba\(.*, 0\)$/.test(style["background-color"]) || ["top", "right", "bottom", "left"].some((side) => style[`border-${side}-style`] !== "none")) return false;
-  for (let at = node; at; at = nodes[at.parent]) {
-    const [a, b, c, d] = /^matrix\(([^)]*)\)$/.exec(at.style.transform)?.[1].split(",").map(Number) ?? [1, 0, 0, 1];
-    if (a * d - b * c < 0) return false;
-  }
-  return true;
+  // What it is in counts. Both ways round is a half turn.
+  return node.mirror[0] === node.mirror[1];
 }
 
 /**
@@ -94,7 +91,7 @@ export function artGroups(phone, styled, desktop = null) {
     const drawn = whole ? held : own.flatMap((kid) => [kid, ...inside(kid.i)]);
     for (const kid of drawn) covered.add(kid.i);
     const parts = [node, ...drawn].filter((part) => part.shown && !part.mock).map((part) => part.i);
-    const file = filter === null && isPlainImage(node, nodes) ? node.src : null;
+    const file = filter === null && isPlainImage(node) ? node.src : null;
     groups.push({ ...about, whole, file, parts, filter, tile: null, slice: file === null && changes(node) });
   }
   return groups;

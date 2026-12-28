@@ -99,6 +99,12 @@ function METHODS.FindFirstChild(self: any, name: string): any
     end
     return nil
 end
+function METHODS.SetAttribute(self: any, name: string, value: any)
+    rawset(self, "@" .. name, value)
+end
+function METHODS.GetAttribute(self: any, name: string): any
+    return rawget(self, "@" .. name)
+end
 function METHODS.GetFullName(self: any): string
     return if self._parent and self._parent ~= game then `{self._parent:GetFullName()}.{self.Name}` else self.Name
 end

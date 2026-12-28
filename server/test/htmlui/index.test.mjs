@@ -6,11 +6,11 @@ import fs, { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync,
 import { syncBuiltinESMExports } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { openUploader } from "../../lib/assets/image-upload.mjs";
 import { loadFamilies } from "../../lib/htmlui/fonts.mjs";
 import { LABEL } from "../../lib/htmlui/compare.mjs";
-import { runConvert, sheetHtml, uploadsIn } from "../../lib/htmlui/index.mjs";
+import { pageId, runConvert, sheetHtml, uploadsIn } from "../../lib/htmlui/index.mjs";
 import { sha256 } from "../../lib/htmlui/art.mjs";
 import { decodePng } from "../../lib/studio/burst.mjs";
 import { fakeRoblox } from "../helpers/fake-roblox.mjs";
@@ -285,6 +285,27 @@ test("a GUI that somebody edited is refused, with every edit as a sentence", { s
   assert.deepEqual([answer.edits_file, readFileSync(answer.edits_file, "utf8")], [own(page, "Hud", "edits.txt"), `${answer.edits.join("\n")}\n`]);
 });
 
+test("a page is known by its place in its repository, or else by its folder and a hash of where it is", () => {
+  const at = mkdtempSync(join(tmpdir(), "htmlui-id-"));
+  const file = (...path) => {
+    mkdirSync(join(at, ...path.slice(0, -1)), { recursive: true });
+    writeFileSync(join(at, ...path), "");
+    return join(at, ...path);
+  };
+  // The same in every checkout: a worktree has a file there. No folder of the user's is in it.
+  mkdirSync(join(at, "game", ".git"), { recursive: true });
+  file("game-2", ".git");
+  assert.equal(pageId(file("game", "ui", "lobby", "index.html")), "ui/lobby/index.html");
+  assert.equal(pageId(file("game-2", "ui", "lobby", "index.html")), "ui/lobby/index.html");
+  assert.equal(pageId(file("game", "ui", "shop", "index.html")), "ui/shop/index.html");
+  // In no repository.
+  const [lobby, shop] = [pageId(file("lobby", "ui", "index.html")), pageId(file("shop", "ui", "index.html"))];
+  for (const id of [lobby, shop]) assert.match(id, /^ui\/index\.html \([\da-f]{8}\)$/);
+  assert.notEqual(lobby, shop);
+  assert.equal(pageId(join(at, "shop", "..", "lobby", "ui", "index.html")), lobby);
+  assert.ok(!lobby.includes(basename(at)));
+});
+
 test("a GUI that was made from another page is refused, and both pages are named", { skip }, async () => {
   const page = await planned();
   const other = { path: "StarterGui.Hud", prop: "(other page)", kit: "shop.html", now: "page.html" };
@@ -296,7 +317,7 @@ test("a GUI that was made from another page is refused, and both pages are named
   assert.deepEqual([answer.edits, studio.built.size], [undefined, 0]);
   // Every GUI of the page says where it is from.
   const { roots } = studio.calls.find(({ cmd }) => cmd === "kit_build").p;
-  assert.deepEqual(roots.map(({ nodes }) => nodes.filter(({ attrs }) => "GaxiaKit_Page" in attrs).map(({ id, attrs }) => [id, attrs.GaxiaKit_Page])), [[["Hud", "page.html"]], [["Panel", "page.html"]]]);
+  assert.deepEqual(roots.map(({ nodes }) => nodes.filter(({ attrs }) => "GaxiaKit_Page" in attrs).map(({ id, attrs }) => [id, attrs.GaxiaKit_Page])), [[["Hud", pageId(page)]], [["Panel", pageId(page)]]]);
   // It was edited too.
   const both = new FakeStudio({ existing: { "StarterGui.Hud": [other, { path: "StarterGui.Hud.Root", prop: "(added)" }] } });
   const edited = await run({ page, name: "Hud", apply: true }, both.send);
