@@ -20869,8 +20869,31 @@ local function kitPathOf(inst: Instance): string
     return kitJoin(kitNames(inst))
 end
 
--- Root attributes that aren't baked properties.
-local KIT_META = { GaxiaKit = true, GaxiaKit_Spec = true, GaxiaKit_Version = true, GaxiaKit_Theme = true, GaxiaKit_Nodes = true }
+-- `inst`'s path under `root` ("" for `root` itself), as GaxiaKit_Nodes lists it.
+local function kitRel(inst: Instance, root: Instance): string
+    local names = {}
+    local node: Instance? = inst
+    while node and node ~= root do
+        table.insert(names, 1, node.Name)
+        node = node.Parent
+    end
+    return kitJoin(names)
+end
+
+-- Did `ui convert` make the GUI whose root has this GaxiaKit tag? Any other tag is the kit's.
+local function kitConverted(tag: any): boolean
+    return type(tag) == "string" and string.sub(tag, 1, 5) == "html/"
+end
+
+-- Attributes that aren't baked properties.
+local KIT_META = { GaxiaKit = true, GaxiaKit_Spec = true, GaxiaKit_Version = true, GaxiaKit_Theme = true, GaxiaKit_Nodes = true, GaxiaKit_Path = true, GaxiaKit_Page = true }
+
+-- What people change by hand in a GUI. ui convert marks every property that it sets, so one of
+-- these without a mark had its class's default.
+local KIT_COMMON = {
+    "Visible", "Enabled", "Image", "ImageColor3", "ImageTransparency", "BackgroundColor3", "BackgroundTransparency", "Text",
+    "TextColor3", "Size", "Position", "Rotation", "ZIndex", "LayoutOrder", "ScrollBarThickness", "ScrollBarImageColor3",
+}
 
 -- The instance at `rel` (dotted names) under `root`.
 local function kitFind(root: Instance, rel: string): Instance?
@@ -20900,14 +20923,68 @@ local function kitMissing(nodes: { string }, has: (string) -> boolean): { string
     return gone
 end
 
+-- The hand edits of one instance that ui convert made, beside its marks: a KIT_COMMON property that
+-- isn't the default any more, "(attribute <name>)" and "(tag <name>)". `defaults` has those of each
+-- class met so far.
+local function kitUnmarked(inst: Instance, defaults: { [string]: { [string]: any } }): { any }
+    local edits: { any } = {}
+    local known = defaults[inst.ClassName] or {}
+    if not defaults[inst.ClassName] then
+        defaults[inst.ClassName] = known
+        local fresh = Instance.new(inst.ClassName) :: any
+        for _, prop in ipairs(KIT_COMMON) do
+            pcall(function()
+                known[prop] = serializeValue(fresh[prop]) -- fails for one that the class doesn't have
+            end)
+        end
+    end
+    for _, prop in ipairs(KIT_COMMON) do
+        if known[prop] ~= nil and inst:GetAttribute("GaxiaKit_" .. prop) == nil then
+            local now = serializeValue((inst :: any)[prop])
+            if not kitSame(now, known[prop]) then
+                table.insert(edits, { path = kitPathOf(inst), prop = prop, kit = known[prop], now = now })
+            end
+        end
+    end
+    for key, value in pairs(inst:GetAttributes()) do
+        if string.sub(key, 1, 8) ~= "GaxiaKit" then
+            table.insert(edits, { path = kitPathOf(inst), prop = `(attribute {key})`, now = serializeValue(value) })
+        end
+    end
+    for _, tag in ipairs(CollectionService:GetTags(inst)) do
+        table.insert(edits, { path = kitPathOf(inst), prop = `(tag {tag})` })
+    end
+    return edits
+end
+
 -- Hand edits under a kit root: properties that no longer hold their baked
--- GaxiaKit_<Prop> value, instances without a GaxiaKit tag (one entry per
--- added subtree), and kit instances gone from the root's node list (deleted,
--- renamed or moved). Entries: {path, prop, kit?, now}; an added one has prop
--- "(added)", a gone one "(removed)".
-local function kitEdits(root: Instance): { any }
+-- GaxiaKit_<Prop> value, instances added by hand (one entry per added
+-- subtree), and kit instances gone from the root's node list (deleted,
+-- renamed or moved). A copy keeps its GaxiaKit tag, so an instance is also
+-- added when the node list doesn't have its path, when an earlier sibling has
+-- it, or when it was made for another path (GaxiaKit_Path: a copy that took a
+-- deleted part's name; GUIs from before that mark don't tell). In a GUI of
+-- ui convert's, what kitUnmarked finds is one too. Entries:
+-- {path, prop, kit?, now}; an added one has prop "(added)", a gone one
+-- "(removed)". Second: the added instances by their entry, as two can share a
+-- path. Those can't be sent, so they stay out of every answer.
+local function kitEdits(root: Instance): ({ any }, { [any]: Instance })
     local edits: { any } = {}
     local added: { Instance } = {}
+    local addedBy: { [any]: Instance } = {}
+    local list = root:GetAttribute("GaxiaKit_Nodes")
+    -- nil for a GUI built before roots had a node list
+    local listed: { [string]: boolean }? = nil
+    if type(list) == "string" then
+        local paths: { [string]: boolean } = {}
+        for _, rel in ipairs(string.split(list, "\n")) do
+            paths[rel] = true
+        end
+        listed = paths
+    end
+    local seen: { [string]: boolean } = {}
+    local converted = kitConverted(root:GetAttribute("GaxiaKit"))
+    local defaults = {}
     local all = root:GetDescendants()
     table.insert(all, 1, root)
     for _, inst in ipairs(all) do
@@ -20921,11 +20998,17 @@ local function kitEdits(root: Instance): { any }
         if inside then
             continue
         end
-        if inst:GetAttribute("GaxiaKit") == nil then
+        local rel = kitRel(inst, root)
+        local madeFor = inst:GetAttribute("GaxiaKit_Path")
+        if inst:GetAttribute("GaxiaKit") == nil
+            or (inst ~= root and (seen[rel] or (listed and not listed[rel]) or (madeFor ~= nil and madeFor ~= rel))) then
+            local edit = { path = kitPathOf(inst), prop = "(added)", now = inst.ClassName }
             table.insert(added, inst)
-            table.insert(edits, { path = kitPathOf(inst), prop = "(added)", now = inst.ClassName })
+            table.insert(edits, edit)
+            addedBy[edit] = inst
             continue
         end
+        seen[rel] = true
         for key, baked in pairs(inst:GetAttributes()) do
             if KIT_META[key] or string.sub(key, 1, 9) ~= "GaxiaKit_" then
                 continue
@@ -20938,17 +21021,22 @@ local function kitEdits(root: Instance): { any }
                 table.insert(edits, { path = kitPathOf(inst), prop = prop, kit = serializeValue(baked), now = serializeValue(now) })
             end
         end
+        if converted then
+            for _, edit in ipairs(kitUnmarked(inst, defaults)) do
+                table.insert(edits, edit)
+            end
+        end
     end
-    local list = root:GetAttribute("GaxiaKit_Nodes")
     if type(list) == "string" and list ~= "" then
+        -- `seen`, not kitFind: something added can have the gone part's path
         local gone = kitMissing(string.split(list, "\n"), function(rel)
-            return kitFind(root, rel) ~= nil
+            return seen[rel] == true
         end)
         for _, rel in ipairs(gone) do
             table.insert(edits, { path = `{kitPathOf(root)}.{rel}`, prop = "(removed)" })
         end
     end
-    return edits
+    return edits, addedBy
 end
 
 -- World Y of a box's highest point.
@@ -21021,8 +21109,8 @@ local function kitTarget(path: string): any
     }
 end
 
--- A kit tree from the server's node list (parents first), not parented yet.
--- Errors name the node and the property.
+-- A kit tree from the server's node list (parents first), not parented yet, each part marked with
+-- its path for kitEdits. Errors name the node and the property.
 local function kitMake(nodes: { any }): Instance
     local byId: { [string]: Instance } = {}
     local root: Instance? = nil
@@ -21062,14 +21150,62 @@ local function kitMake(nodes: { any }): Instance
     if not root then
         error("the node list has no root", 0)
     end
-    return root :: Instance
+    local top = root :: Instance
+    for _, inst in ipairs(top:GetDescendants()) do
+        inst:SetAttribute("GaxiaKit_Path", kitRel(inst, top))
+    end
+    return top
 end
 
--- {adornees, specs?} -> {theme, hud, targets, specs}
+-- What in the place stands in the way of these roots (kit_build's, and only the attributes of
+-- each one's first node are read): the GUIs that can't be replaced with their edits, or why
+-- nothing can be built. An existing root is replaced only with replace = true, or "if-unedited"
+-- when nobody edited it. One that the other maker made (uikit or ui convert) is replaced only
+-- with true; its one edit is "(other maker)". One that ui convert made from another page
+-- (GaxiaKit_Page) has the edit "(other page)". With two of one name nothing is built: a path
+-- leads to the first only.
+local function kitConflicts(roots: { any }): ({ any }, string?)
+    local conflicts = {}
+    for _, r in ipairs(roots) do
+        local container = resolvePath(r.container)
+        if not container or container == game then
+            return {}, `{r.container} doesn't exist`
+        end
+        local same = 0
+        for _, child in ipairs(container:GetChildren()) do
+            same += if child.Name == r.name then 1 else 0
+        end
+        if same > 1 then
+            return {}, `there are {same} instances named {r.container}.{r.name}: rename or delete the ones you don't want, then build again`
+        end
+        local old = container:FindFirstChild(r.name)
+        if old then
+            local edits
+            local tag, first = old:GetAttribute("GaxiaKit"), r.nodes[1]
+            if tag ~= nil and kitConverted(tag) ~= kitConverted(first and first.attrs and first.attrs.GaxiaKit) then
+                edits = { { path = kitPathOf(old), prop = "(other maker)" } }
+            else
+                edits = kitEdits(old)
+                local was, page = old:GetAttribute("GaxiaKit_Page"), first and first.attrs and first.attrs.GaxiaKit_Page
+                if was ~= nil and page ~= nil and was ~= page then
+                    table.insert(edits, 1, { path = kitPathOf(old), prop = "(other page)", kit = was, now = page })
+                end
+            end
+            if not (r.replace == true or (r.replace == "if-unedited" and #edits == 0)) then
+                table.insert(conflicts, { path = kitPathOf(old), edits = edits })
+            end
+        end
+    end
+    return conflicts
+end
+
+-- {adornees, specs?, roots?} -> {theme, makers, hud, targets, specs, conflicts | error}. makers:
+-- kit_build tells the kit's GUIs from ui convert's (an older plugin doesn't, and doesn't say so).
+-- With roots, what kit_build would refuse now: conflicts (none: an empty list), or error.
 handlers.kit_probe = function(payload)
     local starter = game:GetService("StarterGui")
     local hud = starter:FindFirstChild("HUD")
-    local out: any = { theme = starter:GetAttribute("GaxiaKit_Theme"), targets = {}, specs = {} }
+    local out: any = { theme = starter:GetAttribute("GaxiaKit_Theme"), makers = true, targets = {}, specs = {} }
     if hud and hud:IsA("ScreenGui") then
         out.hud = hud:GetAttribute("GaxiaKit_Spec")
     end
@@ -21081,27 +21217,24 @@ handlers.kit_probe = function(payload)
         local spec = if inst and inst ~= game then inst:GetAttribute("GaxiaKit_Spec") else nil
         table.insert(out.specs, { path = path, found = spec ~= nil, spec = spec })
     end
+    if payload.roots then
+        local conflicts, err = kitConflicts(payload.roots)
+        if err then
+            out.error = err
+        else
+            out.conflicts = conflicts
+        end
+    end
     return out
 end
 
 -- {theme, roots: [{container, name, replace, nodes}]} -> {ok, made} | {ok = false, conflicts}.
--- An existing root is replaced only with replace = true, or "if-unedited" when
--- nobody edited it. Every tree is made before anything in the place changes.
+-- kitConflicts says what it refuses. Every tree is made before anything in the place changes.
 handlers.kit_build = function(payload)
     local roots = payload.roots or {}
-    local conflicts = {}
-    for _, r in ipairs(roots) do
-        local container = resolvePath(r.container)
-        if not container or container == game then
-            return { error = `{r.container} doesn't exist` }
-        end
-        local old = container:FindFirstChild(r.name)
-        if old then
-            local edits = kitEdits(old)
-            if not (r.replace == true or (r.replace == "if-unedited" and #edits == 0)) then
-                table.insert(conflicts, { path = kitPathOf(old), edits = edits })
-            end
-        end
+    local conflicts, err = kitConflicts(roots)
+    if err then
+        return { error = err }
     end
     if #conflicts > 0 then
         return { ok = false, conflicts = conflicts }
@@ -21140,35 +21273,40 @@ handlers.kit_retheme = function(payload)
         return { error = `{r.container}.{r.name} wasn't built by the kit` }
     end
     local oldRoot = old :: Instance
-    local edits = kitEdits(oldRoot)
+    local edits, addedBy = kitEdits(oldRoot)
     local prefix = kitPathOf(oldRoot) :: string
     local ok, result = pcall(withRecording, "UI kit retheme", function()
         local inst = kitMake(r.nodes)
         -- In the place first: undo loses what was moved into a tree that wasn't there yet.
         inst.Parent = container
         local kept, lost = {}, {}
+        -- Deleted by hand: gone from the new tree too. First, as an added one can have the same path.
         for _, e in ipairs(edits) do
-            local rel = string.sub(e.path, #prefix + 2)
             if e.prop == "(removed)" then
-                -- Deleted by hand: gone from the new tree too.
-                local twin = kitFind(inst, rel)
+                local twin = kitFind(inst, string.sub(e.path, #prefix + 2))
                 if twin then
                     twin.Parent = nil -- undoable, unlike Destroy()
                 end
                 table.insert(kept, e)
+            end
+        end
+        for _, e in ipairs(edits) do
+            local rel = string.sub(e.path, #prefix + 2)
+            if e.prop == "(removed)" then
                 continue
             end
-            local source = if rel == "" then oldRoot else kitFind(oldRoot, rel)
             if e.prop == "(added)" then
-                local into = kitFind(inst, string.match(rel, "^(.*)%.[^%.]+$") or "")
-                if source and into then
-                    source.Parent = into
+                local own = addedBy[e]
+                local into = kitFind(inst, kitRel(own.Parent :: Instance, oldRoot))
+                if into then
+                    own.Parent = into
                     table.insert(kept, e)
                 else
                     table.insert(lost, e)
                 end
                 continue
             end
+            local source = if rel == "" then oldRoot else kitFind(oldRoot, rel)
             local target = if rel == "" then inst else kitFind(inst, rel)
             local moved = source ~= nil and target ~= nil and pcall(function()
                 (target :: any)[e.prop] = (source :: any)[e.prop]
@@ -31548,6 +31686,238 @@ handlers.capture_viewport = function(payload)
     }
 end
 end -- view
+
+-- ---------------------------------------------------------------------------
+-- picture: GUIs as they look on a page of a given size, for ui convert
+-- ---------------------------------------------------------------------------
+do
+
+local PICTURE_NAME = "GaxiaRbxPicture"
+local IMAGE_WAIT_S = 15
+-- The older capture route shrinks wider pictures to this without saying so.
+local WIDEST_PICTURE = 2048
+
+-- The size, in GUI px, of the part of a width x height page that one picture can hold from x, y on.
+-- `limits`: scale (picture px per GUI px), and the caller's own max_width and max_height.
+local function pictureTile(width: number, height: number, view: any, x: number, y: number, limits: any): (number, number)
+    local w = math.min(width - x, math.floor(view.X), math.floor(WIDEST_PICTURE / limits.scale), limits.max_width or math.huge)
+    local h = math.min(height - y, math.floor(view.Y), limits.max_height or math.huge)
+    return w, h
+end
+
+-- A ScreenGui over all of the view, not parented yet: the backdrop, and on it the page, moved so that x, y is at the
+-- view's corner, with a copy of what is in each GUI. Also the copy's images, each with its original's path.
+local function pictureCopy(guis: { any }, width: number, height: number, x: number, y: number, backdrop: Color3): (any, { any })
+    local gui: any = Instance.new("ScreenGui")
+    gui.Name = PICTURE_NAME
+    gui:SetAttribute(PICTURE_NAME, true) -- a game's GUI can have the name
+    gui.Archivable = false -- never saved with the place
+    gui.ScreenInsets = Enum.ScreenInsets.None
+    gui.ClipToDeviceSafeArea = false
+    gui.DisplayOrder = 2147483647
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    local function layer(name: string, size: UDim2, z: number, parent: any): any
+        local frame: any = Instance.new("Frame")
+        frame.Name = name
+        frame.Size = size
+        frame.ZIndex = z
+        frame.BorderSizePixel = 0
+        frame.BackgroundTransparency = 1
+        frame.Parent = parent
+        return frame
+    end
+    local cover = layer("Backdrop", UDim2.fromScale(1, 1), 2, gui)
+    cover.BackgroundColor3 = backdrop
+    cover.BackgroundTransparency = 0
+    local page = layer("Page", UDim2.fromOffset(width, height), 3, gui)
+    page.Position = UDim2.fromOffset(-x, -y)
+    page.ClipsDescendants = true
+
+    local order: { any } = {}
+    for i, one in guis do
+        table.insert(order, { gui = one, i = i })
+    end
+    table.sort(order, function(a: any, b: any): boolean
+        if a.gui.DisplayOrder ~= b.gui.DisplayOrder then
+            return a.gui.DisplayOrder < b.gui.DisplayOrder
+        end
+        return a.i < b.i
+    end)
+    local images: { any } = {}
+    for z, o in order do
+        local holder = layer(o.gui.Name, UDim2.fromScale(1, 1), z, page)
+        holder.Visible = o.gui.Enabled
+        local copy: any = cloneOf(o.gui)
+        for _, d in copy:GetDescendants() do
+            if (d:IsA("ImageLabel") or d:IsA("ImageButton")) and d.Image ~= "" then
+                table.insert(images, { label = d, image = d.Image, path = `{pathOf(o.gui.Parent)}.{pathOf(d)}` })
+            end
+        end
+        for _, c in copy:GetChildren() do
+            c.Parent = holder
+        end
+    end
+    return gui, images
+end
+
+-- Waits until the sizes under `gui` stand still, 2 s at most (as virtualViews does): styles apply a few frames late.
+local function settle(gui: any)
+    local last, stable, deadline = -1, 0, os.clock() + 2
+    while stable < 2 and os.clock() < deadline do
+        task.wait(0.1)
+        local sum = 0
+        for _, d in gui:GetDescendants() do
+            if d:IsA("GuiObject") then
+                sum += d.AbsoluteSize.X + d.AbsoluteSize.Y * 1e-3
+            end
+        end
+        stable = if sum == last then stable + 1 else 0
+        last = sum
+    end
+end
+
+-- payload: paths of ScreenGuis, width and height of the page, backdrop "#RRGGBB", x and y of the tile in it, max_width
+-- and max_height of a tile; all in GUI px. One tile a call, and nothing of it stays in the place. The answer's frame
+-- shows width x height GUI px from x, y on, at `scale` picture px each (a part of a px at the end counts as one).
+handlers.ui_picture = function(payload)
+    local width, height = tonumber(payload.width) or 0, tonumber(payload.height) or 0
+    local x, y = tonumber(payload.x) or 0, tonumber(payload.y) or 0
+    local backdrop = toColor3(payload.backdrop)
+    if width < 1 or height < 1 or x < 0 or y < 0 or x >= width or y >= height then
+        return { error = `no part of a {width}x{height} page is at {x}, {y}` }
+    end
+    if not backdrop then
+        return { error = "backdrop must be a colour such as #5B8C5A" }
+    end
+    local guis: { any } = {}
+    for _, path in listOf(payload.paths) do
+        local gui = resolvePath(tostring(path))
+        if not gui or not gui:IsA("ScreenGui") then
+            return { error = `{path} is not a ScreenGui in this place` }
+        end
+        table.insert(guis, gui)
+    end
+    if #guis == 0 then
+        return { error = "paths must name at least one ScreenGui" }
+    end
+    if playTestsStartedHere > 0 or RunService:IsRunning() then
+        return { error = "a play test runs, and Studio gives plugins no picture then: stop it and try again", code = "CAPTURE_IN_PLAY" }
+    end
+    local drawn = false
+    local frame = RunService.RenderStepped:Once(function()
+        drawn = true
+    end)
+    local deadline = os.clock() + 1
+    while not drawn and os.clock() < deadline do
+        task.wait(0.03)
+    end
+    frame:Disconnect()
+    local cam = workspace.CurrentCamera
+    if not drawn or not cam or cam.ViewportSize.X <= 1 then
+        return { error = "Studio isn't drawing its view: its window is minimized or covered by others, or the display is off", code = "VIEW_NOT_READY" }
+    end
+
+    local starter: any = game:GetService("StarterGui")
+    for _, leftover in starter:GetChildren() do
+        if leftover.Name == PICTURE_NAME and leftover:GetAttribute(PICTURE_NAME) == true then
+            leftover:Destroy() -- of a picture that a reload of the plugin cut short
+        end
+    end
+    local island: any = game:GetService("CoreGui"):FindFirstChild("GaxiaRbxToolsIsland")
+    local hide = island ~= nil and island.Enabled
+    local wasShown = starter.ShowDevelopmentGui
+    local copy: any = nil
+    -- Whether the view has another size than now: `scale` and the tile are of one size.
+    local seen = cam.ViewportSize
+    local function isResized(): boolean
+        local now = workspace.CurrentCamera
+        return not now or now.ViewportSize.X ~= seen.X or now.ViewportSize.Y ~= seen.Y
+    end
+    local resized = { error = "Studio's view changed size while the picture was taken: call again", code = "VIEW_CHANGED" }
+    -- No recording, so undo knows nothing of the copy.
+    local ok, result = pcall(function(): any
+        -- Before the copy is there: the first capture can wait for the user to allow screenshots.
+        local small = handlers.capture_viewport({ format = "png", max_width = 16 })
+        if small.error then
+            return small
+        end
+        local images
+        copy, images = pictureCopy(guis, width, height, x, y, backdrop)
+        copy.Parent = starter -- a plugin's picture leaves CoreGui out
+        if not wasShown then
+            starter.ShowDevelopmentGui = true
+        end
+        settle(copy)
+
+        -- Studio loads only the images it draws, so each one is also drawn whole under the backdrop: one in another tile
+        -- or in a closed GUI would never load.
+        for _, one in images do
+            local standIn: any = Instance.new("ImageLabel")
+            standIn.Size = UDim2.fromOffset(math.max(1, one.label.AbsoluteSize.X), math.max(1, one.label.AbsoluteSize.Y))
+            standIn.Image = one.image
+            standIn.Parent = copy
+            one.standIn = standIn
+        end
+        local failed: { any } = {}
+        local imagesBy = os.clock() + IMAGE_WAIT_S
+        repeat
+            task.wait(0.1)
+            table.clear(failed)
+            for _, one in images do
+                if not one.standIn.IsLoaded then
+                    table.insert(failed, { path = one.path, image = one.image })
+                end
+            end
+        until #failed == 0 or os.clock() >= imagesBy
+        if #failed > 0 then
+            return { error = `{#failed} of {#images} images didn't load within {IMAGE_WAIT_S} s`, code = "IMAGES_NOT_LOADED", failed = failed }
+        end
+
+        if hide then
+            island.Enabled = false
+            task.wait(0.05) -- a frame without it
+        end
+        if isResized() then
+            return resized
+        end
+        -- A picture has the whole screen, a phone's notch too, as this ScreenGui does; ViewportSize leaves the notch out.
+        local view = copy.AbsoluteSize
+        local scale = small.source_width / view.X
+        local w, h = pictureTile(width, height, view, x, y, { scale = scale, max_width = tonumber(payload.max_width), max_height = tonumber(payload.max_height) })
+        local region = {
+            x = 0, y = 0,
+            width = math.min(small.source_width, math.ceil(w * scale - 0.001)),
+            height = math.min(small.source_height, math.ceil(h * scale - 0.001)),
+        }
+        local shot = handlers.capture_viewport({ format = "png", region = region, max_width = region.width })
+        local isSame = not isResized() and copy.AbsoluteSize.X == view.X and copy.AbsoluteSize.Y == view.Y
+        if not isSame and shot.code ~= "CAPTURE_IN_PLAY" then
+            return resized
+        end
+        if shot.error then
+            return shot
+        end
+        local got = shot.frames[1]
+        if shot.fitted or got.width < region.width or got.height < region.height then
+            return { error = `a picture of {w}x{h} GUI px is more than Studio can send: ask for a smaller max_width or max_height`, code = "TILE_TOO_BIG", width = w, height = h }
+        end
+        return { ok = true, format = shot.format, frames = shot.frames, x = x, y = y, width = w, height = h, scale = scale, images = { total = #images } }
+    end)
+    if copy then
+        copy:Destroy()
+    end
+    if hide and island.Parent then
+        island.Enabled = true
+    end
+    if not wasShown then
+        starter.ShowDevelopmentGui = false
+    end
+    if not ok then
+        return { error = `the picture failed: {result}`, code = "CAPTURE_FAILED" }
+    end
+    return result
+end
+end -- picture
 
 -- ---------------------------------------------------------------------------
 -- Input marks: the keycaps and the cursor drawn in the game view for input that

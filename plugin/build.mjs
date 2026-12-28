@@ -19,7 +19,7 @@ const NOTE = "-- Built from plugin/src by plugin/build.mjs; do not edit. `node p
 export const PARTS = [
   "core", "explore", "pathfinder", "instance", "checkpoints", "build", "terrain", "environment",
   "script", "gaxia", "sync", "ui", "uikit", "animation", "vfx", "audio", "asset", "mesh-kit", "mesh-tools",
-  "view", "input-marks", "virtual-input", "client-relay", "playtest", "play-control", "run-in-play", "connection", "panel",
+  "view", "picture", "input-marks", "virtual-input", "client-relay", "playtest", "play-control", "run-in-play", "connection", "panel",
 ];
 
 // A part's line `--@embed <key>` becomes that folder's sources. A require in them is exactly require("./Name") with

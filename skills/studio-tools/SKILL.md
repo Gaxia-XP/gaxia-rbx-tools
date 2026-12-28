@@ -23,7 +23,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `terrain` | `fill`, `replace`, `clear`, `generate` |
 | `environment` | `apply` (presets + overrides), `inspect` |
 | `script` | `write`, `edit`, `revert`, `check`, `lint`, `typecheck`, `install`, `install_gaxia`, `sync`, `sync_pull`, `sync_status`, `sync_release`, `run` |
-| `ui` | `build`, `style`, `theme`, `lint`, `inspect`, `export` |
+| `ui` | `build`, `style`, `theme`, `lint`, `inspect`, `export`, `convert` |
 | `animation` | `rig`, `joints`, `create`, `preview`, `stop`, `info`, `publish` |
 | `vfx` | `create`, `emit`, `presets` |
 | `audio` | `preview`, `create`, `inspect`, `stop` |
@@ -102,6 +102,7 @@ Every property value is converted to the property's real type, so JSON works eve
 | Several scripts | `script write items=[…]` |
 | A whole screen of UI | one `ui style` with every rule, then one `ui build mode="structure" tree=…` |
 | Changes to that screen | the same `ui build` with `merge: true` (matches children by name) |
+| An approved HTML mockup page | `ui convert page=… desktop=…` plans (Studio untouched), then `apply=true`; `upload=true` once the user approved the page: that yes covers its pictures. `mocking-up-game-ui/converting.md` |
 | An existing GUI with its look on the instances | `ui export` (read the sheet it proposes), then `ui export apply=true` |
 | A curved or organic shape as one MeshPart | one `mesh create` with every op in `ops` |
 | Anything the tools can't express | one `script run` with the loop inside |

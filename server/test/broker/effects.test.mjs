@@ -20,7 +20,7 @@ test("every plugin handler has an explicit entry, and every entry is a handler",
 });
 
 test("every command the server sends has an entry", () => {
-  const src = ["server/lib/actions.mjs", "server/server.mjs", "server/lib/assets/monetize.mjs", "server/lib/uikit/index.mjs",
+  const src = ["server/lib/actions.mjs", "server/server.mjs", "server/lib/assets/monetize.mjs", "server/lib/uikit/index.mjs", "server/lib/htmlui/index.mjs",
     "server/lib/assets/asset-vet.mjs", "server/lib/luau/script-guard.mjs", "server/lib/assets/kit-audit.mjs", "server/lib/broker/broker-core.mjs"].map(read).join("\n");
   const commands = new Set([...src.matchAll(/(?:\bplugin|runPlugin|send|pin\.submit)\("(\w+)"|\bsend3\(send, "(\w+)"|(?:submitControl|enqueueControl)\([^,]+, "(\w+)"/g)]
     .map((m) => m[1] ?? m[2] ?? m[3]));
@@ -88,6 +88,7 @@ const SAMPLES = {
     lint: { path: "StarterGui.HUD" },
     inspect: { path: "StarterGui.HUD" },
     export: { path: "StarterGui.HUD", apply: true },
+    convert: { page: "C:/mockups/shop.html", apply: true },
   },
   animation: {
     rig: { kind: "R15", name: "Hero" },

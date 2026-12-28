@@ -182,7 +182,7 @@ export const chunks = {
   // ui export: sheet inference, also plain Luau.
   export: () => [...EXPORT_HELPERS.map(grab), read(join(here, "export.test.luau"))].join("\n"),
   // uikit's kit ops: name suggestions and value comparison, also plain Luau.
-  kit: () => [...["splitPath", "kitDistance", "kitNear", "kitSame", "kitMissing", "kitJoin", "KIT_FACES", "kitFace"].map(grab), read(join(here, "kit.test.luau"))].join("\n"),
+  kit: () => [...["splitPath", "kitDistance", "kitNear", "kitSame", "kitMissing", "kitJoin", "kitConverted", "KIT_FACES", "kitFace"].map(grab), read(join(here, "kit.test.luau"))].join("\n"),
   // script hash guard: hash, CRLF, snapshot LRU, diffs, conflicts, whitespace matches, near misses.
   scriptguard: () => [
     ...["lineCount", "lfText", "fnv1a", "newSnapshotCache", "scriptSnapshots"].map(grab), // shared helpers
@@ -223,9 +223,9 @@ export const chunks = {
     ...["splitPath", "listOf", "resolvePath", "pathOf", "resolveMany", "withErrors", "resolveRef", "sessionByThread", "openRecordings", "withRecording", "distinctTargets"].map(grab),
     "local handlers: { [string]: (any) -> any } = {}",
     read(join(here, "undo.mocks.luau")),
-    ...["kitSame", "kitJoin", "kitNames", "kitPathOf", "KIT_META", "kitFind", "kitMissing", "kitEdits", "kitMake", "jointsOf(part" /* the mesh tool's, not the rig's */, "applyBake", "bakeMesh"].map(grab),
+    ...["kitSame", "kitJoin", "kitNames", "kitPathOf", "kitRel", "kitConverted", "KIT_META", "kitFind", "kitMissing", "KIT_COMMON", "kitUnmarked", "kitEdits", "kitConflicts", "kitMake", "jointsOf(part" /* the mesh tool's, not the rig's */, "applyBake", "bakeMesh"].map(grab),
     ...["syncNames", "syncKey", "syncFind", "syncLabel", "syncDetach"].map(nested),
-    ...["instance_delete", "build_group", "kit_retheme", "sync_apply", "mesh_create"].map(handler),
+    ...["instance_delete", "build_group", "kit_probe", "kit_build", "kit_retheme", "sync_apply", "mesh_create"].map(handler),
     read(join(here, "undo.test.luau")),
   ].join("\n"),
   // build scatter: what its rays may hit.
@@ -238,6 +238,14 @@ export const chunks = {
   ].join("\n"),
   // view screenshot's older route during a play test.
   captureplay: () => [grab("legacyFrame"), read(join(here, "capture-play.test.luau"))].join("\n"),
+  // ui picture: its tiles, and the handler on a fake StarterGui, clock and capture (picture.mocks.luau).
+  picture: () => [
+    read(join(here, "picture.mocks.luau")),
+    ...["pathOf", "listOf", "cloneOf"].map(grab), // shared helpers
+    ...["PICTURE_NAME", "IMAGE_WAIT_S", "WIDEST_PICTURE", "pictureTile", "pictureCopy", "settle"].map(grab), // picture
+    handler("ui_picture"),
+    read(join(here, "picture.test.luau")),
+  ].join("\n"),
   // playtest input: where a gui name, x/y, a drag and a finger land on notched and plain screens.
   virtualinput: () => [
     read(join(here, "mocks.luau")),

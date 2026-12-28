@@ -68,7 +68,7 @@ The owner praised this loop and asked that the skill keep it. Before any compare
 - **Batch limits**: ≤ 60 instance writes per call, `script run` < 30 s.
 
 ## 5. Upload (outward action)
-- **Ask per batch** unless the owner just approved this exact batch. List the names first.
+- **Ask per batch** unless the owner just approved this exact batch, or the mockup page that the pictures are cut from. List the names first.
 - **The key comes only from the env var** `ROBLOX_OPEN_CLOUD_API_KEY`. Never echo it; pipe upload output through `grep -viE 'token|key'`.
 - **Log every id** in `upload-log.txt` and in `models/asset-ids.md`, with the names actually used in Studio (check the staged names after insert; don't write the planned ones).
 - **Upload group-owned** (`creationContext.creator.groupId`).

@@ -14,6 +14,7 @@ test("every action of every tool is classified", () => {
 test("checkCall", () => {
   assert.deepEqual(checkCall("roblox", "explore", { action: "tree" }), { ok: true });
   assert.equal(checkCall("roblox", "asset", { action: "upload", file: "C:/x.glb" }).code, "FILES_OFF");
+  assert.equal(checkCall("roblox", "ui", { action: "convert", page: "C:/shop.html" }).code, "FILES_OFF");
   assert.equal(checkCall("roblox", "monetize", { action: "create" }).code, "ACTION_OFF");
   assert.equal(checkCall("blender", "blender_python", { code: "1" }).code, "ACTION_OFF");
   for (const bad of [["roblox", "nope", {}], ["roblox", "explore", { action: "__proto__" }], ["roblox", "explore", {}], ["other", "explore", { action: "tree" }]])

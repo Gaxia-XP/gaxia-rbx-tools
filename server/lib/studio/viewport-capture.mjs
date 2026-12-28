@@ -53,9 +53,9 @@ function regionPayload(region) {
   return { x: Math.max(0, r.x), y: Math.max(0, r.y), width: r.width, height: r.height };
 }
 
-/** Ask the plugin for frames; returns the plugin's result (ok + frames, or error). */
-export async function requestFrames(send, payload) {
-  const r = await send("capture_viewport", payload, CAPTURE_TIMEOUT_MS);
+/** Ask the plugin for frames; returns the plugin's result (ok + frames, or error). Any command that answers with frames will do. */
+export async function requestFrames(send, payload, { command = "capture_viewport", timeoutMs = CAPTURE_TIMEOUT_MS } = {}) {
+  const r = await send(command, payload, timeoutMs);
   if (!r || r.error) return r || { error: "no answer from the plugin" };
   if (!Array.isArray(r.frames) || r.frames.length === 0) return { error: "the plugin returned no image" };
   if (r.format === "rgba-zstd") return unpackFrames(r, payload.format === "rgba" ? "rgba" : "png");
