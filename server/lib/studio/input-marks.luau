@@ -18,7 +18,7 @@ local function inputMarks(player: Player, guiName: string): any
     local LIT = { face = { Color3.fromRGB(255, 104, 190), PINK }, wall = { Color3.fromRGB(214, 38, 138), Color3.fromRGB(160, 22, 103) }, text = WHITE }
     local TAP = 0.16 -- seconds a press shows at least; the key itself may be down for less
     local STAY = 1.6 -- seconds a released cap stays
-    local CAPS = 9 -- caps in the row at most; the oldest released one makes room
+    local CAPS = 9 -- caps in the row at most; the oldest released ones make room
     local LEGENDS: { [string]: string } = {
         LeftShift = "Shift", RightShift = "Shift", LeftControl = "Ctrl", RightControl = "Ctrl", LeftAlt = "Alt", RightAlt = "Alt",
         LeftMeta = "Win", RightMeta = "Win", LeftSuper = "Win", RightSuper = "Win", Return = "Enter", Escape = "Esc", Backspace = "Back",
@@ -26,6 +26,8 @@ local function inputMarks(player: Player, guiName: string): any
         Three = "3", Four = "4", Five = "5", Six = "6", Seven = "7", Eight = "8", Nine = "9", Minus = "-", Equals = "=", Comma = ",",
         Period = ".", Slash = "/", BackSlash = "\\", Semicolon = ";", Quote = "'", Backquote = "`", LeftBracket = "[", RightBracket = "]",
     }
+    -- mouse buttons pressed while a key is held get a cap too, so Ctrl + click reads as one thing
+    local BUTTONS: { [string]: any } = { left = { Name = "MouseLeft" }, right = { Name = "MouseRight" }, middle = { Name = "MouseMiddle" } }
     -- arrow keys: the way the drawn arrow points
     local ARROWS: { [string]: Vector2 } = { Up = Vector2.new(0, -1), Down = Vector2.new(0, 1), Left = Vector2.new(-1, 0), Right = Vector2.new(1, 0) }
 
@@ -169,7 +171,7 @@ local function inputMarks(player: Player, guiName: string): any
     end
 
     -- -- The row of keycaps, bottom left --
-    local HIGH, TRAVEL, GAP = px(46), px(5), px(10)
+    local HIGH, TRAVEL, GAP, JOIN, APART = px(46), px(5), px(10), px(22), px(16)
     local row = make("Frame", "Row", gui, {
         AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, px(18), 1, -px(16)), Size = UDim2.new(1, -px(36), 0.5, 0), BackgroundTransparency = 1,
     })
@@ -182,7 +184,7 @@ local function inputMarks(player: Player, guiName: string): any
     local function slot(name: string, width: number): (any, any)
         placed += 1
         local holder = make("Frame", name, row, { Size = UDim2.fromOffset(width, HIGH), BackgroundTransparency = 1, LayoutOrder = placed })
-        local body = make("Frame", "Body", holder, { Size = UDim2.fromScale(1, 1), Position = UDim2.fromScale(0.5, 1), AnchorPoint = Vector2.new(0.5, 1), BackgroundTransparency = 1 })
+        local body = make("Frame", "Body", holder, { Size = UDim2.fromOffset(width, HIGH), Position = UDim2.new(1, -width / 2, 1, 0), AnchorPoint = Vector2.new(0.5, 1), BackgroundTransparency = 1 })
         tween(make("UIScale", "Grow", body, { Scale = 0.7 }), 0.1, { Scale = 1 }, Enum.EasingStyle.Back)
         return holder, body
     end
@@ -197,30 +199,105 @@ local function inputMarks(player: Player, guiName: string): any
         return if ok then bounds.X else (utf8.len(text) or #text) * size * 0.68
     end
 
-    type Cap = { holder: any, move: any, legend: any, faceTone: any, wallTone: any, count: any, pressed: number, downAt: number, down: boolean, pinned: boolean, turn: number }
-    local caps: { [EnumItem]: Cap } = {}
+    -- -- Keys held together --
+    -- A hold runs from the first key down until none is. Its members stand next to each other with a sign between:
+    -- "+" when the two were down at the same time, ">" when the second came after the first was let go (Ctrl + C > V).
+    -- Keys pressed one after another are holds of their own, with no sign, and a joined hold stands a little apart.
+    type Member = { holder: any, width: number, hold: { any }, with: { [any]: boolean }, sign: string?, mark: any, down: boolean, upAt: number, gone: boolean }
+    type Cap = Member & { key: any, move: any, legend: any, faceTone: any, wallTone: any, count: any, pressed: number, downAt: number, lit: boolean, pinned: boolean, turn: number }
+    local caps: { [any]: Cap } = {} -- the newest cap of each key
+    local shown: { Cap } = {} -- every cap in the row, oldest first
+    local hold: { any } = {}
+    local function anyDown(members: { any }): boolean
+        for _, member in members do if member.down then return true end end
+        return false
+    end
+    local function sign(member: Member, kind: string?)
+        if member.sign == kind then return end
+        member.sign = kind
+        if member.mark then member.mark:Destroy() end
+        member.mark = nil
+        member.holder.Size = UDim2.fromOffset(member.width + (if kind == "apart" then APART elseif kind then JOIN else 0), HIGH)
+        if not kind or kind == "apart" then return end
+        local side = px(18)
+        local c, r = side / 2, side * (if kind == "+" then 0.3 else 0.26)
+        local function at(x: number, y: number): Vector2 return Vector2.new(c + x * r, c + y * r) end
+        local strokes = if kind == "+" then { { a = at(-1, 0), b = at(1, 0) }, { a = at(0, -1), b = at(0, 1) } }
+            else { { a = at(-0.5, -1), b = at(0.5, 0) }, { a = at(-0.5, 1), b = at(0.5, 0) } }
+        local mark = drawing(member.holder, if kind == "+" then "Plus" else "Then", side, side, { { color = INK, radius = side * 0.19, strokes = strokes }, { color = PAPER, radius = side * 0.085, strokes = strokes } })
+        mark.AnchorPoint = Vector2.new(0.5, 0.5)
+        mark.Position = UDim2.fromOffset(math.round((JOIN - GAP) / 2), math.round(HIGH / 2))
+        make("UIScale", "Grow", mark, { Scale = 1 })
+        member.mark = mark
+    end
+    local function signs(members: { any })
+        for i, member in members do
+            local at = if i == 1 then table.find(shown, member) else nil
+            local before = if at and at > 1 then shown[at - 1] else nil
+            local apart = before ~= nil and math.max(#members, #before.hold) > 1
+            sign(member, if i == 1 then (if apart then "apart" else nil) elseif member.with[members[i - 1]] then "+" else ">")
+        end
+    end
+    local function joinHold(member: Member)
+        if not anyDown(hold) then hold = {} end
+        for _, other in hold do
+            if other.down and other ~= member then member.with[other], other.with[member] = true, true end
+        end
+        if not table.find(hold, member) then table.insert(hold, member) end
+        member.hold = hold
+        signs(hold)
+    end
+    local function take(member: any, at_once: boolean?)
+        if member.gone then return end
+        member.gone = true
+        if member.key and caps[member.key] == member then caps[member.key] = nil end
+        local i, j = table.find(shown, member), table.find(member.hold, member)
+        if i then table.remove(shown, i) end
+        if j then table.remove(member.hold, j) end
+        if at_once then member.holder:Destroy() else leave(member.holder) end
+        if i == 1 and shown[1] then signs(shown[1].hold) end -- the row starts at its edge again
+    end
+    -- a member whose time is up leaves; once the whole hold is over, all of it leaves together with its last one
+    local function expire(member: any)
+        if member.gone then return end
+        if anyDown(member.hold) then
+            take(member)
+            signs(member.hold)
+            return
+        end
+        for _, other in member.hold do if other.upAt > member.upAt then return end end
+        if #member.hold == 0 then take(member) end
+        for _, other in table.clone(member.hold) do take(other) end
+    end
+
     local function dress(cap: Cap, look: any, travel: number)
         cap.faceTone.Color = ColorSequence.new(look.face[1], look.face[2])
         cap.wallTone.Color = ColorSequence.new(look.wall[1], look.wall[2])
-        if cap.legend:IsA("TextLabel") then cap.legend.TextColor3 = look.text else tint(cap.legend, look.text) end
+        if cap.legend:IsA("TextLabel") then cap.legend.TextColor3 = look.text elseif cap.legend:IsA("ImageLabel") then tint(cap.legend, look.text) end
         cap.move.Position = UDim2.fromOffset(0, travel)
     end
-    local function newCap(kc: EnumItem, text: string?): Cap
-        local released: EnumItem?, oldest, shown = nil, math.huge, 0
-        for key, cap in caps do
-            shown += 1
-            if not cap.down and not cap.pinned and cap.holder.LayoutOrder < oldest then released, oldest = key, cap.holder.LayoutOrder end
-        end
-        if shown >= CAPS and released then
-            caps[released].holder:Destroy()
-            caps[released] = nil
+    local function newCap(kc: any, text: string?): Cap
+        if #shown >= CAPS then
+            for _, old in shown do
+                if old.down or old.pinned then continue end
+                if anyDown(old.hold) then
+                    take(old, true)
+                    signs(old.hold)
+                else -- a hold that is over goes whole
+                    take(old, true)
+                    for _, other in table.clone(old.hold) do take(other, true) end
+                end
+                break
+            end
         end
 
+        local lit: string? = nil -- the mouse button this cap is for
+        for button, key in BUTTONS do if key == kc then lit = button end end
         local arrow = if text then nil else ARROWS[kc.Name]
         local pad = string.match(kc.Name, "^Keypad(.+)$")
         local words = text or (if pad then "Num " .. (LEGENDS[pad] or pad) else LEGENDS[kc.Name] or kc.Name)
         local size = if #words == 1 then px(22) else px(17)
-        local width = if arrow or #words == 1 then HIGH + px(1) else math.max(px(58), math.ceil(textWidth(words, size)) + px(32))
+        local width = if arrow or lit or #words == 1 then HIGH + px(1) else math.max(px(58), math.ceil(textWidth(words, size)) + px(32))
         if kc.Name == "Space" and not text then width = px(140) end
         local holder, body = slot("Key", width)
         -- the block the cap stands on: its blue lip shows until the cap is pressed down onto it
@@ -234,7 +311,10 @@ local function inputMarks(player: Player, guiName: string): any
         local face = make("Frame", "Face", move, { Size = UDim2.new(1, -px(8), 1, -px(9)), Position = UDim2.new(0.5, 0, 0, px(2)), AnchorPoint = Vector2.new(0.5, 0), BackgroundColor3 = WHITE })
         round(face, px(8))
         local legend: any
-        if arrow then
+        if lit then
+            legend = mouseIcon(face, px(27), lit)
+            legend.Position = UDim2.fromScale(0.5, 0.5)
+        elseif arrow then
             local side, c, r = px(22), px(22) / 2, px(22) * 0.36
             local tip, tail = Vector2.new(c, c) + arrow * r, Vector2.new(c, c) - arrow * r
             local wing = Vector2.new(-arrow.Y, arrow.X) * r * 0.8
@@ -253,9 +333,12 @@ local function inputMarks(player: Player, guiName: string): any
             TextColor3 = WHITE, TextSize = px(11), Font = Enum.Font.GothamBold, Visible = false, ZIndex = 3,
         })
         round(count, -1)
-        local cap: Cap = { holder = holder, move = move, legend = legend, faceTone = tone(face), wallTone = tone(move), count = count, pressed = 0, downAt = 0, down = false, pinned = false, turn = 0 }
+        local cap: Cap = {
+            key = kc, holder = holder, width = width, hold = {}, with = {}, upAt = 0, gone = false, lit = false, move = move, legend = legend, faceTone = tone(face), wallTone = tone(move), count = count, pressed = 0, downAt = 0, down = false, pinned = false, turn = 0,
+        }
         dress(cap, REST, 0)
         caps[kc] = cap
+        table.insert(shown, cap)
         return cap
     end
 
@@ -264,34 +347,59 @@ local function inputMarks(player: Player, guiName: string): any
     function api.addKey(kc: EnumItem, text: string?): any
         local cap = caps[kc] or newCap(kc, text)
         cap.pinned = true
+        local i = table.find(cap.hold, cap)
+        if i then -- it stands for itself from now on
+            table.remove(cap.hold, i)
+            signs(cap.hold)
+            sign(cap, nil)
+        end
         return cap.holder
     end
-    function api.key(kc: EnumItem, down: boolean, text: string?)
-        pcall(function()
-            local cap = caps[kc] or newCap(kc, text)
-            cap.turn += 1
-            cap.down = down
-            local turn = cap.turn
-            if down then
-                cap.pressed += 1
-                cap.downAt = os.clock()
-                cap.count.Text = `x{cap.pressed}`
-                cap.count.Visible = cap.pressed > 1
-                dress(cap, LIT, TRAVEL)
-                return
-            end
-            later(math.max(0, TAP - (os.clock() - cap.downAt)), function()
-                if cap.turn ~= turn then return end
-                dress(cap, REST, TRAVEL)
-                tween(cap.move, 0.18, { Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Back)
-                if cap.pinned then return end
-                later(STAY, function()
-                    if cap.turn ~= turn or caps[kc] ~= cap then return end
-                    caps[kc] = nil
-                    leave(cap.holder)
-                end)
-            end)
+    -- the cap of a key let go comes back up
+    local function lift(cap: Cap)
+        if not cap.lit or cap.down then return end
+        cap.lit = false
+        dress(cap, REST, TRAVEL)
+        tween(cap.move, 0.18, { Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Back)
+    end
+    -- The cap a press goes to. A key pressed again counts on (x2) within one hold, or right after itself; else it gets
+    -- a new cap at the end, so the row reads in the order things were pressed.
+    local function capFor(kc: any, text: string?): Cap
+        local cap = caps[kc]
+        if not cap then return newCap(kc, text) end
+        if cap.pinned then return cap end
+        if anyDown(hold) then return if cap.hold == hold then cap else newCap(kc, text) end
+        return if #cap.hold == 1 and cap.holder.LayoutOrder == placed then cap else newCap(kc, text)
+    end
+    local function setCap(kc: any, down: boolean, text: string?)
+        local cap = if down then capFor(kc, text) else caps[kc]
+        if not cap then return end
+        cap.turn += 1
+        local turn = cap.turn
+        if down then
+            -- a tap still showing would look held together with this one
+            for _, other in shown do lift(other) end
+            if not cap.pinned then joinHold(cap) end
+            cap.down, cap.lit = true, true
+            cap.pressed += 1
+            cap.downAt = os.clock()
+            cap.count.Text = `x{cap.pressed}`
+            cap.count.Visible = cap.pressed > 1
+            dress(cap, LIT, TRAVEL)
+            return
+        end
+        cap.down = false
+        cap.upAt = os.clock()
+        later(math.max(0, TAP - (os.clock() - cap.downAt)), function()
+            if cap.turn == turn then lift(cap) end
         end)
+        if cap.pinned then return end
+        later(TAP + STAY, function()
+            if cap.turn == turn then expire(cap) end
+        end)
+    end
+    function api.key(kc: EnumItem, down: boolean, text: string?)
+        pcall(setCap, kc, down, text)
     end
     -- a short note in the row for what isn't a key: typed text, or the wheel with its mouse
     local function note(name: string, text: string, icon: string?)
@@ -311,7 +419,10 @@ local function inputMarks(player: Player, guiName: string): any
         else -- the caret after the typed text
             round(make("Frame", "Caret", label, { Size = UDim2.fromOffset(px(3), px(18)), Position = UDim2.new(1, px(7), 0.5, 0), BackgroundColor3 = PINK }), -1)
         end
-        later(STAY, function() leave(holder) end)
+        -- while a key is held it is part of that hold: Ctrl + Scroll up
+        local member: Member = { holder = holder, width = width, hold = {}, with = {}, down = false, upAt = os.clock(), gone = false }
+        if anyDown(hold) then joinHold(member) end
+        later(STAY, function() expire(member) end)
     end
 
     -- -- The cursor --
@@ -452,11 +563,15 @@ local function inputMarks(player: Player, guiName: string): any
             tween(squash, 0.05, { Scale = 0.84 })
             ripple(pos)
             if button == "right" or button == "middle" then showBadge(button) else dropBadge() end
+            if anyDown(hold) then setCap(BUTTONS[button or "left"], true) end
         end)
     end
     function api.release()
         pcall(function()
             local turn = presses
+            for _, button in BUTTONS do
+                if caps[button] and caps[button].down then setCap(button, false) end
+            end
             if dragLine then
                 fade(dragLine, 0.35, 0.25)
                 dragLine, dragFrom = nil, nil

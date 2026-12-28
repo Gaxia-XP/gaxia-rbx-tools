@@ -76,11 +76,10 @@ ${marksSource}` + String.raw`
  end
  local function setKey(key,pressed,label)
   key=keyCode(key)
-  marks.addKey(key,label)
   if (held[key]==true)==pressed then return end
   native:SendKey(pressed,key,false)
   held[key]=pressed or nil
-  marks.key(key,pressed)
+  marks.key(key,pressed,label)
  end
  local function cleanup()
   for key in pairs(held) do pcall(function() native:SendKey(false,key,false) end) end

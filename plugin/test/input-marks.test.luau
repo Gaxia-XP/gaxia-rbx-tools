@@ -52,7 +52,8 @@ Vector2.zero = Vector2.new(0, 0);
 end
 local function names(): any
     return setmetatable({}, { __index = function(t: any, key: string): any
-        t[key] = { Name = key }
+        -- a real EnumItem refuses to be asked for anything it doesn't have
+        t[key] = setmetatable({ Name = key }, { __index = function(_: any, asked: string): any return error(`{asked} is not a valid member of EnumItem {key}`) end })
         return t[key]
     end })
 end
@@ -116,6 +117,26 @@ local function legends(marks: any): string
     for _, label in named(marks, "Legend") do table.insert(texts, label.Text or "(arrow)") end
     return table.concat(texts, " ")
 end
+-- the row as it reads: legends in order with the signs between them, "|" where there is none, "*" on what is lit
+local function reads(marks: any): string
+    local holders = {}
+    for _, item in named(marks, "Row")[1].kids do if item:IsA("GuiObject") then table.insert(holders, item) end end
+    table.sort(holders, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+    local words = {}
+    for i, holder in holders do
+        local text, lit = "?", false
+        for _, item in holder:GetDescendants() do
+            if item.Name == "GaxiaLegend" or item.Name == "GaxiaText" then text = item.Text or "arrow" elseif item.Name == "GaxiaMouse" and text == "?" then text = "mouse" end
+            if item.Name == "GaxiaCap" then lit = item.Position.Y.Offset > 0 end
+        end
+        local mark = if holder:FindFirstChild("GaxiaPlus") then "+" elseif holder:FindFirstChild("GaxiaThen") then ">" else nil
+        local body = holder:FindFirstChild("GaxiaBody")
+        if mark and holder.Size.X.Offset <= body.Size.X.Offset then text ..= "(no room for the sign)" end
+        if i > 1 then table.insert(words, mark or "|") elseif mark then table.insert(words, "stray sign") end
+        table.insert(words, text .. (if lit then "*" else ""))
+    end
+    return table.concat(words, " ")
+end
 local function pressedDown(marks: any, i: number): boolean return named(marks, "Cap")[i].Position.Y.Offset > 0 end
 
 do
@@ -155,6 +176,89 @@ do
         end
     end
     check("many keys keep the row short, and the held one in it", #named(marks, "Key") <= 9 and string.find(legends(marks), "W") ~= nil, legends(marks))
+end
+-- keys held together, and keys one after another
+do
+    local marks = new()
+    local function down(key: string) marks.key(K[key], true) end
+    local function up(key: string) marks.key(K[key], false) end
+    local function tap(key: string)
+        down(key)
+        pass(0.05)
+        up(key)
+    end
+    local function row(name: string, want: string) check(name, reads(marks) == want, reads(marks)) end
+    tap("W")
+    tap("A")
+    row("taps one after another have no sign, and only the last is lit", "W | A*")
+    pass(3)
+    down("LeftControl")
+    down("LeftShift")
+    down("S")
+    row("three held at once are joined, all lit", "Ctrl* + Shift* + S*")
+    up("LeftShift")
+    pass(0.2)
+    row("one let go first comes up alone", "Ctrl* + Shift + S*")
+    pass(2)
+    row("and leaves alone, the others stay joined", "Ctrl* + S*")
+    up("LeftControl")
+    pass(2)
+    row("so does the first one, with the sign after it", "S*")
+    up("S")
+    pass(3)
+    row("then the row is empty", "")
+
+    down("W")
+    pass(0.3)
+    tap("Space")
+    row("a tap while another is held", "W* + Space*")
+    tap("E")
+    row("the next tap in the same hold comes after it", "W* + Space > E*")
+    tap("Space")
+    row("a key tapped again in the hold counts on", "W* + Space* > E")
+    check("with its count", named(marks, "Count")[2].Text == "x2" and named(marks, "Count")[2].Visible, named(marks, "Count")[2].Text)
+    up("W")
+    pass(1.5)
+    row("a hold that is over stays whole", "W + Space > E")
+    pass(0.5)
+    row("and leaves whole", "")
+
+    down("LeftControl")
+    tap("C")
+    up("LeftControl")
+    down("LeftControl")
+    tap("V")
+    up("LeftControl")
+    row("two combinations in a row stay two", "Ctrl + C | Ctrl* + V*")
+    local keys = named(marks, "Key")
+    local function lead(i: number): number return keys[i].Size.X.Offset - keys[i]:FindFirstChild("GaxiaBody").Size.X.Offset end
+    check("with more room between them", lead(1) == 0 and lead(3) > 0, lead(3))
+    pass(0.2)
+    tap("C")
+    row("a key used in one gets its own cap when pressed alone", "Ctrl + C | Ctrl + V | C*")
+    tap("C")
+    row("and counts on there", "Ctrl + C | Ctrl + V | C*")
+    pass(3)
+
+    down("LeftShift")
+    marks.press(Vector2.new(300, 300))
+    row("a click with a key held joins it", "Shift* + mouse*")
+    marks.release()
+    marks.scroll(Vector2.new(300, 300), 2)
+    pass(0.2)
+    row("and so does the wheel", "Shift* + mouse > Scroll up 2")
+    up("LeftShift")
+    pass(3)
+    marks.press(Vector2.new(300, 300))
+    marks.release()
+    row("a click alone needs no cap", "")
+
+    down("W")
+    for _, key in { "A", "S", "D", "Q", "E", "R", "F", "G", "Z", "X", "C" } do tap(key) end
+    row("a long hold drops its oldest taps and keeps the held key", "W* + Q > E > R > F > G > Z > X > C*")
+    up("W")
+    down("One")
+    row("a hold that is over makes room whole", "1*")
 end
 do
     local marks = new()
@@ -234,7 +338,7 @@ for _, missing in { "EditableImage", "UIShadow" } do
     marks.press(Vector2.new(50, 60), "middle")
     marks.scroll(Vector2.new(50, 60), 2)
     marks.typed("x")
-    check(`without {missing}: the cap, the cursor and the notes are there`, #named(marks, "Key") == 1 and named(marks, "Pointer")[1].Visible and #named(marks, "Text") == 2 and pressedDown(marks, 1))
+    check(`without {missing}: the cap, the cursor and the notes are there`, #named(marks, "Key") == 2 and named(marks, "Pointer")[1].Visible and #named(marks, "Text") == 2 and pressedDown(marks, 1))
     check(`without {missing}: strokes only stand in for images`, (#named(marks, "Stroke") > 0) == (missing == "EditableImage"))
     refused = {}
 end
