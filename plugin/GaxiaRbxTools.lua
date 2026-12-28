@@ -31635,7 +31635,7 @@ local function inputMarks(player: Player, guiName: string): any
     end
 
     -- -- Shapes of round-ended strokes -- drawn into an EditableImage, so nothing is uploaded and edges stay smooth.
-    -- `layers` go bottom to top: { color, radius, strokes = { { ax, ay, bx, by, color = color? } } }, in pixels of the image.
+    -- `layers` go bottom to top: { color, radius, strokes = { { a, b, color? } } }, in pixels of the image.
     -- Where Studio refuses the image, each stroke is a thin turned frame instead.
     local images: { any } = {}
     local function drawing(parent: Instance, name: string, width: number, height: number, layers: { any }): any
@@ -31647,11 +31647,12 @@ local function inputMarks(player: Player, guiName: string): any
             for _, layer in layers do
                 local reach = layer.radius + 1
                 for _, s in layer.strokes do
-                    local ax, ay, dx, dy = s[1], s[2], s[3] - s[1], s[4] - s[2]
+                    local ax, ay, bx, by = s.a.X, s.a.Y, s.b.X, s.b.Y
+                    local dx, dy = bx - ax, by - ay
                     local length2 = math.max(dx * dx + dy * dy, 1e-6)
                     local color: Color3 = s.color or layer.color
-                    for y = math.max(0, math.floor(math.min(ay, s[4]) - reach)), math.min(height - 1, math.ceil(math.max(ay, s[4]) + reach)) do
-                        for x = math.max(0, math.floor(math.min(ax, s[3]) - reach)), math.min(width - 1, math.ceil(math.max(ax, s[3]) + reach)) do
+                    for y = math.max(0, math.floor(math.min(ay, by) - reach)), math.min(height - 1, math.ceil(math.max(ay, by) + reach)) do
+                        for x = math.max(0, math.floor(math.min(ax, bx) - reach)), math.min(width - 1, math.ceil(math.max(ax, bx) + reach)) do
                             local ox, oy = x + 0.5 - ax, y + 0.5 - ay
                             local t = math.clamp((ox * dx + oy * dy) / length2, 0, 1)
                             local cover = math.clamp(layer.radius + 0.5 - math.sqrt((ox - dx * t) ^ 2 + (oy - dy * t) ^ 2), 0, 1)
@@ -31676,7 +31677,7 @@ local function inputMarks(player: Player, guiName: string): any
         if not drawn then
             for z, layer in layers do
                 for _, s in layer.strokes do
-                    local a, b = Vector2.new(s[1], s[2]), Vector2.new(s[3], s[4])
+                    local a, b = s.a, s.b
                     local thick = layer.radius * 2
                     round(make("Frame", "Stroke", label, {
                         Size = UDim2.fromOffset((b - a).Magnitude + thick, thick), Position = UDim2.fromOffset((a.X + b.X) / 2, (a.Y + b.Y) / 2),
@@ -31790,7 +31791,7 @@ local function inputMarks(player: Player, guiName: string): any
             local wing = Vector2.new(-arrow.Y, arrow.X) * r * 0.8
             local neck = tip - arrow * r * 0.8
             legend = drawing(face, "Legend", side, side, { { color = WHITE, radius = px(22) * 0.075, strokes = {
-                { tail.X, tail.Y, tip.X, tip.Y }, { tip.X, tip.Y, neck.X + wing.X, neck.Y + wing.Y }, { tip.X, tip.Y, neck.X - wing.X, neck.Y - wing.Y },
+                { a = tail, b = tip }, { a = tip, b = neck + wing }, { a = tip, b = neck - wing },
             } } })
             legend.AnchorPoint = Vector2.new(0.5, 0.5)
             legend.Position = UDim2.fromScale(0.5, 0.5)
@@ -31848,7 +31849,7 @@ local function inputMarks(player: Player, guiName: string): any
         local size, side = px(17), if icon then px(28) else px(12)
         local width = math.ceil(textWidth(text, size)) + px(28) + side
         local holder, body = slot(name, width)
-        local pill = make("Frame", "Pill", body, { Size = UDim2.new(1, 0, 1, -px(6)), Position = UDim2.new(0.5, 0, 1, 0), AnchorPoint = Vector2.new(0.5, 1), BackgroundColor3 = INK })
+        local pill = make("Frame", "Pill", body, { Size = UDim2.new(1, 0, 1, -px(6)), Position = UDim2.fromScale(0.5, 1), AnchorPoint = Vector2.new(0.5, 1), BackgroundColor3 = INK })
         round(pill, px(11))
         outline(pill, PAPER, px(1.5))
         shadow(pill, px(3), px(8), 0.6)
@@ -31879,7 +31880,7 @@ local function inputMarks(player: Player, guiName: string): any
         local STEPS = 5
         local function arrowhead(down: number, shade: Color3?): { any }
             local strokes: { any } = {}
-            local function stroke(a: Vector2, b: Vector2, color: Color3?) table.insert(strokes, { a.X, a.Y + down, b.X, b.Y + down, color = color }) end
+            local function stroke(a: Vector2, b: Vector2, color: Color3?) table.insert(strokes, { a = Vector2.new(a.X, a.Y + down), b = Vector2.new(b.X, b.Y + down), color = color }) end
             for i = 0, STEPS do stroke(tip, right:Lerp(notch, i / STEPS), shade) end
             stroke(notch, right, shade)
             for i = 0, STEPS do stroke(tip, left:Lerp(notch, i / STEPS)) end
@@ -31969,7 +31970,8 @@ local function inputMarks(player: Player, guiName: string): any
         local c, r = side / 2, side * 0.3
         local tipY = if up then c - r / 2 else c + r / 2
         local endY = if up then c + r / 2 else c - r / 2
-        local chevron = { { c, tipY, c - r, endY }, { c, tipY, c + r, endY } }
+        local tip = Vector2.new(c, tipY)
+        local chevron = { { a = tip, b = Vector2.new(c - r, endY) }, { a = tip, b = Vector2.new(c + r, endY) } }
         local mark = drawing(mouse, "Way", side, side, { { color = INK, radius = side * 0.17, strokes = chevron }, { color = PINK, radius = side * 0.07, strokes = chevron } })
         mark.AnchorPoint = Vector2.new(0.5, 0.5)
         mark.Position = UDim2.new(0.5, 0, if up then 0 else 1, if up then -px(11) else px(11))
