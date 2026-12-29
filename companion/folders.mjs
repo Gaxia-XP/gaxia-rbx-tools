@@ -36,8 +36,8 @@ const SECRET_FILE = /^\.env|\.env$|^[._](npmrc|netrc|pgpass|pypirc|dockercfg|htp
 const ENV_EXAMPLE = /^\.env\.(example|sample|template)$/i;
 // What a data file keeps is told by the last word of its name ("discord-token.txt", "client_secret.json"; not
 // "TokenShop.json"), after words that only say which copy it is. The words of SECRET_ANY tell it anywhere.
-const SECRET_LAST = /(^| )(secrets?|tokens?|webhooks?|cookies?|secret keys?)$|^auth$/;
-const SECRET_KEY = /(^|[^a-z])keys?$/i; // "roblox-key.txt"; not "DoorKey.json"
+const SECRET_LAST = /(^| )(secrets?|tokens?|webhooks?|cookies|secret keys?)$|^auth$/;
+const SECRET_KEY = /(^|[^a-z])(keys?|cookie)$/i; // "roblox-key.txt"; not "DoorKey.json"
 const SECRET_ANY = /(^| )(secrets|credentials?|passwords?|passwd|passphrases?|roblosecurity|(api|root|access|private) ?keys?|client secret|service account)( |$)/;
 const SECRET_FIRST = /^(tokens?|secret|cookies?|webhooks?) /; // of a plain text
 const PLAIN_TEXT = new Set(["", "txt", "log", "ini", "cfg", "conf", "bak", "old"]);
