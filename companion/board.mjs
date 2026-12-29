@@ -10,7 +10,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { lstatSync, realpathSync } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { activeClaims, append, boardFile, claimsOn, findGit, overlapping, readEntries } from "../server/lib/agent-board.mjs";
 import { BOARD_LIMITS } from "../server/files-tool.mjs";
 import { Refusal } from "./folders.mjs";
@@ -39,8 +39,8 @@ function owner(chat) {
 /** A pattern that other sessions can match quickly, in the project or a resource such as git:main. */
 function pattern(value) {
   const text = line(value, BOARD_LIMITS.patternChars, "Each of `patterns`");
-  const groups = text.match(/\*+/g) ?? [];
-  if (groups.length > BOARD_LIMITS.stars || groups.some((g) => g.length > 2)) throw new Refusal("BAD_ARGUMENT", `A pattern has at most ${BOARD_LIMITS.stars} groups of * or **.`);
+  const wild = text.match(/\*+|\?/g) ?? [];
+  if (wild.length > BOARD_LIMITS.wild || wild.some((g) => g.length > 2)) throw new Refusal("BAD_ARGUMENT", `A pattern has at most ${BOARD_LIMITS.wild} of *, ** and ?.`);
   if (/^[\\/]|^[a-z]:[\\/]|(^|[\\/])\.\.([\\/]|$)/i.test(text)) throw new Refusal("BAD_ARGUMENT", "`patterns` are paths from the project's folder, such as src/server/**, not full paths.");
   return text;
 }
@@ -65,10 +65,15 @@ export function createBoard({ folders, log, now = Date.now }) {
     return { boardDir, top: git.top };
   }
 
-  function entriesOf(board) {
+  const entriesOf = (board) => readEntries(boardFile(board.boardDir), BOARD_LIMITS.boardBytes).entries.filter(isEntry);
+  const cloud = (e) => String(e.sid).startsWith("cloud-");
+
+  /** Refuse one more claim or note of a cloud session where there are too many. */
+  function needRoom(board, entries, at) {
     const file = boardFile(board.boardDir);
-    if ((lstatSync(file, { throwIfNoEntry: false })?.size ?? 0) > BOARD_LIMITS.boardBytes) throw new Refusal("BOARD_FULL", `This board's file is too large to use. The person at the PC can delete ${basename(file)} in the project's .git/agent-board.`);
-    return readEntries(file).entries.filter(isEntry);
+    if ((lstatSync(file, { throwIfNoEntry: false })?.size ?? 0) > BOARD_LIMITS.boardBytes) throw new Refusal("BOARD_FULL", `This board's file is over ${BOARD_LIMITS.boardBytes / 1024 / 1024} MB, so cloud sessions add nothing to it. Tell the user: they can delete board.jsonl in the project's .git/agent-board.`);
+    const today = entries.filter((e) => cloud(e) && at - e.t < 24 * HOUR_MS);
+    if (today.length >= BOARD_LIMITS.cloudEntries || Buffer.byteLength(JSON.stringify(today)) > BOARD_LIMITS.cloudBytes) throw new Refusal("BOARD_FULL", "Cloud sessions wrote as much on this board today as they may. Tell the user instead.");
   }
   const shown = (c, sid) => ({ id: c.id, who: c.who, patterns: c.patterns, ...(c.why && { why: c.why }), until: new Date(c.until).toISOString(), ...(c.sid === sid && { yours: true }) });
 
@@ -80,10 +85,7 @@ export function createBoard({ folders, log, now = Date.now }) {
     const mine = args.action === "read" && args.chat === undefined ? {} : owner(args.chat);
     const entries = entriesOf(board);
     const claims = activeClaims(entries, at);
-    const cloud = (e) => String(e.sid).startsWith("cloud-");
-    if (args.action !== "read" && args.action !== "release" && entries.filter((e) => cloud(e) && at - e.t < 24 * HOUR_MS).length >= BOARD_LIMITS.cloudEntries) {
-      throw new Refusal("BOARD_FULL", "Cloud sessions wrote as much on this board today as they may. Tell the user instead.");
-    }
+    if (args.action === "claim" || args.action === "note") needRoom(board, entries, at);
     const put = (entry) => {
       const said = { t: at, ...entry, ...mine };
       log({ event: `board ${entry.kind}`, ...caller, path: board.top, who: mine.who, ...(entry.id && { id: entry.id }) });
@@ -99,6 +101,7 @@ export function createBoard({ folders, log, now = Date.now }) {
     if (args.action === "claim") {
       if (!Array.isArray(args.patterns) || args.patterns.length === 0 || args.patterns.length > BOARD_LIMITS.patterns) throw new Refusal("BAD_ARGUMENT", `claim needs 1 to ${BOARD_LIMITS.patterns} \`patterns\`.`);
       const patterns = args.patterns.map(pattern);
+      if (patterns.join("").length > BOARD_LIMITS.claimChars) throw new Refusal("BAD_ARGUMENT", `The \`patterns\` of a claim have ${BOARD_LIMITS.claimChars} characters together at most. Use a glob for a folder.`);
       if (claims.filter(cloud).length >= BOARD_LIMITS.cloudClaims) throw new Refusal("BOARD_FULL", `Cloud sessions have ${BOARD_LIMITS.cloudClaims} claims in force here already. Release one first.`);
       const hours = args.hours ?? BOARD_LIMITS.defaultHours;
       if (!(typeof hours === "number" && hours > 0 && hours <= BOARD_LIMITS.maxHours)) throw new Refusal("BAD_ARGUMENT", `\`hours\` is a number up to ${BOARD_LIMITS.maxHours}.`);

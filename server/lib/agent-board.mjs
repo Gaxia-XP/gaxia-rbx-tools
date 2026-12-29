@@ -46,9 +46,20 @@ export function findGit(dir, { highest = path.parse(dir).root, may = () => true 
   }
 }
 
-export function readEntries(file) {
+function readEnd(file, last) {
+  if (last === Infinity || fs.statSync(file).size <= last) return fs.readFileSync(file, "utf8");
+  const fd = fs.openSync(file, "r");
+  try {
+    const bytes = Buffer.alloc(last);
+    const read = fs.readSync(fd, bytes, 0, last, fs.fstatSync(fd).size - last);
+    return bytes.toString("utf8", bytes.indexOf(10) + 1, read); // the first line is cut
+  } finally { fs.closeSync(fd); }
+}
+
+/** `last`: only the entries in that many bytes at the file's end. */
+export function readEntries(file, last = Infinity) {
   let text = "";
-  try { text = fs.readFileSync(file, "utf8"); } catch { return { entries: [], size: 0 }; }
+  try { text = readEnd(file, last); } catch { return { entries: [], size: 0 }; }
   const entries = [];
   let offset = 0;
   for (const line of text.split("\n")) {

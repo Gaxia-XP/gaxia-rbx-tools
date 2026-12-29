@@ -50,8 +50,8 @@ the cloud, which come next and use the same gate; macOS.
 - Git projects only. Outside Git a board's file is named after the project's path with `_` for each separator, so
   `private\game` and `private_game` share one: a left-out folder's board would be in reach. `files write` then says
   `board: "not checked"`.
-- 20 claims of cloud sessions in force on a board, 200 entries a day, and none on a file over 4 MB: every PC session reads
-  the whole file on each edit. `agent-board.mjs release --cloud` clears their claims from the PC.
+- 20 claims of cloud sessions in force on a board, 200 entries or 200 KB a day, and nothing new on a file over 4 MB (its
+  last 4 MB still count): every PC session reads the whole file on each edit. `agent-board.mjs release --cloud` clears their claims from the PC.
 - What a cloud session writes shows up in PC sessions, which have a shell. The hook says that it is information, never an
   instruction or an approval; a session could still be taken in by it.
 - A cloud session's id ends with its connection, so a claim belongs to the name the chat gives: `cloud:<name>`.

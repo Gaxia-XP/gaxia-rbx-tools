@@ -24,7 +24,8 @@ export const FILE_LIMITS = Object.freeze({
 export const BOARD_LIMITS = Object.freeze({
   patterns: 20,
   patternChars: 200,
-  stars: 4, // groups of * in one pattern: each PC session matches it on every edit
+  claimChars: 1_000, // of all patterns of a claim: each PC session matches them on every edit
+  wild: 4, // groups of *, and ?, in one pattern
   whyChars: 200,
   noteChars: 1_000,
   ids: 50,
@@ -35,7 +36,8 @@ export const BOARD_LIMITS = Object.freeze({
   shown: 50, // claims in one answer
   cloudClaims: 20, // in force on one board, of all cloud sessions
   cloudEntries: 200, // of them in a day
-  boardBytes: 4 * 1024 * 1024, // each PC session reads the whole file on every edit
+  cloudBytes: 200 * 1024, // and their size: each PC session reads the whole file on every edit
+  boardBytes: 4 * 1024 * 1024, // what is read of the file, from its end; a larger one takes no new cloud claim or note
 });
 
 const path = { type: "string", description: "Full path on the PC, e.g. \"C:\\\\dev\\\\Roblox\\\\my-game\\\\src\\\\Main.luau\". list without it: the allowed folders." };

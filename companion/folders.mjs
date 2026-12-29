@@ -32,16 +32,19 @@ export const folderGrant = (token) => createHash("sha256").update(`files:${token
 // ── names ──
 
 const SECRET_FOLDERS = new Set([".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker", "secrets", "credentials"]);
-const SECRET_FILE = /^\.env|\.env$|^[._](npmrc|netrc|pgpass|pypirc|dockercfg|htpasswd|git-credentials)$|^\.(mcp|claude)\.json$|^id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|pfx|p12|ppk|jks|keystore|kdbx|gpg)(\.(bak|old|orig|save|txt))?$/i;
+const SECRET_FILE = /^\.env|\.env$|^[._](npmrc|netrc|pgpass|pypirc|dockercfg|htpasswd|git-credentials)(\.|$)|^\.?mcp\.json|^\.claude\.json|^id_(rsa|dsa|ecdsa|ed25519)|\.(pem|pfx|p12|ppk|jks|keystore|kdbx|gpg)(\.|$)|\.key(\.(bak|backup|old|orig|save|copy|txt|\d+))?$/i;
 const ENV_EXAMPLE = /^\.env\.(example|sample|template)$/i;
 // What a data file keeps is told by the last word of its name ("discord-token.txt", "client_secret.json"; not
 // "TokenShop.json"), after words that only say which copy it is. The words of SECRET_ANY tell it anywhere.
-const SECRET_LAST = /(^| )(secrets?|tokens?|keys?|apikeys?|webhooks?)$|^(auth|cookies?)$/;
-const SECRET_ANY = /(^| )(credentials?|passwords?|passwd|passphrases?|roblosecurity|api keys?|service account)( |$)/;
+const SECRET_LAST = /(^| )(secrets?|tokens?|webhooks?|cookies?|secret keys?)$|^auth$/;
+const SECRET_KEY = /(^|[^a-z])keys?$/i; // "roblox-key.txt"; not "DoorKey.json"
+const SECRET_ANY = /(^| )(secrets|credentials?|passwords?|passwd|passphrases?|roblosecurity|(api|root|access|private) ?keys?|client secret|service account)( |$)/;
+const SECRET_FIRST = /^(tokens?|secret|cookies?|webhooks?) /; // of a plain text
+const PLAIN_TEXT = new Set(["", "txt", "log", "ini", "cfg", "conf", "bak", "old"]);
 const COPY_WORDS = /( (backup|bak|copy|old|new|prod|production|dev|staging|test|local))+$/;
 const SECRET_THAI = /รหัสผ่าน|พาสเวิร์ด/;
-const SECRET_CODE = /^(secrets?|credentials?|passwords?|passwd|roblosecurity|(api|private|access) ?keys?)$/; // the whole name; Tokens.luau is a UI kit's
-const DATA_FILE = new Set(["", "json", "jsonc", "json5", "txt", "yml", "yaml", "toml", "ini", "cfg", "conf", "config", "csv", "tsv", "xml", "log", "db", "sqlite", "bak", "old", "orig", "save"]);
+const SECRET_CODE = /^(secrets?|credentials?|passwords?|passwd|roblosecurity|(api|private|access) ?keys?)( (server|client|shared|module))?$/; // the whole name; Tokens.luau is a UI kit's
+const DATA_FILE = new Set([...PLAIN_TEXT, "json", "jsonc", "json5", "yml", "yaml", "toml", "config", "csv", "tsv", "xml", "db", "sqlite", "orig", "save", "backup"]);
 const TEXT_FILE = new Set(["lua", "luau", "js", "mjs", "cjs", "jsx", "ts", "tsx", "py", "rb", "sh", "md"]);
 
 /** Whether a file of this name looks like it keeps a password or key. Pictures, models and most code are named after parts of a game. */
@@ -50,9 +53,11 @@ export function secretName(name) {
   if (SECRET_FILE.test(name)) return true;
   const dot = name.lastIndexOf(".");
   const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
-  const words = name.slice(0, dot > 0 ? dot : undefined).replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/).filter(Boolean).join(" ");
-  if (DATA_FILE.has(ext)) return SECRET_LAST.test(words.replace(COPY_WORDS, "")) || SECRET_ANY.test(words) || SECRET_THAI.test(name);
-  return TEXT_FILE.has(ext) && SECRET_CODE.test(words);
+  const stem = name.slice(0, dot > 0 ? dot : undefined);
+  const words = stem.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/).filter(Boolean).join(" ");
+  if (TEXT_FILE.has(ext)) return SECRET_CODE.test(words);
+  if (!DATA_FILE.has(ext)) return false;
+  return SECRET_LAST.test(words.replace(COPY_WORDS, "")) || SECRET_ANY.test(words) || SECRET_KEY.test(stem) || SECRET_THAI.test(name) || (PLAIN_TEXT.has(ext) && SECRET_FIRST.test(words));
 }
 
 // Settings that make a program on the PC run something by itself, and files that run when somebody opens them.
@@ -64,12 +69,12 @@ const RUNS_FILE = /^(HEAD|\.gitconfig|\.gitmodules|\.yarnrc\.yml|\.?lefthook(-lo
 const ODD_NAME = /[<>:"|?*\x00-\x1F\x7F]|[. ]$/;
 const DEVICE = /^(con|prn|aux|nul|conin\$|conout\$|clock\$|(com|lpt)[0-9¹²³])\s*(\.|$)/i;
 
-/** Why no session may open `name` (one part of a path), or null. `write`: change it. */
-function refusedName(name, write) {
+/** Why no session may open `name` (one part of a path), or null. `write`: change it. `isFile`: it names a file, not a folder. */
+function refusedName(name, write, isFile) {
   const lower = name.toLowerCase();
   if (lower === ".git") return ["OFF_LIMITS", "Git's own files are off limits."];
-  if (SECRET_FOLDERS.has(lower) || secretName(name)) return ["SECRET_NAME", `"${name}" has a name like a password or key file, so it is off limits.`];
-  if (write && (RUNS_FOLDERS.has(lower) || RUNS_FILE.test(name))) return ["OFF_LIMITS", `"${name}" can make a program on the PC run something, so cloud sessions can't change it.`];
+  if (SECRET_FOLDERS.has(lower) || SECRET_FILE.test(name) && !ENV_EXAMPLE.test(name) || (isFile && secretName(name))) return ["SECRET_NAME", `"${name}" has a name like a password or key file, so it is off limits.`];
+  if (write && (RUNS_FOLDERS.has(lower) || (isFile && RUNS_FILE.test(name)))) return ["OFF_LIMITS", `"${name}" can make a program on the PC run something, so cloud sessions can't change it.`];
   return null;
 }
 
@@ -138,11 +143,12 @@ export function createFolders({ settings, offHint = "", guarded = programFolders
     return out;
   }
 
-  /** Why `p`, a path below an allowed folder, is refused, or null. */
-  function refusal(p, folder, out, write) {
+  /** Why `p`, a path below an allowed folder, is refused, or null. `isFile`: its last part names a file. */
+  function refusal(p, folder, out, write, isFile) {
     if (out.some((e) => foldedInside(e, p))) return ["OFF_LIMITS", "The person at the PC left this folder out."];
-    for (const part of partsBelow(folder, p)) {
-      const refused = refusedName(part, write);
+    const parts = partsBelow(folder, p);
+    for (const [i, part] of parts.entries()) {
+      const refused = refusedName(part, write, isFile && i === parts.length - 1);
       if (refused) return refused;
     }
     return null;
@@ -159,8 +165,8 @@ export function createFolders({ settings, offHint = "", guarded = programFolders
 
   /**
    * The gate. Resolves with { path, folder, exists, refused } for a path that may be opened:
-   * `path` has no link in it, `folder` is the allowed one it is in, and `refused(child, write)`
-   * says why a path below it, link free too, is off limits. Throws a Refusal for any other.
+   * `path` has no link in it, `folder` is the allowed one it is in, and `refused(child, isFile)`
+   * says why a path below it, link free too, can't be read. Throws a Refusal for any other.
    */
   async function enter(asked, { write = false } = {}) {
     const folders = need();
@@ -168,7 +174,7 @@ export function createFolders({ settings, offHint = "", guarded = programFolders
     const by = folders.find((f) => foldedInside(f.path, written));
     if (!by) throw outside(folders);
     const out = await leftOut(folders);
-    const first = refusal(written, by, out, write);
+    const first = refusal(written, by, out, write, false); // whether it is a file shows below
     if (first) throw new Refusal(...first);
 
     let base = written;
@@ -191,10 +197,11 @@ export function createFolders({ settings, offHint = "", guarded = programFolders
     // Exactly, not folded: both sides are written as the disk has them.
     const home = folders.find((f) => inside(f.path, full));
     if (!home || (await realpath(home.path).catch(() => null)) !== home.path) throw outside(folders, "leads through a link out of the folders that the person at the PC allowed");
-    const second = refusal(full, home, out, write);
+    const isFolder = (await stat(real)).isDirectory();
+    const second = refusal(full, home, out, write, rest.length > 0 || !isFolder);
     if (second) throw new Refusal(...second);
-    if (rest.length > 0 && !(await stat(real)).isDirectory()) throw new Refusal("NOT_FOUND", "A part of this path is a file, not a folder.");
-    return { path: full, folder: home.path, exists: rest.length === 0, refused: (child, w = false) => refusal(child, home, out, w) };
+    if (rest.length > 0 && !isFolder) throw new Refusal("NOT_FOUND", "A part of this path is a file, not a folder.");
+    return { path: full, folder: home.path, exists: rest.length === 0, refused: (child, isFile) => refusal(child, home, out, false, isFile) };
   }
 
   /** Whether `p` lies in an allowed folder and in none left out, by its text alone; names don't count. For Git's own folder, which `enter` refuses. */

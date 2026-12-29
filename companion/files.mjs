@@ -58,6 +58,25 @@ function newText(value, what) {
   return value;
 }
 
+/** Where `find` is in `text`, from the start and without overlaps. In one pass whatever the two hold: indexOf can take a minute for a long `find`. */
+function places(text, find) {
+  const back = new Int32Array(find.length); // how much of `find` still fits after a miss at each letter
+  for (let i = 1, fits = 0; i < find.length; i++) {
+    while (fits > 0 && find[i] !== find[fits]) fits = back[fits - 1];
+    if (find[i] === find[fits]) fits++;
+    back[i] = fits;
+  }
+  const found = [];
+  for (let i = 0, fits = 0; i < text.length; i++) {
+    while (fits > 0 && text[i] !== find[fits]) fits = back[fits - 1];
+    if (text[i] === find[fits]) fits++;
+    if (fits < find.length) continue;
+    found.push(i + 1 - find.length);
+    fits = 0;
+  }
+  return found;
+}
+
 /** `text` after `edits`, each applied to the result of the one before. All or nothing. */
 function applyEdits(text, edits, eol) {
   if (!Array.isArray(edits) || edits.length === 0 || edits.length > FILE_LIMITS.edits) throw bad(`edit needs 1 to ${FILE_LIMITS.edits} \`edits\`.`);
@@ -67,13 +86,19 @@ function applyEdits(text, edits, eol) {
     const find = same(newText(edit?.find, `${which}: \`find\``));
     const replace = same(newText(edit.replace, `${which}: \`replace\``));
     if (find === "") throw bad(`${which}: \`find\` is empty.`);
-    let count = 0;
-    for (let at = now.indexOf(find); at >= 0; at = now.indexOf(find, at + find.length)) count++;
+    const found = places(now, find);
+    const count = found.length;
     if (count === 0) throw new Refusal("NO_MATCH", `${which}: the text to find isn't in the file. Nothing was changed.`);
     if (count > 1 && edit.all !== true) throw new Refusal("NO_MATCH", `${which}: the text to find is there ${count} times. Give more of the text around it, or all: true. Nothing was changed.`);
     // Before it is made: a few edits that each grow the text tenfold would end this program.
     if (now.length + count * (replace.length - find.length) > FILE_LIMITS.textBytes) throw new Refusal("TOO_BIG", `${which}: the text would be larger than ${kb(FILE_LIMITS.textBytes)}. Nothing was changed.`);
-    return now.replaceAll(find, () => replace);
+    let from = 0;
+    const parts = found.map((at) => {
+      const before = now.slice(from, at);
+      from = at + find.length;
+      return before;
+    });
+    return [...parts, now.slice(from)].join(replace);
   }, text);
 }
 
@@ -125,10 +150,13 @@ export function createFiles({ folders, settings, log: write, backups, now = Date
   let last = Promise.resolve();
   let cleanedAt = 0;
   const stopping = () => new Refusal("FILES_CLOSED", "The companion is stopping. Nothing was done.");
+  /** Whether nobody waits for a call any more: one that hasn't begun then doesn't. */
+  const wanted = (dropped) => { if (dropped()) throw new Refusal("CANCELLED", "This call was cancelled before it began. Nothing was done."); };
   /** One at a time: two writes must not both find the file as it was. */
-  function alone(job) {
+  function alone(job, dropped) {
     const mine = last.then(() => {
       if (closed) throw stopping();
+      wanted(dropped);
       return job();
     });
     last = mine.catch(() => {});
@@ -182,7 +210,7 @@ export function createFiles({ folders, settings, log: write, backups, now = Date
     const shown = await Promise.all(entries.slice(0, FILE_LIMITS.listed).map(async (entry) => {
       const full = join(at.path, entry.name);
       const type = entry.isDirectory() ? "folder" : entry.isFile() ? "file" : "link";
-      if (at.refused(full)) return { name: entry.name, type, off_limits: true };
+      if (at.refused(full, !entry.isDirectory())) return { name: entry.name, type, off_limits: true };
       const facts = type === "file" ? await stat(full).catch(() => null) : null;
       return { name: entry.name, type, ...(facts && { bytes: facts.size, changed: facts.mtime.toISOString() }) };
     }));
@@ -249,7 +277,7 @@ export function createFiles({ folders, settings, log: write, backups, now = Date
         const isFolder = entry.isDirectory();
         if (!isFolder && !entry.isFile()) continue; // a link
         if (isFolder && SKIPPED_FOLDERS.has(entry.name.toLowerCase())) continue;
-        if (at.refused(full)) { skipped.off_limits++; continue; }
+        if (at.refused(full, !isFolder)) { skipped.off_limits++; continue; }
         if (isFolder) { waiting.push(full); continue; }
         if (name !== undefined && !nameFits(name, entry.name)) continue;
         looked++;
@@ -345,8 +373,10 @@ export function createFiles({ folders, settings, log: write, backups, now = Date
   /** Move the new file over the old one, after `check`. Tried again, with the check, while another program holds the old one: it may be saving. */
   async function moveOver(from, to, check) {
     for (let tries = 1; ; tries++) {
-      await check();
-      try { return await swap(from, to); } catch (e) {
+      try {
+        await check();
+        return await swap(from, to);
+      } catch (e) {
         if (tries === RENAME_TRIES || !["EPERM", "EACCES", "EBUSY"].includes(e.code)) throw e; // a virus scanner holds it for a moment
         await sleep(RENAME_WAIT_MS * tries);
       }
@@ -421,18 +451,18 @@ export function createFiles({ folders, settings, log: write, backups, now = Date
 
   const ACTIONS = {
     list, read, search, fetch,
-    write: (args, caller) => {
+    write: (args, caller, dropped) => {
       const content = newText(args.content, "`content`");
-      return alone(() => change(args, caller, () => content));
+      return alone(() => change(args, caller, () => content), dropped);
     },
-    edit: (args, caller) => alone(() => change(args, caller, (old) => {
+    edit: (args, caller, dropped) => alone(() => change(args, caller, (old) => {
       if (!old) throw new Refusal("NOT_FOUND", "Nothing is at `path` on the PC. write makes a new file.");
       return applyEdits(old.text, args.edits, old.eol);
-    })),
+    }), dropped),
   };
 
-  /** One tools/call, as an MCP result. Never throws. */
-  async function call(params, caller) {
+  /** One tools/call, as an MCP result. Never throws. `dropped()`: nobody waits for it any more. */
+  async function call(params, caller, dropped) {
     let pc;
     try { pc = settings.get().device || undefined; } catch {}
     const answer = (body, isError) => ({ content: [{ type: "text", text: JSON.stringify({ ...body, pc }) }], ...(isError && { isError }) });
@@ -446,7 +476,8 @@ export function createFiles({ folders, settings, log: write, backups, now = Date
       else throw new Refusal("FILES_BUSY", "Too many file calls wait on this PC. Try again in a moment.");
       counted = true;
       if (closed) throw stopping();
-      const { info, block, ...body } = await known(args, caller);
+      wanted(dropped);
+      const { info, block, ...body } = await known(args, caller, dropped);
       if (!block) return answer(body);
       const said = answer(info);
       return { ...said, content: [...said.content, block] };
@@ -487,12 +518,24 @@ export function createFiles({ folders, settings, log: write, backups, now = Date
     /** One channel of the link, in the place of a child process (child.mjs startChild). */
     open({ session, identity, client, onMessage }) {
       let gone = false;
+      const waiting = new Map(); // id -> { cancelled }, of the calls without an answer
       const say = (id, body) => { if (!gone) onMessage({ jsonrpc: "2.0", id, ...body }); };
       const caller = { session: (identity ?? session).slice(0, 80), client: typeof client === "string" ? client.slice(0, 80) : undefined };
       return {
         send({ id, method, params }) {
-          if (id === undefined || method === undefined) return; // a cancelled write goes on: read tells what became of it
-          if (method === "tools/call") return void call(params, caller).then((result) => say(id, { result }));
+          if (method === "notifications/cancelled") { // a write under way goes on: read tells what became of it
+            const known = waiting.get(params?.requestId);
+            if (known) known.cancelled = true;
+          }
+          if (id === undefined || method === undefined) return;
+          if (method === "tools/call") {
+            const mine = { cancelled: false };
+            waiting.set(id, mine);
+            return void call(params, caller, () => gone || mine.cancelled).then((result) => {
+              waiting.delete(id);
+              say(id, { result });
+            });
+          }
           const body = answerTo(method, params);
           queueMicrotask(() => say(id, body));
         },

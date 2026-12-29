@@ -52,7 +52,7 @@ function setup(t, options = {}) {
   };
   const put = (path, content) => { writeFileSync(join(games, path), content); return join(games, path); };
   const logged = () => (existsSync(logFile) ? readFileSync(logFile, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
-  return { dir, games, game, folders, settings, backups, logged, logFile, open, put, close: files.close, ...open() };
+  return { dir, games, game, folders, settings, backups, logged, logFile, open, put, close: files.close, channel: (onMessage) => files.open({ session: "session-x", client: "Claude", onMessage }), ...open() };
 }
 
 // ── reading ──
@@ -230,7 +230,7 @@ test("a change by someone else while a write is under way is kept", async (t) =>
 
 test("a file that another program holds is looked at again before each try", async (t) => {
   let tries = 0;
-  const path = [];
+  const path = []; // its place, known only later
   const { files, put } = setup(t, {
     swap: async (from, to) => {
       if (++tries === 1) {
@@ -251,6 +251,41 @@ test("edits that would grow a text without end are refused before the text is ma
   const grow = { find: "a", replace: "a".repeat(10), all: true };
   assert.equal((await files("edit", { path, expected_hash: sha256("a"), edits: Array(12).fill(grow) })).code, "TOO_BIG");
   assert.equal(readFileSync(path, "utf8"), "a");
+});
+
+test("a long text to find is found or missed at once", async (t) => {
+  const { files, put } = setup(t);
+  const text = "a".repeat(400_000);
+  const path = put("one/a.txt", text);
+  const at = Date.now();
+  const find = `${"a".repeat(2_000)}b${"a".repeat(150_000)}`;
+  assert.equal((await files("edit", { path, expected_hash: sha256(text), edits: [{ find, replace: "x" }] })).code, "NO_MATCH");
+  assert.ok(Date.now() - at < 2_000, "indexOf takes many seconds here");
+  const small = put("one/b.txt", "aabaabaaab aaaa");
+  await files("edit", { path: small, expected_hash: sha256("aabaabaaab aaaa"), edits: [{ find: "aab", replace: "-", all: true }, { find: "aa", replace: "+", all: true }] });
+  assert.equal(readFileSync(small, "utf8"), "aabaabaaab aaaa".split("aab").join("-").split("aa").join("+"));
+});
+
+test("a write that nobody waits for any more doesn't begin", async (t) => {
+  let go;
+  const { put, files, channel } = setup(t, { beforeSwap: () => new Promise((resolve) => { go = resolve; }) });
+  const names = ["a", "b", "c"].map((n) => put(`one/${n}.txt`, "old"));
+  const first = files("write", { path: names[0], content: "new", expected_hash: sha256("old") });
+  const write = (id, path) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "files", arguments: { action: "write", path, content: "new", expected_hash: sha256("old") } } });
+  const said = [];
+  const other = channel((m) => said.push(m));
+  other.send(write(7, names[1]));
+  other.send({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 7 } });
+  const ended = channel((m) => said.push(m));
+  ended.send(write(8, names[2]));
+  await ended.stop();
+  while (!go) await new Promise((resolve) => setTimeout(resolve, 5));
+  go();
+  assert.equal((await first).ok, true);
+  while (said.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));
+  await files("read", { path: names[0] });
+  assert.deepEqual(names.map((n) => readFileSync(n, "utf8")), ["new", "old", "old"]);
+  assert.deepEqual(said.map((m) => m.id), [7]);
 });
 
 test("odd line ends, long names and access closed during a search", async (t) => {
@@ -440,7 +475,7 @@ test("a new repository without a commit has one board for all", async (t) => {
 });
 
 test("cloud sessions can't fill a board, and the PC can release their claims", async (t) => {
-  const { board, dir, game } = setup(t);
+  const { board, files, dir, game } = setup(t);
   repo(game);
   const claim = (i) => board("claim", { project: game, chat: `chat ${i}`, patterns: [`src/${i}`] });
   for (let i = 0; i < BOARD_LIMITS.cloudClaims; i++) assert.equal((await claim(i)).ok, true);
@@ -451,8 +486,24 @@ test("cloud sessions can't fill a board, and the PC can release their claims", a
   for (let i = BOARD_LIMITS.cloudClaims; i < BOARD_LIMITS.cloudEntries; i++) await board("note", { project: game, chat: "me", text: "x" });
   for (const [action, args] of [["note", { text: "x" }], ["claim", { patterns: ["a"] }]]) assert.equal((await board(action, { project: game, chat: "other", ...args })).code, "BOARD_FULL");
   const file = join(game, ".git", "agent-board", "board.jsonl");
-  appendFileSync(file, `${" ".repeat(BOARD_LIMITS.boardBytes)}\n`);
-  assert.equal((await board("read", { project: game })).code, "BOARD_FULL");
+  // A file that grew too large takes nothing more from the cloud, but the claims at its end still count.
+  writeFileSync(file, `${JSON.stringify({ t: Date.now(), kind: "note", sid: "pc-1", who: "a", text: "x".repeat(BOARD_LIMITS.boardBytes) })}\n`);
+  onPc(dir, "pc-1", game, ["claim", "src/**"]);
+  assert.equal((await board("note", { project: game, chat: "me", text: "x" })).code, "BOARD_FULL");
+  assert.deepEqual((await board("read", { project: game })).claims.map((c) => c.patterns), [["src/**"]]);
+  assert.equal((await files("write", { path: join(game, "src", "a.luau"), content: "x" })).code, "CLAIMED");
+  assert.equal((await board("release", { project: game, chat: "me" })).ok, true);
+});
+
+test("long patterns fill a board by size too", async (t) => {
+  const { board, game } = setup(t);
+  repo(game);
+  const text = "ก".repeat(BOARD_LIMITS.noteChars);
+  let last;
+  let notes = 0;
+  while ((last = await board("note", { project: game, chat: "me", text })).ok) notes++;
+  assert.equal(last.code, "BOARD_FULL");
+  assert.ok(notes < BOARD_LIMITS.cloudEntries / 2, String(notes));
 });
 
 test("patterns match as they did, and none takes long", () => {
@@ -496,7 +547,7 @@ test("what goes on the board is short, on one line, and quick to match", async (
   const { board, game } = setup(t);
   repo(game);
   const code = async (action, args) => (await board(action, { project: game, chat: "me", ...args })).code;
-  for (const patterns of [undefined, [], "src/**", [7], [""], ["/etc/**"], ["C:\\x"], ["../x"], ["a/../../b"], ["***"], ["*a*a*a*a*b"], ["x".repeat(BOARD_LIMITS.patternChars + 1)], Array(21).fill("a")]) assert.equal(await code("claim", { patterns }), "BAD_ARGUMENT", JSON.stringify(patterns));
+  for (const patterns of [undefined, [], "src/**", [7], [""], ["/etc/**"], ["C:\\x"], ["../x"], ["a/../../b"], ["***"], ["*a*a*a*a*b"], ["?????"], Array(6).fill("x".repeat(BOARD_LIMITS.patternChars)), ["x".repeat(BOARD_LIMITS.patternChars + 1)], Array(21).fill("a")]) assert.equal(await code("claim", { patterns }), "BAD_ARGUMENT", JSON.stringify(patterns));
   for (const hours of [0, -1, 25, "2", NaN]) assert.equal(await code("claim", { patterns: ["a"], hours }), "BAD_ARGUMENT", String(hours));
   for (const chat of [undefined, "", "a\nb", "../x", "x".repeat(41), "a:b", 7]) assert.equal(await code("claim", { patterns: ["a"], chat }), "BAD_ARGUMENT", String(chat));
   for (const text of [undefined, "", "  \n", "x".repeat(BOARD_LIMITS.noteChars + 1)]) assert.equal(await code("note", { text }), "BAD_ARGUMENT");

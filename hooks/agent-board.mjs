@@ -50,7 +50,10 @@ function locate(dir, nonGitRoot) {
     { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 3000 }).split(/\r?\n/);
   try {
     let out;
-    try { out = git("--abbrev-ref", "HEAD"); } catch { out = [...git().slice(0, 2), "no commit yet"]; } // HEAD names nothing in a new repo
+    try { out = git("--abbrev-ref", "HEAD"); } catch { // HEAD names no commit in a new repo
+      out = git().slice(0, 2);
+      try { out.push(execFileSync("git", ["-C", dir, "symbolic-ref", "--short", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 3000 }).trim()); } catch { out.push("HEAD"); }
+    }
     common = path.resolve(dir, out[0]);
     top = out[1];
     branch = out[2] === "HEAD" ? "detached" : out[2];
@@ -126,7 +129,8 @@ function unseen(loc, sid, entries, size, seen) {
 }
 
 function render(news) {
-  const shown = news.slice(-MAX_LINES_SHOWN).map(fmt);
+  // A cloud session's text is cut: this goes into the context of a session on the PC.
+  const shown = news.slice(-MAX_LINES_SHOWN).map((e) => (String(e.sid).startsWith("cloud-") ? fmt(e).slice(0, 500) : fmt(e)));
   if (news.length > MAX_LINES_SHOWN) shown.unshift(`(${news.length - MAX_LINES_SHOWN} older entries: board read --all)`);
   return shown.join("\n");
 }
