@@ -2,15 +2,16 @@
  * companion/board.mjs
  * The agent board (hooks/agent-board.mjs) for cloud sessions: their entries go into the
  * same file that the PC's sessions read, so a PC session's hook stops its edit on a cloud
- * claim as on any other. Works for projects in the allowed folders (folders.mjs) only.
+ * claim as on any other. Works for Git projects in the allowed folders (folders.mjs) only:
+ * outside Git a board's name is made of its folder's path, and two paths can give one name.
  *
  * A cloud session's id ends with its connection, so a claim belongs to the name that the
  * chat gives (`chat`): whoever gives the same name owns it.
  */
 import { randomBytes } from "node:crypto";
 import { lstatSync, realpathSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
-import { activeClaims, append, boardFile, claimsOn, findGit, overlapping, plainBoardDir, readEntries } from "../server/lib/agent-board.mjs";
+import { basename, dirname, join, relative } from "node:path";
+import { activeClaims, append, boardFile, claimsOn, findGit, overlapping, readEntries } from "../server/lib/agent-board.mjs";
 import { BOARD_LIMITS } from "../server/files-tool.mjs";
 import { Refusal } from "./folders.mjs";
 
@@ -44,15 +45,15 @@ function pattern(value) {
   return text;
 }
 
-/** `folders` is createFolders' gate, `log(entry)` writes one line of the files log or throws, `home` is for tests. */
-export function createBoard({ folders, log, home, now = Date.now }) {
-  const unreachable = () => new Refusal("NO_BOARD", "This project's Git folder is outside the allowed folders, so its board can't be reached.");
+/** `folders` is createFolders' gate, `log(entry)` writes one line of the files log or throws. */
+export function createBoard({ folders, log, now = Date.now }) {
+  const unreachable = () => new Refusal("NO_BOARD", "This folder is in no Git project that lies whole in the allowed folders, so there is no board for cloud sessions.");
 
-  /** The board of the project that holds the folder `dir` (from the gate): { boardDir, file, top }. */
+  /** The board of the Git project that holds the folder `dir` (from the gate): { boardDir, top }. */
   function locate(dir, folder) {
     let git;
     try { git = findGit(dir, { highest: folder, may: folders.covers }); } catch { throw unreachable(); }
-    if (!git) return { boardDir: plainBoardDir(dir, home), top: dir, git: false };
+    if (!git) throw unreachable();
     let common;
     try { common = realpathSync.native(git.common); } catch { throw unreachable(); }
     const boardDir = join(common, "agent-board");
@@ -61,10 +62,14 @@ export function createBoard({ folders, log, home, now = Date.now }) {
       const stat = lstatSync(path, { throwIfNoEntry: false });
       if (stat && (stat.isSymbolicLink() || (stat.isFile() && stat.nlink > 1))) throw unreachable();
     }
-    return { boardDir, top: git.top, git: true };
+    return { boardDir, top: git.top };
   }
 
-  const entriesOf = (board) => readEntries(boardFile(board.boardDir)).entries.filter(isEntry);
+  function entriesOf(board) {
+    const file = boardFile(board.boardDir);
+    if ((lstatSync(file, { throwIfNoEntry: false })?.size ?? 0) > BOARD_LIMITS.boardBytes) throw new Refusal("BOARD_FULL", `This board's file is too large to use. The person at the PC can delete ${basename(file)} in the project's .git/agent-board.`);
+    return readEntries(file).entries.filter(isEntry);
+  }
   const shown = (c, sid) => ({ id: c.id, who: c.who, patterns: c.patterns, ...(c.why && { why: c.why }), until: new Date(c.until).toISOString(), ...(c.sid === sid && { yours: true }) });
 
   async function call(args, caller) {
@@ -75,6 +80,10 @@ export function createBoard({ folders, log, home, now = Date.now }) {
     const mine = args.action === "read" && args.chat === undefined ? {} : owner(args.chat);
     const entries = entriesOf(board);
     const claims = activeClaims(entries, at);
+    const cloud = (e) => String(e.sid).startsWith("cloud-");
+    if (args.action !== "read" && args.action !== "release" && entries.filter((e) => cloud(e) && at - e.t < 24 * HOUR_MS).length >= BOARD_LIMITS.cloudEntries) {
+      throw new Refusal("BOARD_FULL", "Cloud sessions wrote as much on this board today as they may. Tell the user instead.");
+    }
     const put = (entry) => {
       const said = { t: at, ...entry, ...mine };
       log({ event: `board ${entry.kind}`, ...caller, path: board.top, who: mine.who, ...(entry.id && { id: entry.id }) });
@@ -82,12 +91,15 @@ export function createBoard({ folders, log, home, now = Date.now }) {
     };
 
     if (args.action === "read") {
+      log({ event: "board read", ...caller, path: board.top });
       const recent = entries.filter((e) => e.kind === "note" && at - e.t < BOARD_LIMITS.noteHours * HOUR_MS).slice(-BOARD_LIMITS.notes);
-      return { project: board.top, claims: claims.map((c) => shown(c, mine.sid)), notes: recent.map((e) => ({ at: new Date(e.t).toISOString(), who: e.who, text: e.text })) };
+      const newest = claims.slice(-BOARD_LIMITS.shown);
+      return { project: board.top, claims: newest.map((c) => shown(c, mine.sid)), ...(claims.length > newest.length && { older_claims_not_shown: claims.length - newest.length }), notes: recent.map((e) => ({ at: new Date(e.t).toISOString(), who: e.who, text: e.text })) };
     }
     if (args.action === "claim") {
       if (!Array.isArray(args.patterns) || args.patterns.length === 0 || args.patterns.length > BOARD_LIMITS.patterns) throw new Refusal("BAD_ARGUMENT", `claim needs 1 to ${BOARD_LIMITS.patterns} \`patterns\`.`);
       const patterns = args.patterns.map(pattern);
+      if (claims.filter(cloud).length >= BOARD_LIMITS.cloudClaims) throw new Refusal("BOARD_FULL", `Cloud sessions have ${BOARD_LIMITS.cloudClaims} claims in force here already. Release one first.`);
       const hours = args.hours ?? BOARD_LIMITS.defaultHours;
       if (!(typeof hours === "number" && hours > 0 && hours <= BOARD_LIMITS.maxHours)) throw new Refusal("BAD_ARGUMENT", `\`hours\` is a number up to ${BOARD_LIMITS.maxHours}.`);
       const why = args.why === undefined ? undefined : line(args.why, BOARD_LIMITS.whyChars, "`why`");
@@ -96,7 +108,7 @@ export function createBoard({ folders, log, home, now = Date.now }) {
       put(claim);
       return {
         ok: true, claimed: claim.id, until: new Date(claim.until).toISOString(),
-        ...(others.length > 0 && { overlaps: others.map((c) => shown(c)), note: "Another session claimed some of this before you. Your claim stands beside it: talk to the user before you go on." }),
+        ...(others.length > 0 && { overlaps: others.slice(-BOARD_LIMITS.shown).map((c) => shown(c)), note: "Another session claimed some of this before you. Your claim stands beside it: talk to the user before you go on." }),
       };
     }
     if (args.action === "release") {
@@ -116,26 +128,22 @@ export function createBoard({ folders, log, home, now = Date.now }) {
   }
 
   /**
-   * The claims of others on a file from the gate: [{ id, who, ... , target }]. Outside Git each
-   * folder above it may have a board. Null when the project's board can't be reached.
+   * The claims of others on a file from the gate: [{ id, who, ... }], null when its project has no board to look at.
    */
   function claimedBy({ path, folder }, chat) {
     const sid = chat === undefined ? undefined : owner(chat).sid;
-    const at = now();
-    const on = (board) => {
-      const target = relative(board.top, path);
-      return claimsOn(activeClaims(entriesOf(board), at).filter((c) => c.sid !== sid), target).map((c) => ({ ...shown(c), target }));
-    };
     let dir = dirname(path);
     while (dir !== folder && !lstatSync(dir, { throwIfNoEntry: false })) dir = dirname(dir); // of a new file
     let board;
-    try { board = locate(dir, folder); } catch { return null; }
-    if (board.git) return on(board);
-    const found = [];
-    for (;; dir = dirname(dir)) {
-      found.push(...on({ boardDir: plainBoardDir(dir, home), top: dir }));
-      if (dir === folder) return found;
+    let entries;
+    try {
+      board = locate(dir, folder);
+      entries = entriesOf(board);
+    } catch (e) {
+      if (e instanceof Refusal) return null;
+      throw e;
     }
+    return claimsOn(activeClaims(entries, now()).filter((c) => c.sid !== sid), relative(board.top, path)).slice(-BOARD_LIMITS.shown).map((c) => shown(c));
   }
 
   return { call, claimedBy };

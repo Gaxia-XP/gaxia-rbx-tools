@@ -80,7 +80,7 @@ test("a path outside, left out, or with a refused name is refused", async (t) =>
   assert.equal(await code(join(main, "x.luau")), "NOT_FOUND", "a file is no folder");
   for (const path of [".git", ".git/config", "one/.git", "one/.git/hooks/pre-commit"]) assert.equal(await code(join(games, path)), "OFF_LIMITS", path);
   for (const path of [".env", "one/.env.local", "one/secrets/a.txt", "one/server.pem", "one/.ssh/config"]) assert.equal(await code(join(games, path)), "SECRET_NAME", path);
-  for (const path of [".claude/settings.json", ".vscode/tasks.json", "one/.husky/pre-commit", "run.bat", "one/x.ps1", ".mcp.json", "one/desktop.ini", "a.lnk"]) {
+  for (const path of [".claude/settings.json", ".vscode/tasks.json", "one/.husky/pre-commit", "run.bat", "one/x.ps1", "one/HEAD", "one/desktop.ini", "a.lnk", "x.code-workspace"]) {
     assert.equal(await code(join(games, path)), "ok", `read ${path}`);
     assert.equal(await code(join(games, path), { write: true }), "OFF_LIMITS", `write ${path}`);
   }
@@ -173,6 +173,6 @@ test("Windows: case, slashes and short names lead to the same answer", { skip: !
 test("names that look like a password or key", () => {
   for (const name of [".env", ".env.production", ".ENV", "prod.env", ".envrc", ".npmrc", ".netrc", "_netrc", ".git-credentials", "id_rsa", "id_ed25519.pub", "a.pem", "a.PEM.bak", "x.key", "x.pfx", "x.kdbx",
     "secrets.json", "client_secret.json", "clientSecret.json", "credentials", "credentials.json", "passwords.txt", "my password.txt", "tokens.json", "discord-token.txt", "api_key.txt", "apiKeys.json", "api-key", "service-account.json", "private key.txt", "keys.json", "cookies.txt", "roblosecurity.txt",
-    "secrets.luau", "Secret.lua", "credentials.py", "apiKeys.ts", "password.md", "รหัสผ่าน.txt"]) assert.ok(secretName(name), name);
-  for (const name of ["Main.luau", "PasswordDoor.luau", "Tokens.luau", "TokenShop.luau", "token.png", "SecretRoom.rbxm", "key.png", "keyframes.json", "monkey.json", "package.json", "default.project.json", "README.md", "design tokens.md", "Environment.luau", "keyboard.txt", "KeyBinds.luau", "รหัสห้อง.txt"]) assert.ok(!secretName(name), name);
+    "secrets.luau", "Secret.lua", "credentials.py", "apiKeys.ts", "password.md", "รหัสผ่าน.txt", "opencloud-key.json", "roblox key.txt", "webhook.txt", "auth.json", "secrets-prod.json", "secret-key.txt", ".mcp.json", ".claude.json"]) assert.ok(secretName(name), name);
+  for (const name of ["Main.luau", "PasswordDoor.luau", "Tokens.luau", "TokenShop.luau", "token.png", "SecretRoom.rbxm", "key.png", "keyframes.json", "monkey.json", "package.json", "default.project.json", "README.md", "design tokens.md", "Environment.luau", "keyboard.txt", "KeyBinds.luau", "รหัสห้อง.txt", ".env.example", "Door.Key.luau", "Boss.Key.rbxm", "TokenShop.json", "CookieRecipes.json", "SecretKeyDoor.model.json", "KeyBinds.json", "author.json"]) assert.ok(!secretName(name), name);
 });

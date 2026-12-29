@@ -17,7 +17,7 @@ export const boardFile = (boardDir) => path.join(boardDir, "board.jsonl");
 
 /**
  * The Git project that `dir` is in, read from Git's files without running Git: { gitDir,
- * common, top, branch }, or null. Looks no higher than `highest`. `may(path)` is asked
+ * common, top, branch }, or null. Opens nothing above the folder `highest`. `may(path)` is asked
  * before a folder that a .git file or a commondir file names is opened; on a no it throws.
  */
 export function findGit(dir, { highest = path.parse(dir).root, may = () => true } = {}) {
@@ -85,11 +85,32 @@ export function fmt(e) {
 
 // ---- matching ----
 export const norm = (p) => { const s = p.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, ""); return WIN ? s.toLowerCase() : s; };
+
+/**
+ * Whether `pattern` matches the whole of `rel`: * is any letters but /, ** (and a / behind it)
+ * any letters, ? one letter but /. Every position is tried at once instead of one after the
+ * other, so no pattern takes long: other sessions' patterns are matched on each edit.
+ */
+function matches(pattern, rel) {
+  let at = new Uint8Array(rel.length + 1); // at[i]: the pattern so far matches the first i letters
+  at[0] = 1;
+  for (const [part] of pattern.matchAll(/\*\*\/?|[^]/g)) {
+    const next = new Uint8Array(rel.length + 1);
+    const any = part.startsWith("**");
+    let alive = false;
+    for (let i = 0; i <= rel.length; i++) {
+      if (any || part === "*") next[i] = at[i] || (i > 0 && next[i - 1] && (any || rel[i - 1] !== "/")) ? 1 : 0;
+      else next[i] = i > 0 && at[i - 1] && (part === "?" ? rel[i - 1] !== "/" : rel[i - 1] === part) ? 1 : 0;
+      alive ||= next[i] === 1;
+    }
+    if (!alive) return false;
+    at = next;
+  }
+  return at[rel.length] === 1;
+}
 export function globMatch(pattern, rel) {
   const p = norm(pattern), r = norm(rel);
-  if (!/[*?]/.test(p)) return r === p || r.startsWith(p + "/");
-  const re = p.replace(/[.+^${}()|[\]]/g, "\\$&").replace(/\*\*\/?/g, "\0").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\0/g, ".*");
-  return new RegExp(`^${re}$`).test(r);
+  return /[*?]/.test(p) ? matches(p, r) : r === p || r.startsWith(p + "/");
 }
 export const isResource = (p) => /^[a-z]+:/i.test(p) && !/^[a-z]:[\\/]/i.test(p);
 

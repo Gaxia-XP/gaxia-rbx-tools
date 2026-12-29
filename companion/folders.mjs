@@ -31,30 +31,34 @@ export const folderGrant = (token) => createHash("sha256").update(`files:${token
 
 // ── names ──
 
-const SECRET_FOLDERS = new Set([".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker", "secret", "secrets", "credential", "credentials"]);
-const SECRET_FILE = /^\.env|\.env$|^[._](npmrc|netrc|pgpass|pypirc|dockercfg|htpasswd|git-credentials)$|^id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|pfx|p12|ppk|jks|keystore|kdbx|gpg)(\.|$)/i;
-const SECRET_WORDS = /^(secrets?|credentials?|passwords?|passwd|passphrases?|tokens?|cookies?|roblosecurity|apikeys?)$/;
-const SECRET_CODE = /^(secrets?|credentials?|passwords?|passwd|roblosecurity|(api|private|access)keys?)$/; // Tokens.luau is a UI kit's
-const SECRET_PAIRS = /(^| )(api|private|access|service) (keys?|accounts?)( |$)/;
+const SECRET_FOLDERS = new Set([".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker", "secrets", "credentials"]);
+const SECRET_FILE = /^\.env|\.env$|^[._](npmrc|netrc|pgpass|pypirc|dockercfg|htpasswd|git-credentials)$|^\.(mcp|claude)\.json$|^id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|pfx|p12|ppk|jks|keystore|kdbx|gpg)(\.(bak|old|orig|save|txt))?$/i;
+const ENV_EXAMPLE = /^\.env\.(example|sample|template)$/i;
+// What a data file keeps is told by the last word of its name ("discord-token.txt", "client_secret.json"; not
+// "TokenShop.json"), after words that only say which copy it is. The words of SECRET_ANY tell it anywhere.
+const SECRET_LAST = /(^| )(secrets?|tokens?|keys?|apikeys?|webhooks?)$|^(auth|cookies?)$/;
+const SECRET_ANY = /(^| )(credentials?|passwords?|passwd|passphrases?|roblosecurity|api keys?|service account)( |$)/;
+const COPY_WORDS = /( (backup|bak|copy|old|new|prod|production|dev|staging|test|local))+$/;
 const SECRET_THAI = /รหัสผ่าน|พาสเวิร์ด/;
-// In these a word such as "token" names what is kept in the file. "PasswordDoor.luau" and "token.png" are parts of a game.
+const SECRET_CODE = /^(secrets?|credentials?|passwords?|passwd|roblosecurity|(api|private|access) ?keys?)$/; // the whole name; Tokens.luau is a UI kit's
 const DATA_FILE = new Set(["", "json", "jsonc", "json5", "txt", "yml", "yaml", "toml", "ini", "cfg", "conf", "config", "csv", "tsv", "xml", "log", "db", "sqlite", "bak", "old", "orig", "save"]);
-const TEXT_FILE = new Set(["lua", "luau", "js", "mjs", "cjs", "jsx", "ts", "tsx", "py", "rb", "sh", "md"]); // here only as the whole name
+const TEXT_FILE = new Set(["lua", "luau", "js", "mjs", "cjs", "jsx", "ts", "tsx", "py", "rb", "sh", "md"]);
 
-/** Whether a file of this name looks like it keeps a password or key. */
+/** Whether a file of this name looks like it keeps a password or key. Pictures, models and most code are named after parts of a game. */
 export function secretName(name) {
+  if (ENV_EXAMPLE.test(name)) return false;
   if (SECRET_FILE.test(name)) return true;
   const dot = name.lastIndexOf(".");
   const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
-  const words = name.slice(0, dot > 0 ? dot : undefined).replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/).filter(Boolean);
-  const all = words.join(" ");
-  if (DATA_FILE.has(ext)) return words.some((w) => SECRET_WORDS.test(w)) || SECRET_PAIRS.test(all) || /^keys?$/.test(all) || SECRET_THAI.test(name);
-  return TEXT_FILE.has(ext) && SECRET_CODE.test(words.join(""));
+  const words = name.slice(0, dot > 0 ? dot : undefined).replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/).filter(Boolean).join(" ");
+  if (DATA_FILE.has(ext)) return SECRET_LAST.test(words.replace(COPY_WORDS, "")) || SECRET_ANY.test(words) || SECRET_THAI.test(name);
+  return TEXT_FILE.has(ext) && SECRET_CODE.test(words);
 }
 
 // Settings that make a program on the PC run something by itself, and files that run when somebody opens them.
-const RUNS_FOLDERS = new Set([".claude", ".codex", ".cursor", ".gemini", ".vscode", ".idea", ".husky", ".githooks"]);
-const RUNS_FILE = /^(\.mcp\.json|\.gitconfig|\.gitmodules|desktop\.ini|autorun\.inf)$|\.(exe|com|scr|pif|dll|cpl|msi|msc|bat|cmd|ps1|psm1|psd1|vbs|vbe|jse|wsf|wsh|hta|reg|lnk|url|scf)$/i;
+const RUNS_FOLDERS = new Set([".claude", ".codex", ".cursor", ".gemini", ".vscode", ".idea", ".zed", ".devcontainer", ".husky", ".githooks", ".hg"]);
+// A file called HEAD is what makes Git take a folder for a repository with settings of its own.
+const RUNS_FILE = /^(HEAD|\.gitconfig|\.gitmodules|\.yarnrc\.yml|\.?lefthook(-local)?\.ya?ml|\.pre-commit-config\.yaml|desktop\.ini|autorun\.inf)$|\.(code-workspace|exe|com|scr|pif|dll|cpl|msi|msc|bat|cmd|ps1|psm1|psd1|ps1xml|vbs|vbe|jse|wsf|wsh|hta|reg|lnk|url|scf|library-ms|searchconnector-ms|settingcontent-ms|theme)$/i;
 
 // What Windows would read as another name than the one that was checked: a device, a stream, a dot or space at the end.
 const ODD_NAME = /[<>:"|?*\x00-\x1F\x7F]|[. ]$/;

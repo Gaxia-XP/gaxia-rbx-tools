@@ -42,7 +42,8 @@ function decode(bytes) {
   if (bom) text = text.slice(1);
   const all = text.split("\n").length - 1;
   const crlf = text.split("\r\n").length - 1;
-  const eol = all === 0 ? "none" : crlf === 0 ? "lf" : crlf === all ? "crlf" : "mixed";
+  const lone = text.split("\r").length - 1 - crlf; // a \r with no \n behind it
+  const eol = all === 0 ? "none" : crlf === 0 ? "lf" : crlf === all && lone === 0 ? "crlf" : "mixed";
   return { text: eol === "crlf" ? text.replaceAll("\r\n", "\n") : text, bom, eol };
 }
 
@@ -66,10 +67,13 @@ function applyEdits(text, edits, eol) {
     const find = same(newText(edit?.find, `${which}: \`find\``));
     const replace = same(newText(edit.replace, `${which}: \`replace\``));
     if (find === "") throw bad(`${which}: \`find\` is empty.`);
-    const parts = now.split(find);
-    if (parts.length === 1) throw new Refusal("NO_MATCH", `${which}: the text to find isn't in the file. Nothing was changed.`);
-    if (parts.length > 2 && edit.all !== true) throw new Refusal("NO_MATCH", `${which}: the text to find is there ${parts.length - 1} times. Give more of the text around it, or all: true. Nothing was changed.`);
-    return parts.join(replace);
+    let count = 0;
+    for (let at = now.indexOf(find); at >= 0; at = now.indexOf(find, at + find.length)) count++;
+    if (count === 0) throw new Refusal("NO_MATCH", `${which}: the text to find isn't in the file. Nothing was changed.`);
+    if (count > 1 && edit.all !== true) throw new Refusal("NO_MATCH", `${which}: the text to find is there ${count} times. Give more of the text around it, or all: true. Nothing was changed.`);
+    // Before it is made: a few edits that each grow the text tenfold would end this program.
+    if (now.length + count * (replace.length - find.length) > FILE_LIMITS.textBytes) throw new Refusal("TOO_BIG", `${which}: the text would be larger than ${kb(FILE_LIMITS.textBytes)}. Nothing was changed.`);
+    return now.replaceAll(find, () => replace);
   }, text);
 }
 
@@ -105,22 +109,28 @@ const FAILED = { ENOENT: ["NOT_FOUND", "It isn't there."], EACCES: ["NO_ACCESS",
 
 /**
  * `folders` is the gate, `log(entry)` writes one line of the files log or throws, and
- * `backups` is the folder for the old text of changed files. `home` and `beforeSwap` are for tests.
+ * `backups` is the folder for the old text of changed files. `beforeSwap` and `swap` are for tests.
  */
-export function createFiles({ folders, settings, log: write, backups, home, now = Date.now, beforeSwap = async () => {} }) {
+export function createFiles({ folders, settings, log: write, backups, now = Date.now, beforeSwap = async () => {}, swap = rename }) {
   const log = (entry) => {
     try { write(entry); } catch (e) {
       throw new Refusal("LOG_FAILED", `The PC's log of file access can't be written (${e.code ?? "error"}), so nothing was done.`);
     }
   };
-  const board = createBoard({ folders, log, home, now });
+  const board = createBoard({ folders, log, now });
   const warned = new Set(); // claims that a session was told of: `${session} ${claim id} ${path}`
   let running = 0;
+  const queue = []; // calls that wait for a place among the running
+  let closed = false;
   let last = Promise.resolve();
   let cleanedAt = 0;
+  const stopping = () => new Refusal("FILES_CLOSED", "The companion is stopping. Nothing was done.");
   /** One at a time: two writes must not both find the file as it was. */
   function alone(job) {
-    const mine = last.then(job);
+    const mine = last.then(() => {
+      if (closed) throw stopping();
+      return job();
+    });
     last = mine.catch(() => {});
     return mine;
   }
@@ -132,7 +142,8 @@ export function createFiles({ folders, settings, log: write, backups, home, now 
     try {
       const [mine, there, real] = await Promise.all([handle.stat({ bigint: true }), stat(path, { bigint: true }), realpath(path)]);
       if (!mine.isFile()) throw new Refusal("NOT_A_FILE", "This path is no ordinary file.");
-      if (real !== path || mine.ino !== there.ino || mine.dev !== there.dev) throw new Refusal("CHANGED", "This file was replaced just now. Try again.");
+      // Not `dev`: some Node versions give the two calls a different one on Windows.
+      if (real !== path || mine.ino !== there.ino) throw new Refusal("CHANGED", "This file was replaced just now. Try again.");
       // A second name of the file may lie anywhere on the disk, and nothing tells where.
       if (mine.nlink > 1n) throw new Refusal("OFF_LIMITS", "This file has a second name elsewhere on the disk (a hard link), so it is off limits.");
       return await use(handle, { size: Number(mine.size), mode: Number(mine.mode) });
@@ -222,6 +233,7 @@ export function createFiles({ folders, settings, log: write, backups, home, now 
     const found = [];
     const skipped = { off_limits: 0, not_text_or_too_big: 0, unreadable: 0 };
     let looked = 0;
+    let seen = 0;
     let stopped;
     const waiting = [at.path];
     while (waiting.length > 0 && !stopped) {
@@ -232,6 +244,7 @@ export function createFiles({ folders, settings, log: write, backups, home, now 
         if (now() > until) stopped = "time";
         if (found.length >= FILE_LIMITS.found) stopped = "enough found";
         if (stopped) break;
+        if (++seen % 500 === 0) await there(path); // access may have been closed meanwhile
         const full = join(folder, entry.name);
         const isFolder = entry.isDirectory();
         if (!isFolder && !entry.isFile()) continue; // a link
@@ -255,6 +268,7 @@ export function createFiles({ folders, settings, log: write, backups, home, now 
         });
       }
     }
+    await there(path);
     return { found, files_looked_at: looked, skipped, ...(stopped && { stopped: `${stopped}: there may be more. Search a smaller folder.` }) };
   }
 
@@ -281,6 +295,7 @@ export function createFiles({ folders, settings, log: write, backups, home, now 
         if (position > size) break;
       }
       if (position !== size) throw new Refusal("CHANGED", "This file changed while it was read. Try again.");
+      await there(path); // access may have been closed meanwhile
       const picture = parts === 1 && asFile !== true ? pictureType(bytes) : null;
       const data = bytes.toString("base64");
       const info = { path: at.path, name: basename(at.path), bytes: size, sha256: whole.digest("hex"), part, parts, ...(parts > 1 && { part_sha256: sha256(bytes) }) };
@@ -317,7 +332,7 @@ export function createFiles({ folders, settings, log: write, backups, home, now 
   /** Keep the old bytes; returns where. */
   async function backUp(path, bytes) {
     const at = new Date(now()).toISOString();
-    const file = join(backups, at.slice(0, 10), `${at.slice(11, 19).replaceAll(":", "")}-${randomBytes(3).toString("hex")}-${basename(path)}`);
+    const file = join(backups, at.slice(0, 10), `${at.slice(11, 19).replaceAll(":", "")}-${randomBytes(3).toString("hex")}-${basename(path).slice(-80).toWellFormed()}`);
     try {
       await mkdir(dirname(file), { recursive: true });
       await writeFile(file, bytes, { flag: "wx" });
@@ -327,9 +342,11 @@ export function createFiles({ folders, settings, log: write, backups, home, now 
     return file;
   }
 
-  async function swap(from, to) {
+  /** Move the new file over the old one, after `check`. Tried again, with the check, while another program holds the old one: it may be saving. */
+  async function moveOver(from, to, check) {
     for (let tries = 1; ; tries++) {
-      try { return await rename(from, to); } catch (e) {
+      await check();
+      try { return await swap(from, to); } catch (e) {
         if (tries === RENAME_TRIES || !["EPERM", "EACCES", "EBUSY"].includes(e.code)) throw e; // a virus scanner holds it for a moment
         await sleep(RENAME_WAIT_MS * tries);
       }
@@ -351,9 +368,10 @@ export function createFiles({ folders, settings, log: write, backups, home, now 
         await handle.sync();
       } finally { await handle.close(); }
       await beforeSwap();
-      const again = await folders.enter(asked, { write: true });
-      if (again.path !== at.path || !again.exists || !(await readWhole(at.path, FILE_LIMITS.textBytes)).bytes.equals(old.bytes)) throw changed();
-      await swap(temporary, at.path);
+      await moveOver(temporary, at.path, async () => {
+        const again = await folders.enter(asked, { write: true });
+        if (again.path !== at.path || !again.exists || !(await readWhole(at.path, FILE_LIMITS.textBytes)).bytes.equals(old.bytes)) throw changed();
+      });
     } catch (e) {
       await rm(temporary, { force: true }).catch(() => {});
       throw e;
@@ -423,19 +441,29 @@ export function createFiles({ folders, settings, log: write, backups, home, now 
       const args = params?.arguments ?? {};
       const known = params?.name === "board" ? board.call : params?.name === "files" && Object.hasOwn(ACTIONS, args.action) ? ACTIONS[args.action] : null;
       if (!known) throw new Refusal("ACTION_UNKNOWN", "This is not a known action.");
-      if (running >= FILE_LIMITS.atOnce) throw new Refusal("FILES_BUSY", `This PC already works on ${FILE_LIMITS.atOnce} file calls. Try again in a moment.`);
-      running++;
+      if (running < FILE_LIMITS.atOnce) running++;
+      else if (queue.length < FILE_LIMITS.waiting) await new Promise((resolve) => queue.push(resolve)); // it gets the place of one that ends
+      else throw new Refusal("FILES_BUSY", "Too many file calls wait on this PC. Try again in a moment.");
       counted = true;
+      if (closed) throw stopping();
       const { info, block, ...body } = await known(args, caller);
       if (!block) return answer(body);
       const said = answer(info);
       return { ...said, content: [...said.content, block] };
     } catch (e) {
-      if (e instanceof Refusal) return answer({ error: e.message, code: e.code, ...e.more }, true);
+      if (e instanceof Refusal) {
+        const asked = params?.arguments?.path ?? params?.arguments?.project;
+        if (folders.list().length > 0) try { write({ event: "refused", ...caller, code: e.code, path: typeof asked === "string" ? asked.slice(0, 300) : undefined }); } catch {} // it did nothing
+        return answer({ error: e.message, code: e.code, ...e.more }, true);
+      }
       const [code, message] = FAILED[e?.code] ?? ["FILES_FAILED", "The PC couldn't do this."];
       return answer({ error: `${message}${params?.arguments?.action === "write" || params?.arguments?.action === "edit" ? " The file is as it was." : ""}`, code }, true);
     } finally {
-      if (counted) running--;
+      if (counted) {
+        const next = queue.shift();
+        if (next) next();
+        else running--;
+      }
     }
   }
 
@@ -450,6 +478,12 @@ export function createFiles({ folders, settings, log: write, backups, home, now 
   }
 
   return {
+    /** Take no more calls; resolves when the write under way is done, so that none is cut in half. */
+    async close() {
+      closed = true;
+      await last;
+    },
+
     /** One channel of the link, in the place of a child process (child.mjs startChild). */
     open({ session, identity, client, onMessage }) {
       let gone = false;

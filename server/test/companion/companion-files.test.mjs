@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +14,7 @@ import { allowFolder, folderArgs, removeFolder } from "../../../companion/instal
 import { openSettings } from "../../../companion/settings.mjs";
 import { shellLog } from "../../../companion/shell.mjs";
 import { BOARD_LIMITS, FILE_LIMITS, FILE_TOOLS } from "../../files-tool.mjs";
-import { findGit, plainBoardDir } from "../../lib/agent-board.mjs";
+import { findGit, globMatch } from "../../lib/agent-board.mjs";
 import { encodePng } from "../../lib/studio/png.mjs";
 
 const HOOK = fileURLToPath(new URL("../../../hooks/agent-board.mjs", import.meta.url));
@@ -35,7 +35,7 @@ function setup(t, options = {}) {
   folders.allow(games, ["private"]);
   const logFile = join(dir, "data", "files.log");
   const backups = join(dir, "data", "file-backups");
-  const files = createFiles({ folders, settings, log: shellLog(logFile), backups, home: join(dir, "home"), ...options });
+  const files = createFiles({ folders, settings, log: shellLog(logFile), backups, ...options });
   const open = (session = "session-one") => {
     const waiting = new Map();
     let ids = 0;
@@ -52,7 +52,7 @@ function setup(t, options = {}) {
   };
   const put = (path, content) => { writeFileSync(join(games, path), content); return join(games, path); };
   const logged = () => (existsSync(logFile) ? readFileSync(logFile, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
-  return { dir, games, game, folders, settings, backups, logged, logFile, open, put, ...open() };
+  return { dir, games, game, folders, settings, backups, logged, logFile, open, put, close: files.close, ...open() };
 }
 
 // ── reading ──
@@ -91,7 +91,8 @@ test("list, read and search stay in the folder and log what they touch", async (
   assert.deepEqual((await files("search", { path: games, name: "*.LUAU" })).found.map((f) => f.path).sort(), [main, join(game, "src", "Shop.server.luau")]);
   assert.equal((await files("search", { path: games })).code, "BAD_ARGUMENT");
 
-  assert.deepEqual([...new Set(logged().map((l) => l.event))], ["list", "read", "search"]);
+  assert.deepEqual([...new Set(logged().map((l) => l.event))], ["list", "read", "refused", "search"]);
+  assert.ok(logged().some((l) => l.event === "refused" && l.code === "OUTSIDE" && l.path === join(game, "out", "x.txt")));
   assert.ok(logged().every((l) => l.session === "session-one" && l.path.startsWith(games) && !JSON.stringify(l).includes("สวัสดี")));
 });
 
@@ -227,6 +228,65 @@ test("a change by someone else while a write is under way is kept", async (t) =>
   assert.ok(!readdirSync(game).some((name) => name.endsWith(".gaxia-tmp")));
 });
 
+test("a file that another program holds is looked at again before each try", async (t) => {
+  let tries = 0;
+  const path = [];
+  const { files, put } = setup(t, {
+    swap: async (from, to) => {
+      if (++tries === 1) {
+        writeFileSync(path[0], "saved by the person"); // the program that held the file was saving
+        throw Object.assign(new Error("held"), { code: "EBUSY" });
+      }
+      renameSync(from, to);
+    },
+  });
+  path.push(put("one/a.txt", "old"));
+  assert.equal((await files("write", { path: path[0], content: "mine", expected_hash: sha256("old") })).code, "CHANGED");
+  assert.equal(readFileSync(path[0], "utf8"), "saved by the person");
+});
+
+test("edits that would grow a text without end are refused before the text is made", async (t) => {
+  const { files, put } = setup(t);
+  const path = put("one/a.txt", "a");
+  const grow = { find: "a", replace: "a".repeat(10), all: true };
+  assert.equal((await files("edit", { path, expected_hash: sha256("a"), edits: Array(12).fill(grow) })).code, "TOO_BIG");
+  assert.equal(readFileSync(path, "utf8"), "a");
+});
+
+test("odd line ends, long names and access closed during a search", async (t) => {
+  const { files, put, folders, game } = setup(t);
+  const path = put("one/odd.txt", "one\r\r\ntwo\r\n");
+  await files("edit", { path, expected_hash: sha256("one\r\r\ntwo\r\n"), edits: [{ find: "two", replace: "2" }] });
+  assert.equal(readFileSync(path, "utf8"), "one\r\r\n2\r\n");
+  const long = put(`one/${"n".repeat(240)}.txt`, "old");
+  assert.equal((await files("write", { path: long, content: "x", expected_hash: sha256("old") })).ok, true);
+  for (let i = 0; i < 600; i++) put(`one/src/f${i}.txt`, "x");
+  const searching = files("search", { path: game, text: "nowhere" });
+  folders.off();
+  assert.equal((await searching).code, "NO_FOLDER");
+});
+
+test("calls wait for a place, and a stop waits for the write under way", async (t) => {
+  let go;
+  const { files, put, close } = setup(t, { beforeSwap: () => new Promise((resolve) => { go = resolve; }) });
+  const path = put("one/a.txt", "old");
+  const writing = files("write", { path, content: "new", expected_hash: sha256("old") });
+  const next = files("write", { path, content: "later", expected_hash: sha256("old") });
+  while (!go) await new Promise((resolve) => setTimeout(resolve, 5));
+  let stopped = false;
+  const stop = close().then(() => { stopped = true; });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(stopped, false);
+  go();
+  await stop;
+  assert.deepEqual([(await writing).ok, (await next).code, readFileSync(path, "utf8"), (await files("read", { path })).code], [true, "FILES_CLOSED", "new", "FILES_CLOSED"]);
+
+  const many = setup(t);
+  const file = many.put("one/a.txt", "x");
+  const answers = await Promise.all(Array.from({ length: FILE_LIMITS.atOnce + FILE_LIMITS.waiting + 1 }, () => many.files("read", { path: file })));
+  assert.deepEqual([answers.filter((a) => a.text === "x").length, answers.at(-1).code], [FILE_LIMITS.atOnce + FILE_LIMITS.waiting, "FILES_BUSY"]);
+});
+
 test("of two writes at once on one text, one is refused", async (t) => {
   const { files, put, open } = setup(t);
   const path = put("one/a.txt", "old");
@@ -319,7 +379,7 @@ test("a cloud claim stops a session on the PC once, and is released by the same 
   assert.equal((await later.board("release", { project: game, chat: "someone else", ids: [claim.claimed] })).code, "NOT_YOURS");
   assert.deepEqual((await later.board("release", { project: game, chat: "mad-arrow units" })).released, [claim.claimed]);
   assert.equal(edits(dir, "pc-3", game, file), 0);
-  assert.deepEqual(logged().map((l) => l.event), ["board claim", "board release"]);
+  assert.deepEqual(logged().map((l) => l.event), ["board claim", "board read", "refused", "board release"]);
 });
 
 test("the board shows the PC's claims and notes, and a claim over one says so", async (t) => {
@@ -357,13 +417,60 @@ test("a write heeds another session's claim once, not one's own", async (t) => {
   assert.equal((await write("b", sha256("a"))).code, "CLAIMED");
 });
 
-test("a project outside Git has the board of its folder", async (t) => {
-  const { board, files, dir, game } = setup(t);
+test("only a Git project that lies whole in the allowed folders has a board", async (t) => {
+  const { board, files, dir, game, games, folders } = setup(t);
+  const claim = (project) => board("claim", { project, chat: "me", patterns: ["src/**"] });
+  assert.equal((await claim(game)).code, "NO_BOARD", "outside Git");
+  assert.ok(!existsSync(join(dir, "home")));
+  assert.equal((await files("write", { path: join(game, "a.luau"), content: "x" })).board, "not checked");
+  // The repository starts above the allowed folder: its board isn't there, and that is said.
+  repo(games);
+  folders.remove(games);
+  folders.allow(game);
+  onPc(dir, "pc-1", games, ["claim", "one/**"]);
+  assert.equal((await claim(game)).code, "NO_BOARD");
+  assert.equal((await files("write", { path: join(game, "b.luau"), content: "x" })).board, "not checked");
+});
+
+test("a new repository without a commit has one board for all", async (t) => {
+  const { board, dir, game } = setup(t);
+  git(game, "init", "-q", "-b", "main");
   await board("claim", { project: game, chat: "me", patterns: ["src/**"] });
-  assert.ok(existsSync(join(plainBoardDir(game, join(dir, "home")), "board.jsonl")));
   assert.equal(edits(dir, "pc-1", game, join(game, "src", "a.luau")), 2);
-  assert.equal((await files("write", { path: join(game, "src", "a.luau"), content: "x" })).code, "CLAIMED");
-  assert.equal((await files("write", { path: join(game, "b.luau"), content: "x" })).ok, true);
+});
+
+test("cloud sessions can't fill a board, and the PC can release their claims", async (t) => {
+  const { board, dir, game } = setup(t);
+  repo(game);
+  const claim = (i) => board("claim", { project: game, chat: `chat ${i}`, patterns: [`src/${i}`] });
+  for (let i = 0; i < BOARD_LIMITS.cloudClaims; i++) assert.equal((await claim(i)).ok, true);
+  assert.equal((await claim("more")).code, "BOARD_FULL");
+  onPc(dir, "pc-1", game, ["claim", "mine/**"]);
+  assert.match(onPc(dir, "pc-2", game, ["release", "--cloud"]).stdout, /^released ([0-9a-f]{6}(, )?){20}$/m);
+  assert.deepEqual((await board("read", { project: game })).claims.map((c) => c.who), ["main#pc-1"]);
+  for (let i = BOARD_LIMITS.cloudClaims; i < BOARD_LIMITS.cloudEntries; i++) await board("note", { project: game, chat: "me", text: "x" });
+  for (const [action, args] of [["note", { text: "x" }], ["claim", { patterns: ["a"] }]]) assert.equal((await board(action, { project: game, chat: "other", ...args })).code, "BOARD_FULL");
+  const file = join(game, ".git", "agent-board", "board.jsonl");
+  appendFileSync(file, `${" ".repeat(BOARD_LIMITS.boardBytes)}\n`);
+  assert.equal((await board("read", { project: game })).code, "BOARD_FULL");
+});
+
+test("patterns match as they did, and none takes long", () => {
+  const old = (p, r) => new RegExp(`^${p.replace(/[.+^${}()|[\]]/g, "\\$&").replace(/\*\*\/?/g, "\0").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\0/g, ".*")}$`).test(r);
+  const pick = (from, n) => Array.from({ length: n }, () => from[Math.floor(Math.random() * from.length)]).join("");
+  let hits = 0;
+  for (let i = 0; i < 20_000; i++) {
+    const pattern = `${pick(["a", "b", "/", "*", "**", "**/", "?", "."], 1 + (i % 6))}*`;
+    const rel = pick(["a", "b", "/", "."], i % 7);
+    if (rel.endsWith("/") || pattern.startsWith("./") || rel.startsWith("./")) continue; // both are cut before
+    const expected = old(pattern, rel);
+    hits += expected;
+    assert.equal(globMatch(pattern, rel), expected, `${pattern} on ${rel}`);
+  }
+  assert.ok(hits > 500);
+  const at = Date.now();
+  for (let i = 0; i < 100; i++) assert.equal(globMatch("**a**a**a**a**a**b", "a".repeat(600)), false);
+  assert.ok(Date.now() - at < 2_000);
 });
 
 test("the board of a project whose Git folder is elsewhere is out of reach, and nothing there is opened", async (t) => {
@@ -387,6 +494,7 @@ test("the board of a project whose Git folder is elsewhere is out of reach, and 
 
 test("what goes on the board is short, on one line, and quick to match", async (t) => {
   const { board, game } = setup(t);
+  repo(game);
   const code = async (action, args) => (await board(action, { project: game, chat: "me", ...args })).code;
   for (const patterns of [undefined, [], "src/**", [7], [""], ["/etc/**"], ["C:\\x"], ["../x"], ["a/../../b"], ["***"], ["*a*a*a*a*b"], ["x".repeat(BOARD_LIMITS.patternChars + 1)], Array(21).fill("a")]) assert.equal(await code("claim", { patterns }), "BAD_ARGUMENT", JSON.stringify(patterns));
   for (const hours of [0, -1, 25, "2", NaN]) assert.equal(await code("claim", { patterns: ["a"], hours }), "BAD_ARGUMENT", String(hours));

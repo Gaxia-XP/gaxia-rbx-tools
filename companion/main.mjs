@@ -490,7 +490,7 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
           socket.end();
           setTimeout(() => socket.destroy(), SOCKET_END_MS).unref();
         }
-        await Promise.allSettled([link?.stop(), shell.close(), broker.stop(), bridge?.stop(), pipeClosed]);
+        await Promise.allSettled([link?.stop(), shell.close(), files.close(), broker.stop(), bridge?.stop(), pipeClosed]);
         log("stopped");
       } finally {
         link = null;

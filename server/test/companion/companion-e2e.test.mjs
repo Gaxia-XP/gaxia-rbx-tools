@@ -753,6 +753,8 @@ test("files and the board: closed until the PC allows a folder, closed again aft
   const parts = [];
   for (let part = 1; part <= 3; part++) parts.push(Buffer.from((await call("files", { action: "fetch", path: join(games, "place.rbxl"), part })).content[1].resource.blob, "base64"));
   assert.ok(Buffer.concat(parts).equals(bytes), "9 MB came through the cloud byte for byte");
+  mkdirSync(join(games, "one", ".git"));
+  writeFileSync(join(games, "one", ".git", "HEAD"), "ref: refs/heads/main\n");
   assert.equal(json(await call("board", { action: "note", project: join(games, "one"), chat: "me", text: secret })).ok, true);
 
   // The cloud keeps the tool and action, never a path or text.
@@ -767,5 +769,5 @@ test("files and the board: closed until the PC allows a folder, closed again aft
   assert.deepEqual((await pipe("status")).folders, []);
   assert.equal(settings.get().files, undefined);
   assert.match((await pipe(`allow-folder ${wanted}`)).error, /isn't paired/);
-  assert.equal(readFileSync(join(filesFolder, "files.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l).event).join(), "create,write,fetch,fetch,fetch,board note");
+  assert.equal(readFileSync(join(filesFolder, "files.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l).event).join(), "create,write,refused,fetch,fetch,fetch,board note");
 });
