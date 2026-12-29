@@ -8,7 +8,8 @@
  * unpair), and runs the link to the cloud while it is paired.
  *
  * The pipe answers lines: "status" gets one line of JSON, "allow-shell" and "deny-shell"
- * switch the shell tool (shell.mjs) and say so in JSON, "stop" gets "ok" and ends the program. The device token is in no report, log line or pipe answer; the log has no
+ * switch the shell tool (shell.mjs) and say so in JSON, "allow-folder" and "remove-folder"
+ * with JSON behind them change the folders of cloud sessions (folders.mjs), "stop" gets "ok" and ends the program. The device token is in no report, log line or pipe answer; the log has no
  * pairing code either. Run as `node companion/main.mjs`.
  */
 import { createHash } from "node:crypto";
@@ -25,6 +26,8 @@ import { cloudSessionId, startChild } from "./child.mjs";
 import { createLink } from "./link.mjs";
 import { createPairing } from "./pairing.mjs";
 import { DEFAULT_SERVER, defaultFile, openSettings } from "./settings.mjs";
+import { createFiles } from "./files.mjs";
+import { createFolders } from "./folders.mjs";
 import { createShell, shellLog } from "./shell.mjs";
 import { createWindows } from "./windows.mjs";
 
@@ -35,11 +38,11 @@ const REPORT_SLOW_MS = 10_000; // an older broker without the mailbox, or none
 const REPORT_TIMEOUT_MS = 5_000;
 const BROKER_ANSWER_MS = 20_000; // it asks Studio itself
 const LOG_KEEP_BYTES = 1024 * 1024;
-const MAX_PIPE_LINE = 64;
+const MAX_PIPE_LINE = 8_000; // a folder and what is left out of it
 const SOCKET_END_MS = 1_000; // a pipe client that doesn't close is cut
 const TAKEOVER_LOCK_STALE_MS = 10_000; // a takeover lock this old was left by a crash
 const REVOKED = "This PC was disconnected on the web. Pair it again from the Cloud row.";
-const UNPAIR_FAILED = "Still paired: this PC couldn't change its settings file. Press Disconnect again. Shell access is off.";
+const UNPAIR_FAILED = "Still paired: this PC couldn't change its settings file. Press Disconnect again. Shell access and the folders for cloud sessions are off.";
 const BROKER_LINES = {
   ok: "broker: reporting",
   older: "broker: an older local server holds the port, without the companion's mailbox",
@@ -204,9 +207,10 @@ async function takePipe(pipe, pipeName) {
  * `ended` resolves once a stop (a call, or "stop" on the pipe) is done. onStart() runs
  * once the pipe is taken, before anything else. The Blender bridge is held on
  * `bridgePort` only when one is given, with `addonToken` guarding the add-on's routes.
- * `startChild` is for tests.
+ * `filesFolder` is for the log and the backups of the `files` tool. `startChild`, `version`
+ * and `guarded` (folders that can't be allowed) are for tests.
  */
-export async function runCompanion({ settings, brokerPort, bridgePort, addonToken = "", pipeName, shellLogFile, fetch = globalThis.fetch, log: write, onStart = () => {}, startChild: start = startChild, idleMs, lostMs }) {
+export async function runCompanion({ settings, brokerPort, bridgePort, addonToken = "", pipeName, shellLogFile, filesFolder, version = VERSION, guarded, fetch = globalThis.fetch, log: write, onStart = () => {}, startChild: start = startChild, idleMs, lostMs }) {
   const log = (line) => {
     try { write(line); } catch {} // a full disk ends no program
   };
@@ -244,7 +248,15 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
     sessionId: (identity) => loadOrMintSessionId(undefined, cloudSessionId(identity)),
     folder: join(dirname(defaultFile()), "cloud-places"),
   });
-  const inThisProgram = { shell, windows };
+  const folders = createFolders({
+    settings, guarded,
+    offHint: ` In a PowerShell window there: node "$env:USERPROFILE\\.gaxia-rbx-tools\\${VERSION}\\companion\\install.mjs" allow-folder "<folder>"`,
+  });
+  const files = createFiles({
+    settings, folders, backups: join(filesFolder ?? "", "file-backups"),
+    log: filesFolder ? shellLog(join(filesFolder, "files.log")) : () => { throw new Error("no log file"); },
+  });
+  const inThisProgram = { shell, windows, files };
   const spawnChild = (options) => (inThisProgram[options.server] ?? { open: children.spawnChild }).open(options);
   let running = true;
   let link = null;
@@ -302,7 +314,7 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
     const { server, token } = saved();
     if (token) {
       const started = createLink({
-        server, token, version: VERSION, fetch, spawnChild, onLost: () => shell.endAll("cloud"), ...(idleMs !== undefined && { idleMs }), ...(lostMs !== undefined && { lostMs }), // both for tests
+        server, token, version, fetch, spawnChild, onLost: () => shell.endAll("cloud"), ...(idleMs !== undefined && { idleMs }), ...(lostMs !== undefined && { lostMs }), // both for tests
         onState(state) {
           if (link !== started) return;
           linkState = state;
@@ -310,6 +322,7 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
             link = null;
             revoked = true;
             shell.off();
+            folders.off();
             try { settings.clearPairing(); } catch (e) { log(`couldn't forget the revoked token: ${e.message}`); }
           }
           changed();
@@ -324,6 +337,7 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
 
   function unpair() {
     shell.off(); // also when the token can't be forgotten
+    folders.off();
     let told;
     try {
       told = pairing.unpair();
@@ -406,7 +420,7 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
 
   function status() {
     const { state, server } = current();
-    return { state, server, device: saved().device ?? null, version: VERSION, sessions: children.count(), shell: shell.isOn() ? "on" : "off", commands: shell.count(), holdingBroker: broker.holding, holdingBridge: bridge?.holding ?? false, pid: process.pid };
+    return { state, server, device: saved().device ?? null, version: VERSION, sessions: children.count(), shell: shell.isOn() ? "on" : "off", commands: shell.count(), folders: folders.list(), holdingBroker: broker.holding, holdingBridge: bridge?.holding ?? false, pid: process.pid };
   }
 
   function switchShell(on) {
@@ -422,7 +436,22 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
     return { shell: on ? "on" : "off" };
   }
 
+  /** allow-folder { folder, except } and remove-folder { folder }; `check: true` only looks what allow would do. */
+  function changeFolders(verb, text) {
+    try {
+      const { folder, except, check } = JSON.parse(text);
+      if (verb === "allow-folder" && check === true) return { would: folders.check(folder, except) };
+      const now = verb === "allow-folder" ? folders.allow(folder, except) : folders.remove(folder);
+      if (!now) return { error: verb === "allow-folder" ? "This PC isn't paired with the cloud. Pair it first, from the Cloud row in Studio." : "This folder isn't on the list. status shows the list." };
+      if (verb === "allow-folder") unpairFailed = false; // this pairing is wanted again
+      log(`${verb}: cloud sessions have ${now.length} folder${now.length === 1 ? "" : "s"}`);
+      return { folders: now };
+    } catch (e) { return { error: e.message }; }
+  }
+
   function answer(line) {
+    const [, verb, rest] = /^(allow-folder|remove-folder) (.+)$/.exec(line) ?? [];
+    if (verb) return changeFolders(verb, rest);
     if (line === "allow-shell" || line === "deny-shell") return switchShell(line === "allow-shell");
     if (line !== "status") return { error: "unknown command" };
     try { return status(); } catch (e) { return { error: `no status: ${e.message}` }; }
@@ -482,7 +511,7 @@ export function runMain({ folder, pipeName, brokerPort, bridgePort }) {
   return runCompanion({
     settings: openSettings(join(folder, "companion.json")), brokerPort, pipeName,
     bridgePort, addonToken: (process.env.BLENDER_MCP_TOKEN || "").trim(),
-    shellLogFile: join(folder, "shell.log"),
+    shellLogFile: join(folder, "shell.log"), filesFolder: folder,
     log: appendLog(file), onStart: () => openLog(file),
   });
 }

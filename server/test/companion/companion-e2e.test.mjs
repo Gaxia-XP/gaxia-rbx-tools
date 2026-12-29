@@ -11,8 +11,8 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
-import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -702,4 +702,70 @@ test("the shell in the running companion: Disconnect ends it even when that can'
   await ended();
   assert.equal((await status()).shell, "on", "access stays; only the commands end");
   assert.match(readFileSync(join(SANDBOX, "shell-main.log"), "utf8").trim().split("\n").at(-1), /no contact with the cloud/);
+});
+
+test("files and the board: closed until the PC allows a folder, closed again after a revoke, no contents in the cloud", { timeout: 90_000 }, async (t) => {
+  const stops = [];
+  t.after(async () => {
+    for (const stop of stops.reverse()) await stop().catch(() => {});
+  });
+  const cloudLogs = [];
+  const cloud = await startCloud((line) => cloudLogs.push(line));
+  stops.push(() => cloud.close());
+  const audited = [];
+  const { addAudit } = cloud.store;
+  cloud.store.addAudit = (row) => { audited.push(row); return addAudit.call(cloud.store, row); };
+  const device = await pairCompanion(cloud.store);
+  const settings = openSettings(join(SANDBOX, "companion-files.json"));
+  settings.set({ server: cloud.base, token: device.token, device: "Home PC" });
+  const games = join(realpathSync.native(SANDBOX), "games");
+  mkdirSync(join(games, "private"), { recursive: true });
+  const filesFolder = join(SANDBOX, "files-data");
+  const pipeName = newPipe();
+  const logs = [];
+  const companion = await runCompanion({ settings, brokerPort: await freePort(), pipeName, filesFolder, guarded: [], version: "8.23.0", log: (line) => logs.push(line) });
+  stops.push(() => companion.stop());
+  await until(() => logs.includes("state: connected"), "the companion's link");
+  const { client, call } = await connect(cloud, "Claude Files");
+  stops.push(() => client.close());
+  const names = (await client.listTools()).tools.map((tool) => tool.name);
+  assert.ok(names.includes("files") && names.includes("board"));
+
+  const path = join(games, "one", "src", "ร้านค้า.luau");
+  assert.equal(json(await call("files", { action: "write", path, content: "x" })).code, "NO_FOLDER");
+  const pipe = async (line) => JSON.parse(await askPipe(pipeName, line));
+  const wanted = JSON.stringify({ folder: games, except: ["private"] });
+  assert.deepEqual(await pipe(`allow-folder ${JSON.stringify({ folder: games, except: ["private"], check: true })}`), { would: { path: games, except: [join(games, "private")] } });
+  assert.deepEqual((await pipe("status")).folders, [], "a look changes nothing");
+  assert.match((await pipe('allow-folder {"folder":"nope"}')).error, /full path/);
+  assert.match((await pipe("allow-folder nonsense")).error, /JSON/);
+  assert.equal((await pipe(`allow-folder ${wanted}`)).folders.length, 1);
+
+  const secret = "ความลับในไฟล์";
+  const made = json(await call("files", { action: "write", path, content: `-- ${secret}\n` }));
+  assert.equal(made.ok, true, JSON.stringify(made));
+  const edited = json(await call("files", { action: "edit", path, expected_hash: made.hash, edits: [{ find: secret, replace: `${secret} 2` }] }));
+  assert.equal(readFileSync(path, "utf8"), `-- ${secret} 2\n`);
+  assert.ok(readFileSync(edited.backup, "utf8").includes(secret));
+  assert.equal(json(await call("files", { action: "read", path: join(games, "private", "x") })).code, "OFF_LIMITS");
+  const bytes = randomBytes(9 * 1024 * 1024);
+  writeFileSync(join(games, "place.rbxl"), bytes);
+  const parts = [];
+  for (let part = 1; part <= 3; part++) parts.push(Buffer.from((await call("files", { action: "fetch", path: join(games, "place.rbxl"), part })).content[1].resource.blob, "base64"));
+  assert.ok(Buffer.concat(parts).equals(bytes), "9 MB came through the cloud byte for byte");
+  assert.equal(json(await call("board", { action: "note", project: join(games, "one"), chat: "me", text: secret })).ok, true);
+
+  // The cloud keeps the tool and action, never a path or text.
+  const audit = JSON.stringify(audited);
+  assert.ok(audit.includes("files write") && audit.includes("board note"));
+  for (const word of [secret, "ร้านค้า", "games", "place.rbxl"]) assert.ok(!audit.includes(word) && !cloudLogs.join("\n").includes(word), word);
+  assert.ok(!logs.join("\n").includes(secret));
+
+  await cloud.store.revokeDevice(OWNER, device.id, Date.now());
+  cloud.app.companionRelay.forgetDevice(device.id);
+  await until(() => logs.includes("state: revoked"), "the revoke");
+  assert.deepEqual((await pipe("status")).folders, []);
+  assert.equal(settings.get().files, undefined);
+  assert.match((await pipe(`allow-folder ${wanted}`)).error, /isn't paired/);
+  assert.equal(readFileSync(join(filesFolder, "files.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l).event).join(), "create,write,fetch,fetch,fetch,board note");
 });

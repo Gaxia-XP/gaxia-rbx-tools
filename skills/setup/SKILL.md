@@ -104,6 +104,10 @@ Cloud sessions can't run commands on the PC until the person there runs the inst
 `companion\install.mjs allow-shell` in their own PowerShell and types yes. Never run it for them, and never suggest it
 unasked: it gives cloud sessions everything that person can do on the PC. `deny-shell` turns it off.
 
+The `files` and `board` tools of cloud sessions open no folder until the person runs, in the same way,
+`companion\install.mjs allow-folder "C:\dev\Roblox" --except private` (their own folder; `--except` leaves out a folder in
+it). Never run that for them either. `status` lists the folders and `remove-folder` takes one off.
+
 The same script takes `status`, `stop` and `uninstall` (stops it, unpairs this PC, and
 removes the entry and the folder). After the plugin updates, the user runs `install`
 again; `studio status` has a `hint` while the companion is older than the server.

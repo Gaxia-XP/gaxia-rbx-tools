@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { TOOLS } from "../../tools.mjs";
 import { BLENDER_TOOLS } from "../../../blender/tools.mjs";
 import { SHELL_TOOLS } from "../../shell-tool.mjs";
+import { FILE_TOOLS } from "../../files-tool.mjs";
 import { POLICY, checkCall, allowedTools } from "../../lib/cloud/companion-policy.mjs";
 
 test("every action of every tool is classified", () => {
-  for (const [server, tools] of [["roblox", TOOLS], ["blender", BLENDER_TOOLS], ["shell", SHELL_TOOLS]])
+  for (const [server, tools] of [["roblox", TOOLS], ["blender", BLENDER_TOOLS], ["shell", SHELL_TOOLS], ["files", FILE_TOOLS]])
     for (const t of tools)
       for (const a of t.inputSchema.properties.action?.enum ?? ["*"])
         assert.ok(["ok", "files", "off"].includes(POLICY[server][t.name]?.[a]), `${t.name} ${a} is not classified`);
@@ -19,6 +20,13 @@ test("checkCall", () => {
   assert.equal(checkCall("blender", "blender_python", { code: "1" }).code, "ACTION_OFF");
   for (const bad of [["roblox", "nope", {}], ["roblox", "explore", { action: "__proto__" }], ["roblox", "explore", {}], ["other", "explore", { action: "tree" }]])
     assert.equal(checkCall(...bad).code, "ACTION_UNKNOWN");
+});
+test("files and board go through their own server only", () => {
+  assert.deepEqual(checkCall("files", "files", { action: "write" }), { ok: true });
+  assert.deepEqual(checkCall("files", "board", { action: "claim" }), { ok: true });
+  for (const bad of [["files", "files", { action: "delete" }], ["files", "board", { action: "write" }], ["files", "shell", { action: "run" }], ["shell", "files", { action: "read" }], ["roblox", "files", { action: "read" }]])
+    assert.equal(checkCall(...bad).code, "ACTION_UNKNOWN", bad.join(" "));
+  assert.deepEqual(allowedTools(FILE_TOOLS, "files"), FILE_TOOLS);
 });
 test("allowedTools hides what is refused and stays Gemini-safe", () => {
   const tools = allowedTools(TOOLS, "roblox");

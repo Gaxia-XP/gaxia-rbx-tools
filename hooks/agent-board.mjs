@@ -19,7 +19,6 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import os from "node:os";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -27,10 +26,17 @@ import { fileURLToPath } from "node:url";
 const SELF = fileURLToPath(import.meta.url).replace(/\\/g, "/");
 const RUN = `node "${SELF}"`;
 
-const DEFAULT_TTL_MS = 2 * 3600e3;
 const FIRST_LOOK_MS = 6 * 3600e3; // a new session sees notes this recent
 const MAX_LINES_SHOWN = 12;
-const WIN = process.platform === "win32";
+
+// The board's file format, shared with the companion's `board` tool. Loaded here, not with a plain import, so that a hook ends well without it.
+let core;
+try { core = await import("../server/lib/agent-board.mjs"); } catch (err) {
+  if (process.argv[2] === "hook") process.exit(0);
+  console.error(`agent-board: ${err.message}`);
+  process.exit(1);
+}
+const { activeClaims, append, boardFile, claimsOn, DEFAULT_TTL_MS, fmt, hhmm, overlapping, plainBoardDir, readEntries } = core;
 
 /** Board location and identity for a folder. Outside git the board belongs to nonGitRoot (the session's cwd),
  * so a claim made at the project root still covers files in its subfolders. */
@@ -45,10 +51,8 @@ function locate(dir, nonGitRoot) {
     top = out[1];
     branch = out[2] === "HEAD" ? "detached" : out[2];
   } catch { if (nonGitRoot) top = path.resolve(nonGitRoot); }
-  const boardDir = common
-    ? path.join(common, "agent-board")
-    : path.join(os.homedir(), ".claude", "agent-board", "boards", path.resolve(top).replace(/[:\\/]+/g, "_"));
-  return { boardDir, file: path.join(boardDir, "board.jsonl"), top: path.resolve(top), branch };
+  const boardDir = common ? path.join(common, "agent-board") : plainBoardDir(top);
+  return { boardDir, file: boardFile(boardDir), top: path.resolve(top), branch };
 }
 
 /** Hooks get session_id in their input; CLI calls get it from the env (AGENT_BOARD_SESSION_ID is written by the
@@ -67,36 +71,6 @@ function gitOp(cmd) {
   return { dir: c ? (c[1] ?? c[2] ?? c[3]) : null };
 }
 
-function readEntries(file) {
-  let text = "";
-  try { text = fs.readFileSync(file, "utf8"); } catch { return { entries: [], size: 0 }; }
-  const entries = [];
-  let offset = 0;
-  for (const line of text.split("\n")) {
-    const len = Buffer.byteLength(line, "utf8") + 1;
-    if (line.trim()) { try { entries.push({ ...JSON.parse(line), _end: offset + len }); } catch { /* torn line */ } }
-    offset += len;
-  }
-  return { entries, size: Buffer.byteLength(text, "utf8") };
-}
-
-function append(loc, entry) {
-  fs.mkdirSync(loc.boardDir, { recursive: true });
-  fs.appendFileSync(loc.file, JSON.stringify(entry) + "\n");
-}
-
-/** Claims still in force: not released, not expired. */
-function activeClaims(entries, now = Date.now()) {
-  const claims = new Map();
-  for (const e of entries) {
-    if (e.kind === "claim") claims.set(e.id, e);
-    else if (e.kind === "release") {
-      for (const [id, c] of claims) if (c.sid === e.sid && (e.ids.length === 0 || e.ids.includes(id))) claims.delete(id);
-    }
-  }
-  return [...claims.values()].filter((c) => c.until > now);
-}
-
 const seenPath = (loc, sid) => path.join(loc.boardDir, "seen", `${sid}.json`);
 function loadSeen(loc, sid) {
   try { return JSON.parse(fs.readFileSync(seenPath(loc, sid), "utf8")); } catch { return null; }
@@ -106,23 +80,6 @@ function saveSeen(loc, sid, seen) {
   fs.writeFileSync(seenPath(loc, sid), JSON.stringify(seen));
 }
 
-const hhmm = (t) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-function fmt(e) {
-  if (e.kind === "claim") return `[claim ${e.id}] ${e.who}: ${e.patterns.join(", ")}${e.why ? ` (${e.why})` : ""} until ${hhmm(e.until)}`;
-  if (e.kind === "release") return `[release] ${e.who}: ${e.ids.length ? e.ids.join(", ") : "all claims"}`;
-  return `[note ${hhmm(e.t)}] ${e.who}: ${e.text}`;
-}
-
-// ---- matching ----
-const norm = (p) => { const s = p.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, ""); return WIN ? s.toLowerCase() : s; };
-function globMatch(pattern, rel) {
-  const p = norm(pattern), r = norm(rel);
-  if (!/[*?]/.test(p)) return r === p || r.startsWith(p + "/");
-  const re = p.replace(/[.+^${}()|[\]]/g, "\\$&").replace(/\*\*\/?/g, "\0").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\0/g, ".*");
-  return new RegExp(`^${re}$`).test(r);
-}
-const isResource = (p) => /^[a-z]+:/i.test(p) && !/^[a-z]:[\\/]/i.test(p);
-
 /** Which of the others' claims does this tool call touch? Returns [{claim, target}] */
 function clashes(toolName, input, loc, others) {
   const found = [];
@@ -130,8 +87,7 @@ function clashes(toolName, input, loc, others) {
   if (file) {
     const rel = path.relative(loc.top, path.resolve(file));
     if (rel.startsWith("..") || path.isAbsolute(rel)) return found;
-    for (const c of others) for (const p of c.patterns) if (!isResource(p) && globMatch(p, rel)) { found.push({ claim: c, target: rel }); break; }
-    return found;
+    return claimsOn(others, rel).map((claim) => ({ claim, target: rel }));
   }
   const cmd = input.command;
   if (gitOp(cmd)) {
@@ -258,8 +214,7 @@ function cli(args) {
     const why = flag("--why"), ttl = parseTtl(flag("--ttl"));
     if (!args.length) throw new Error("claim needs at least one path, glob or resource");
     const { entries } = readEntries(loc.file);
-    const mine = new Set(args.map(norm));
-    const overlap = activeClaims(entries, now).filter((c) => c.sid !== sid && c.patterns.some((p) => [...mine].some((m) => globMatch(p, m) || globMatch(m, p))));
+    const overlap = overlapping(activeClaims(entries, now).filter((c) => c.sid !== sid), args);
     const id = crypto.randomBytes(3).toString("hex");
     append(loc, { t: now, kind: "claim", id, sid, who, patterns: args, why, until: now + ttl });
     console.log(`claimed ${id}: ${args.join(", ")} until ${hhmm(now + ttl)}`);

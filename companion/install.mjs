@@ -7,6 +7,8 @@
  *   node companion/install.mjs stop       stop the running copy
  *   node companion/install.mjs uninstall  stop, unpair, remove the sign-in entry and the folders
  *   node companion/install.mjs allow-shell, deny-shell  let cloud sessions run commands here, or stop that
+ *   node companion/install.mjs allow-folder <folder> [--except <name>]...  let them read and change files in it
+ *   node companion/install.mjs remove-folder <folder>  stop that
  *
  * The copy goes to %USERPROFILE%\.gaxia-rbx-tools\<version>, and the sign-in entry is the
  * value GaxiaRbxCompanion under HKCU\Software\Microsoft\Windows\CurrentVersion\Run.
@@ -21,6 +23,7 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { askPipe, defaultPipeName, isEntry } from "./main.mjs";
 import { createPairing } from "./pairing.mjs";
+import { createFolders } from "./folders.mjs";
 import { openSettings } from "./settings.mjs";
 import { SHELL_MARK } from "./shell.mjs";
 
@@ -431,7 +434,7 @@ export async function uninstall(options = {}) {
   }
   entry.remove();
   rm(join(home, INSTALL_DIR));
-  log("uninstalled; the logs stay in %LOCALAPPDATA%\\Roblox-MCP (shell.log has the commands of cloud sessions)");
+  log("uninstalled; the logs stay in %LOCALAPPDATA%\\Roblox-MCP (shell.log has the commands of cloud sessions, files.log the files, file-backups the old text of those they changed)");
 }
 
 const SHELL_WARNING = `
@@ -492,9 +495,73 @@ export async function denyShell(options = {}) {
   log("shell access is off");
 }
 
-async function main(command) {
+const FOLDER_WARNING = ({ path, except }) => `
+Cloud Claude sessions of the paired account will be able to read and change the files in
+  ${path}${except.length > 0 ? `\nbut not in\n  ${except.join("\n  ")}` : ""}
+without a question each time. They can't delete, and the old text is kept before each change
+(%LOCALAPPDATA%\\Roblox-MCP\\file-backups). Every file they open is written to files.log beside it.
+ - Files with names like passwords or keys are refused, but a key inside an ordinary file is not noticed.
+ - Code they change runs when you or a program run it.
+ - While shell access is on, commands still reach the whole PC.
+Stop it with remove-folder.
+
+แชต Claude บน cloud ของบัญชีที่จับคู่ไว้จะอ่านและแก้ไฟล์ในโฟลเดอร์ข้างบนได้โดยไม่ถามทีละครั้ง
+ - ลบไฟล์ไม่ได้ และเก็บสำเนาเดิมไว้ก่อนแก้ทุกครั้ง
+ - ไฟล์ที่ชื่อเหมือนรหัสผ่านหรือ key ถูกกันไว้ แต่ key ที่อยู่ในไฟล์ธรรมดาจะไม่ถูกกัน
+ - โค้ดที่ถูกแก้จะทำงานเมื่อคุณหรือโปรแกรมอื่นรันมัน
+ - ถ้าเปิด shell อยู่ คำสั่ง shell ยังเข้าถึงได้ทั้งเครื่อง
+`;
+
+/** `args` of allow-folder: { folder, except }. */
+export function folderArgs(args) {
+  const rest = [...args];
+  const except = [];
+  let folder;
+  while (rest.length > 0) {
+    const arg = rest.shift();
+    if (arg === "--except" && rest.length > 0) except.push(rest.shift());
+    else if (folder === undefined && !arg.startsWith("--")) folder = arg;
+    else throw new Error("usage: node companion/install.mjs allow-folder \"C:\\dev\\Roblox\" --except private");
+  }
+  if (folder === undefined) throw new Error("allow-folder needs a folder, such as \"C:\\dev\\Roblox\".");
+  return { folder, except };
+}
+
+const listed = (folders) => (folders.length > 0
+  ? `cloud sessions may use: ${folders.map((f) => `${f.path}${f.except.length > 0 ? ` (not ${f.except.join(", ")})` : ""}`).join("; ")}`
+  : "cloud sessions may use no folder");
+
+/** Lets cloud sessions use a folder, once the person at the PC typed yes. */
+export async function allowFolder(args, options = {}) {
+  const { ask, log, person = askPerson } = { ...defaults(options), ...options };
+  const wanted = folderArgs(args);
+  const status = await readStatus(ask);
+  if (!status) throw new Error("The companion isn't running. Install or start it first. Nothing changed.");
+  if (status.folders === undefined) throw new Error("The running companion is too old for this. Run install first.");
+  const { would, error: refused } = parsed(await ask(`allow-folder ${JSON.stringify({ ...wanted, check: true })}`));
+  if (!would) throw new Error(refused ?? "The companion didn't answer. Nothing changed.");
+  log(FOLDER_WARNING(would));
+  const typed = await person("Type yes to allow it / พิมพ์ yes เพื่ออนุญาต: ");
+  if (typed === null) throw new Error("allow-folder needs a person at a real console: open PowerShell and run it there. Nothing changed.");
+  if (typed.trim().toLowerCase() !== "yes") return log("Nothing changed.");
+  const { folders, error } = parsed(await ask(`allow-folder ${JSON.stringify(wanted)}`));
+  if (!folders) throw new Error(error ?? "The companion didn't confirm. Check with status.");
+  log(listed(folders));
+}
+
+/** Takes a folder off the list; with no companion running it changes the file itself. */
+export async function removeFolder(args, options = {}) {
+  const { ask, log, settings = openSettings() } = { ...defaults(options), ...options };
+  const { folder } = folderArgs(args);
+  const line = await ask(`remove-folder ${JSON.stringify({ folder })}`);
+  const { folders, error } = line === null ? { folders: createFolders({ settings }).remove(folder), error: "This folder isn't on the list." } : parsed(line);
+  if (!folders) throw new Error(error ?? "The companion didn't confirm. Check with status.");
+  log(listed(folders));
+}
+
+async function main(command, args) {
   // They stop the companion, which ends its commands: this one halfway, with the PC left offline.
-  if (process.env[SHELL_MARK] && ["install", "stop", "uninstall", "allow-shell"].includes(command)) {
+  if (process.env[SHELL_MARK] && ["install", "stop", "uninstall", "allow-shell", "allow-folder"].includes(command)) {
     throw new Error(`${command} can't run from a cloud session's shell command: the person at the PC runs it in PowerShell. Nothing changed.`);
   }
   if (process.platform !== "win32") throw new Error("The companion installs on Windows only.");
@@ -504,17 +571,19 @@ async function main(command) {
   if (command === "stop") return log((await stopRunning({ ask, now, sleep })) ? "stopped" : "not running");
   if (command === "allow-shell") return allowShell();
   if (command === "deny-shell") return denyShell();
+  if (command === "allow-folder") return allowFolder(args);
+  if (command === "remove-folder") return removeFolder(args);
   if (command === "status") {
     const status = await readStatus(ask);
     log(status ? JSON.stringify(status) : "not running");
     return log(`starts at sign-in: ${entry.get() ?? "no"}`);
   }
-  throw new Error("usage: node companion/install.mjs install|status|stop|uninstall|allow-shell|deny-shell");
+  throw new Error("usage: node companion/install.mjs install|status|stop|uninstall|allow-shell|deny-shell|allow-folder|remove-folder");
 }
 
 if (isEntry(process.argv[1], import.meta.url)) {
   try {
-    await main(process.argv[2]);
+    await main(process.argv[2], process.argv.slice(3));
   } catch (e) {
     console.error(e.message);
     process.exitCode = 1;

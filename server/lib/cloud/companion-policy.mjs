@@ -47,6 +47,7 @@ export const POLICY = Object.freeze({
   },
   shell: { shell: ok("run", "output", "stop", "picture") }, // the companion itself refuses it until allow-shell on the PC
   windows: { studio: ok("open", "close", "windows") }, // companion/windows.mjs: names an uploaded file, never a path
+  files: { files: ok("list", "read", "search", "write", "edit", "fetch"), board: ok("read", "claim", "release", "note") }, // companion/folders.mjs checks each path
 });
 
 const MESSAGES = {
