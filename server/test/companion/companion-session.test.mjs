@@ -370,6 +370,7 @@ async function rawSession(cloud) {
   assert.equal(answerIn(await first.text()).id, 1);
   await send({ method: "notifications/initialized" }, session);
   return {
+    send: (message) => send(message, session),
     notify: (method, params) => send({ method, params }, session),
     call: async (id, name, args) => answerIn(await (await send({ id, method: "tools/call", params: { name, arguments: args } }, session)).text()),
   };
@@ -408,6 +409,24 @@ test("a cancel stops the call it names, and none when two calls have that id", a
   for (const { finish } of waiting) finish();
   assert.deepEqual((await Promise.all(twins)).map(({ result }) => json(result).did), ["a", "b"]);
   await single;
+});
+
+test("one call after another with the same id: every cancel stops its own, also after a refused request", async (t) => {
+  const stopped = [], started = [];
+  const { cloud } = await paired(t, { serve: ({ arguments: { command } }, _child, signal) => new Promise((resolve) => {
+    started.push(command);
+    signal.addEventListener("abort", () => { stopped.push(command); resolve(textResult({})); });
+  }) });
+  const { call, notify, send } = await rawSession(cloud);
+  const again = await send({ id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "raw", version: "1" } } });
+  assert.equal(again.status, 400);
+  for (const command of ["a", "b", "c"]) {
+    call(1, "shell", { action: "run", command }).catch(() => {}); // a cancelled call gets no answer
+    await until(() => started.includes(command), `the start of ${command}`);
+    await notify("notifications/cancelled", { requestId: 1 });
+    await until(() => stopped.includes(command), `the stop of ${command}`);
+  }
+  assert.deepEqual(stopped, ["a", "b", "c"]);
 });
 
 test("a chat that still names its PC after the last one was unpaired hears of the other tools", async (t) => {

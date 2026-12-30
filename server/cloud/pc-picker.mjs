@@ -20,7 +20,7 @@ export function withPc(tools) {
 const quoted = (devices) => devices.map(({ name }) => `"${name}"`).join(", ");
 const answer = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }], ...(value.code && { isError: true }) });
 // As the store compares them: no two of an account's companions have the same.
-const nameKey = (name) => String(name).normalize("NFC").replace(/\s+/g, " ").trim().toLowerCase();
+const nameKey = (name) => String(name).trim().toLowerCase();
 
 /** The device called `name`: spelled exactly so, or the only one when case is ignored. */
 function find(devices, name) {
@@ -72,7 +72,7 @@ export function createPcPicker({ companions, relay, openSession }) {
   /** The PC is off: name the others, which the chat may only go to if the user wants that. */
   function nameOthers(result, pc, devices) {
     const others = devices.filter((device) => device.id !== pc.id && online(device));
-    if (!result.isError || others.length === 0) return result;
+    if (!result.isError || online(pc) || others.length === 0) return result;
     let info;
     try { info = JSON.parse(result.content[0].text); } catch { return result; }
     if (info?.code !== "COMPANION_OFFLINE") return result;

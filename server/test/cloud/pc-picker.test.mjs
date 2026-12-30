@@ -98,6 +98,12 @@ test("two names that JavaScript folds to one: each call goes to the PC it spells
   assert.equal((await a.status("Οδος")).code, "PC_UNKNOWN", "either could be meant");
 });
 
+test("names from before the server tidied spaces are told apart", async () => {
+  const a = account(["My  PC", "My PC"]);
+  assert.equal((await a.status("my pc")).on, "My PC");
+  assert.equal((await a.status("my  pc")).on, "My  PC");
+});
+
 test("a pick says whether the account has a companion, a refused one too", async () => {
   const a = account(["Home"]);
   const picked = (args) => a.picker.pick({ params: { name: "studio", arguments: args } });
@@ -124,6 +130,10 @@ test("its PC is off: the answer names the others that are on", async () => {
   assert.equal(answer.error, 'Home is off. "Notebook" is on: ask the user before this chat goes on there.');
   a.turnOff("Notebook");
   assert.equal((await a.status("Home")).error, "Home is off.");
+
+  const busy = account(["Home", "Notebook"]); // the relay's answer for a full queue has that code too
+  busy.state.answer = a.state.answer;
+  assert.equal((await busy.status("Home")).error, "Home is off.", "it is on: no reason to move");
 });
 
 test("a call that waited while the MCP session ended leaves no open session", async () => {
