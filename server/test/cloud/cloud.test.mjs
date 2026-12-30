@@ -384,7 +384,7 @@ test("cloud pairing start is rate limited per address", async (t) => {
   assert.equal(last.status, 429);
 });
 
-// ── device kinds: a companion is paired like a Studio, but only one is active per account ──
+// ── device kinds: a companion is paired like a Studio; an account's companions each have a name of their own ──
 
 async function startPair(base, kind) {
   return (await fetch(`${base}/studio/pair/start`, { method: "POST", body: JSON.stringify({ label: "My PC", ...(kind ? { kind } : {}) }) })).json();
@@ -409,46 +409,75 @@ test("cloud devices: a companion pairing is kept as kind companion, a Studio one
   assert.equal((await approve(b, base, plain, "Studio B")).status, 200, "a second Studio needs no confirmation");
   assert.equal((await store.deviceByToken(sha256Hex(c.token))).kind, "companion");
   assert.equal((await store.deviceByToken(sha256Hex(s.token))).kind, "studio");
-  assert.deepEqual(await store.companionOf(OWNER), { id: (await store.deviceByToken(sha256Hex(c.token))).id, name: "Home PC" });
+  assert.deepEqual(await store.companionsOf(OWNER), [{ id: (await store.deviceByToken(sha256Hex(c.token))).id, name: "Home PC" }]);
   assert.deepEqual((await store.listDevices(OWNER)).map((d) => d.kind).sort(), ["companion", "studio", "studio"]);
   const status = await (await fetch(`${base}/studio/pair/status`, { headers: { "x-mcp-token": c.token } })).json();
   assert.deepEqual(status, { status: "paired", device: { name: "Home PC" } });
 });
 
-test("cloud devices: a second companion asks first; the code stays usable; replace swaps them", async (t) => {
+test("cloud devices: a second PC pairs next to the first, which keeps working", async (t) => {
+  const { base, store } = await startCloud(t);
+  const b = browser(base);
+  await b.signIn();
+  const first = await startPair(base, "companion");
+  const alone = await (await approve(b, base, first, "Home PC")).text();
+  const second = await startPair(base, "companion");
+  const res = await approve(b, base, second, "Notebook");
+  assert.equal(res.status, 200);
+  const hint = "มีคอมที่จับคู่ไว้ 2 เครื่อง";
+  const done = await res.text();
+  assert.ok(done.includes(hint), "the page says that a chat picks its PC");
+  assert.ok(done.includes("ลบชื่อเดิมได้ที่หน้าแรก"), "and what to do with this PC's older pairing");
+  assert.ok(!alone.includes("มีคอมที่จับคู่ไว้"));
+  assert.deepEqual((await store.companionsOf(OWNER)).map((d) => d.name), ["Home PC", "Notebook"]);
+  for (const { token } of [first, second]) assert.ok(await store.deviceByToken(sha256Hex(token)));
+  assert.ok(!store.audit.some((row) => row.kind === "revoke_device"));
+  const other = await store.companionsOf("someone else");
+  assert.deepEqual(other, []);
+});
+
+test("cloud devices: a name in use asks first; the code stays usable; replace swaps only that PC", async (t) => {
   const { base, store } = await startCloud(t);
   const b = browser(base);
   await b.signIn();
   const first = await startPair(base, "companion");
   assert.equal((await approve(b, base, first, "Old <PC>")).status, 200);
+  const notebook = await startPair(base, "companion");
+  assert.equal((await approve(b, base, notebook, "Notebook")).status, 200);
   const second = await startPair(base, "companion");
-  const refused = await approve(b, base, second, "New PC");
+  const refused = await approve(b, base, second, "OLD\u200b\u00a0 <pc>");
   assert.equal(refused.status, 400);
   const page = await refused.text();
-  assert.ok(page.includes("คอมเครื่อง &quot;Old &lt;PC&gt;&quot; ใช้อยู่ จับคู่เครื่องนี้แทนไหม"), "the old name is escaped");
-  assert.ok(page.includes('name="replace"'));
-  assert.ok(page.includes(`value="${second.code}"`) && page.includes('value="New PC"'), "the typed code and name come back");
+  assert.ok(page.includes("มีคอมชื่อ &quot;Old &lt;PC&gt;&quot; จับคู่อยู่แล้ว"), "the old name is escaped");
+  const [oldPc, notebookPc] = await store.companionsOf(OWNER);
+  assert.ok(page.includes(`name="replace" value="${oldPc.id}"`));
+  assert.ok(page.includes(`value="${second.code}"`) && page.includes('value="OLD &lt;pc&gt;"'), "the typed code and name come back");
   assert.equal((await store.deviceByToken(sha256Hex(first.token))).name, "Old <PC>", "the first one still works");
   assert.equal((await store.deviceByToken(sha256Hex(second.token))), null);
   assert.equal((await store.pendingByCode(sha256Hex(second.code), Date.now())).kind, "companion", "the code was not used up");
-  const ok = await approve(b, base, second, "New PC", { replace: "1" });
+  const renamed = await approve(b, base, second, "Notebook", { replace: oldPc.id });
+  assert.equal(renamed.status, 400, "the box was about the other PC");
+  assert.ok((await renamed.text()).includes(`name="replace" value="${notebookPc.id}"`));
+  assert.equal((await store.companionsOf(OWNER)).length, 2);
+  const ok = await approve(b, base, second, "OLD <pc>", { replace: oldPc.id });
   assert.equal(ok.status, 200);
   assert.equal((await store.deviceByToken(sha256Hex(first.token))), null);
-  assert.equal((await store.companionOf(OWNER)).name, "New PC");
-  assert.equal((await store.listDevices(OWNER)).length, 1);
+  assert.deepEqual((await store.companionsOf(OWNER)).map((d) => d.name), ["Notebook", "OLD <pc>"]);
+  assert.ok(await store.deviceByToken(sha256Hex(notebook.token)));
   const old = await fetch(`${base}/poll`, { headers: { "x-mcp-token": first.token, "x-studio-id": "aaaaaaaa-1111" } });
   assert.equal(old.status, 401);
   const now = await fetch(`${base}/poll`, { headers: { "x-mcp-token": second.token, "x-studio-id": "bbbbbbbb-2222" } });
   assert.equal(now.status, 200);
 });
 
-test("cloud devices: replace on a first companion changes nothing; a wrong code answers the same for any kind", async (t) => {
+test("cloud devices: replace with a new name changes nothing; a wrong code answers the same for any kind", async (t) => {
   const { base, store } = await startCloud(t);
   const b = browser(base);
   await b.signIn();
   const first = await startPair(base, "companion");
   assert.equal((await approve(b, base, first, "PC", { replace: "1" })).status, 200);
-  assert.equal((await store.listDevices(OWNER)).length, 1);
+  assert.equal((await approve(b, base, await startPair(base, "companion"), "PC 2", { replace: "1" })).status, 200);
+  assert.equal((await store.listDevices(OWNER)).length, 2);
   const csrf = csrfIn(await (await b.go("/pair")).text());
   const wrong = await b.post("/pair", { csrf, code: "ABCDEFGH", name: "X", replace: "1" });
   const studioWrong = await b.post("/pair", { csrf, code: "ABCDEFGH", name: "X" });
@@ -472,9 +501,9 @@ test("cloud devices: the pair page and the home page say which kind it is; both 
   await approve(b, base, s, "Studio A");
   const home = await (await b.go("/")).text();
   assert.equal(home.split("ตัวกลางบนคอม").length - 1, 1, "one row is the companion");
-  const dev = await store.companionOf(OWNER);
+  const [dev] = await store.companionsOf(OWNER);
   const res = await b.post("/devices/revoke", { csrf: csrfIn(home), id: dev.id });
   assert.equal(res.status, 302);
-  assert.equal(await store.companionOf(OWNER), null);
+  assert.deepEqual(await store.companionsOf(OWNER), []);
   assert.equal((await store.listDevices(OWNER)).length, 1);
 });

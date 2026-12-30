@@ -31,6 +31,8 @@ const MAX_NAME_CHARS = 200; // the companion takes no longer name
 const MAX_TEXT_CHARS = 300;
 
 const LISTED = [...withWindowActions(allowedTools(TOOLS, "roblox")), ...allowedTools(BLENDER_TOOLS, "blender"), ...allowedTools(SHELL_TOOLS, "shell")];
+/** What a session may use, from this server's own definitions: the PC isn't asked. */
+export { LISTED as companionTools };
 const SINCE = { shell: "8.13.0", windows: "8.20.0" }; // an older companion ignores such a channel, and the caller would wait a minute
 
 const CHECK = { windows: "studio windows", blender: "Blender (blender_scene list)", shell: "shell output without an id, which lists the commands since a given time, and for one from before it what the command changed," };
@@ -82,7 +84,9 @@ export function createCompanionSession({ relay, deviceId, deviceName, server, se
     const name = (server.getClientVersion()?.name ?? "Claude").slice(0, MAX_NAME_CHARS);
     const client = new Client({ name, version: SERVER_VERSION }, { capabilities: elicitation ? { elicitation } : {} });
     if (elicitation) {
-      client.setRequestHandler(ElicitRequestSchema, ({ params }, { signal }) => server.elicitInput(params, { signal, timeout: ELICIT_TIMEOUT_MS }));
+      client.setRequestHandler(ElicitRequestSchema, ({ params }, { signal }) =>
+        // The user may be asked by two PCs at once.
+        server.elicitInput({ ...params, message: `${deviceName}: ${params.message}` }, { signal, timeout: ELICIT_TIMEOUT_MS }));
     }
     const channel = relay.open(deviceId, { session: `${session}-${++channels}`, identity: session, server: serverName, client: name });
     const opened = { client, ready: client.connect(channel) };
@@ -169,9 +173,6 @@ export function createCompanionSession({ relay, deviceId, deviceName, server, se
   }
 
   return {
-    /** What a session may use, from this server's own definitions: the PC isn't asked. */
-    tools: () => LISTED,
-
     /** One tools/call. When `signal` aborts, the call is cancelled on the PC too. */
     async callTool({ params }, { signal } = {}) {
       let sent = false;
