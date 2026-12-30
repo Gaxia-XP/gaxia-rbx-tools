@@ -315,8 +315,9 @@ test("pairing the same PC again ends the old one's calls and the next goes to th
   const { heard, status } = await connect(t, cloud);
   const running = status();
   await until(() => children[0]?.calls.length === 1, "the call");
+  const [old] = await cloud.store.companionsOf(OWNER);
   const start = await (await fetch(`${cloud.base}/studio/pair/start`, { method: "POST", body: JSON.stringify({ kind: "companion" }) })).json();
-  assert.equal((await post(cloud, "/pair", { code: start.code, name: "Home PC", replace: "1" })).status, 200);
+  assert.equal((await post(cloud, "/pair", { code: start.code, name: "Home PC", replace: old.id })).status, 200);
   assertError(await running, "OUTCOME_UNKNOWN");
   const [{ id }, ...others] = await cloud.store.companionsOf(OWNER);
   assert.deepEqual(others, []);
@@ -365,19 +366,21 @@ test("moving a chat leaves the call that runs on the first PC alone; the chat's 
   await until(() => home.children[0].stopped && notebook.children[0].stopped, "both children's end");
 });
 
-test("one of two PCs on: picked with a word about it once the cloud has settled, and the PC's own is first", async (t) => {
-  const clock = { ahead: 0 };
-  const cloud = await startCloud(t, { clock });
-  await pair(cloud, "companion", "Home PC");
-  const device = await pair(cloud, "companion", "Notebook");
-  await startPc(t, cloud, device);
-  const { status } = await connect(t, cloud);
-  assert.equal(json(await status()).code, "PC_NOT_CHOSEN", "Home PC may only not have been heard yet");
-  clock.ahead = 46_000;
-  await until(() => cloud.app.companionRelay.online(device.id), "the next poll");
-  const result = await status();
-  assert.equal(json(result).did, "studio");
-  assert.match(result.content.at(-1).text, /"Notebook", the only one of the 2 paired PCs that is on/);
+test("a chat whose session ended runs nothing on another PC because its own is off now", async (t) => {
+  const cloud = await startCloud(t);
+  const home = await startPc(t, cloud, await pair(cloud, "companion", "Home PC"));
+  const notebook = await startPc(t, cloud, await pair(cloud, "companion", "Notebook"));
+  const before = await connect(t, cloud);
+  await before.call("studio", { action: "use_pc", pc: "Home PC" });
+  await before.call("shell", { action: "run", command: "dir" });
+  assert.equal(home.children.length, 1);
+  await before.client.transport.terminateSession();
+  await home.link.stop();
+  await until(() => [...cloud.app.companionRelay.links.values()].filter((l) => l.parked).length === 1, "Home PC to go quiet");
+  const after = await connect(t, cloud);
+  const answer = json(await after.call("shell", { action: "run", command: "del x" }));
+  assert.equal(answer.code, "PC_NOT_CHOSEN");
+  assert.deepEqual(notebook.children, []);
 });
 
 test("the audit names the choice and the PC, not what the client sent", async (t) => {

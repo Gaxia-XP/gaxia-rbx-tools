@@ -1,13 +1,11 @@
 /**
  * server/cloud/pc-picker.mjs
  * Which of the account's PCs one cloud chat (one MCP session) works on. An account can
- * have several companions; a call goes to exactly one:
- *   one paired         that one
- *   one of several on  that one, and the result says so
- *   several on         none (PC_NOT_CHOSEN) until the chat picks with studio use_pc
- * Once a chat has worked on a PC it stays there: never moved because that PC is off or was
- * unpaired, since what it does next (a delete, a shell command) was meant for that PC.
- * The choice is in memory: a chat whose MCP session ended picks again.
+ * have several companions; a call goes to exactly one. With one paired it is that one. With
+ * several, nothing runs (PC_NOT_CHOSEN) until the chat picks with studio use_pc, also when
+ * only one is on: the choice is in memory, so this may be a chat whose MCP session ended,
+ * and what it does next (a delete, a shell command) may be meant for a PC that is off now.
+ * For the same reason a chat that worked on a PC is never moved when that is off or unpaired.
  */
 
 const quoted = (devices) => devices.map(({ name }) => `"${name}"`).join(", ");
@@ -18,12 +16,12 @@ const nameKey = (name) => String(name).trim().toLowerCase();
 /**
  * `companions()` resolves to the account's companions, { id, name } each. `openSession(device)`
  * makes the companion session (companion-session.mjs) that runs this chat's calls there.
- * `settling()`: the cloud started a moment ago, so a PC that is on may not have been heard yet.
  */
-export function createPcPicker({ companions, relay, openSession, settling }) {
+export function createPcPicker({ companions, relay, openSession }) {
   const sessions = new Map(); // device id -> this chat's session there
   let current = null; // the PC this chat works on
   let lost = null; // the name of the one it worked on, once that is unpaired
+  let several = false; // the account had more than one while this chat ran
   let turn = Promise.resolve();
   let closed = false;
 
@@ -43,23 +41,32 @@ export function createPcPicker({ companions, relay, openSession, settling }) {
         lost = current.name;
         current = null;
       }
+      if (devices.length > 1) several = true;
       return work(devices);
     });
     return turn;
   }
 
   function notChosen(devices) {
-    const why = lost === null
-      ? `This account has ${devices.length} paired PCs and this chat hasn't picked one; nothing ran.`
-      : `The PC "${lost}" that this chat worked on isn't paired any more; nothing ran.`;
+    const on = devices.filter(online);
+    const use = 'studio with action "use_pc" and pc "<its name>"';
+    let error;
+    if (lost !== null) {
+      error = `The PC "${lost}" that this chat worked on isn't paired any more; nothing ran. Ask the user how to go on: the work so far is on that PC. `
+        + (devices.length > 0 ? `Once they name another PC, call ${use}.` : "They can pair it again under the same name, or start a new chat.");
+    } else if (on.length === 1) {
+      error = `This chat hasn't picked one of the account's ${devices.length} PCs; nothing ran. Only "${on[0].name}" is on. If this chat worked on another one before, stop and tell the user. If not, call ${use}, tell the user which PC you use, and send this call again.`;
+    } else {
+      error = `This chat hasn't picked one of the account's ${devices.length} PCs; nothing ran. If it worked on one of them before, pick the one it used last. If not, ask the user which. Then call ${use}.`;
+    }
     return answer({
-      error: `${why} If this chat worked on one of these before, pick that one again; otherwise ask the user which. Then call studio with action "use_pc" and pc "<its name>".`,
+      error: `${error} A subagent doesn't pick: it reports this to the main session.`,
       code: "PC_NOT_CHOSEN",
       pcs: devices.map((device) => ({ name: device.name, online: online(device) })),
     });
   }
 
-  /** Where a call goes: { pc, note? }, or { refused } with the result to give. */
+  /** Where a call goes: { pc }, or { refused } with the result to give. */
   function choose(devices) {
     if (!current && lost !== null) {
       current = named(devices, lost) ?? null; // paired again
@@ -75,12 +82,7 @@ export function createPcPicker({ companions, relay, openSession, settling }) {
     if (on.length === 0) {
       return { refused: answer({ error: `None of this account's PCs is on: ${quoted(devices)}. Nothing ran. Turn one on and sign in to Windows; the companion starts by itself.`, code: "COMPANION_OFFLINE" }) };
     }
-    if (on.length > 1 || settling()) return { refused: notChosen(devices) };
-    [current] = on;
-    return {
-      pc: current,
-      note: `This chat now works on the PC "${current.name}", the only one of the ${devices.length} paired PCs that is on. If it worked on another PC before, stop and tell the user. studio use_pc changes it.`,
-    };
+    return { refused: notChosen(devices) };
   }
 
   function list(devices) {
@@ -124,28 +126,23 @@ export function createPcPicker({ companions, relay, openSession, settling }) {
 
     /**
      * Where one tools/call goes: { pc?, run(options) }, or null when the account has no
-     * companion. `run` resolves to the call's result; a choice or a refusal is made already.
+     * companion (and none that this chat could be meant for). `run` resolves to the call's result; a choice or a refusal is made already.
      */
     pick({ params }) {
       const { name, arguments: args } = params;
       const action = name === "studio" ? args?.action : undefined;
       const given = ({ pc, result }) => ({ pc, run: async () => result });
       return withDevices((devices) => {
-        if (devices.length === 0) return null;
+        // The directly paired Studio may be on another PC still. With one PC that has always been the way on.
+        if (devices.length === 0) return several && lost !== null ? given({ result: notChosen(devices) }) : null;
         if (action === "pcs") return given({ result: list(devices) });
         if (action === "use_pc") return given(use(devices, args.pc));
-        const { pc, note, refused } = choose(devices);
+        const { pc, refused } = choose(devices);
         if (refused) return given({ result: refused });
         if (!sessions.has(pc.id)) sessions.set(pc.id, openSession(pc));
         const session = sessions.get(pc.id);
         if (closed) session.close(); // the chat ended while this waited: nothing runs
-        return {
-          pc,
-          async run(options) {
-            const result = nameOthers(await session.callTool({ params }, options), pc, devices);
-            return note ? { ...result, content: [...result.content, { type: "text", text: note }] } : result;
-          },
-        };
+        return { pc, run: async (options) => nameOthers(await session.callTool({ params }, options), pc, devices) };
       });
     },
 

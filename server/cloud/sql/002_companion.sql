@@ -10,8 +10,4 @@ alter table rbx_cloud.plugin_devices
 alter table rbx_cloud.pair_requests
   add column if not exists kind text not null default 'studio' check (kind in ('studio', 'companion'));
 
--- At most one active companion per account.
-create unique index if not exists plugin_devices_one_companion
-  on rbx_cloud.plugin_devices(user_id) where kind = 'companion' and revoked_at is null;
-
 commit;

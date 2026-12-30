@@ -90,7 +90,7 @@ export async function createPostgresStore(databaseUrl) {
       return r ? { label: r.label, kind: r.kind } : null;
     },
     // See store-memory.mjs. One transaction; a race on the companion-name index comes back as a conflict.
-    async approvePending(codeHash, userId, name, now, { replace = false } = {}) {
+    async approvePending(codeHash, userId, name, now, { replace } = {}) {
       try {
         return await sql.begin(async (tx) => {
           const [p] = await tx`select token_hash, expires_at, kind from rbx_cloud.pair_requests
@@ -105,7 +105,7 @@ export async function createPostgresStore(databaseUrl) {
             const [old] = await tx`select id, name from rbx_cloud.plugin_devices
                                    where user_id = ${userId} and kind = 'companion' and revoked_at is null
                                      and lower(name) = lower(${name}) for update`;
-            if (old && !replace) return { conflict: { id: old.id, name: old.name } };
+            if (old && old.id !== replace) return { conflict: { id: old.id, name: old.name } };
             if (old) {
               await tx`update rbx_cloud.plugin_devices set revoked_at = ${ts(now)} where id = ${old.id}`;
               replaced = old.id;

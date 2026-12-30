@@ -173,9 +173,8 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 
 The user's account can have several PCs. Only a cloud session that goes through the companion has these `studio` actions.
 
-- `PC_NOT_CHOSEN`: several are on and this chat hasn't picked one; nothing ran. If you already worked on one in this chat, pick it again. Otherwise ask the user which, then `studio use_pc pc:"<its name>"`. `studio pcs` lists them.
-- `use_pc` moves the whole chat, subagents included, and every tool: Studio, Blender and `shell`. A subagent never calls it. The other PC has its own Studio windows and files: start again with `studio status`, and upload a place file again.
-- A result that says "This chat now works on the PC …" picked the only one that is on. If you worked on another PC before, stop and tell the user.
+- `PC_NOT_CHOSEN`: this chat has no PC yet, or its PC was unpaired; nothing ran. The error says what to do. If this chat worked on a PC before, go back to that one; if that one is off or gone, stop and ask the user. A new chat with only one PC on picks that one and tells the user; with several on, ask which. Then `studio use_pc pc:"<its name>"`. `studio pcs` lists them.
+- `use_pc` moves the whole chat, subagents included, and every tool: Studio, Blender and `shell`. A subagent never calls it; it reports `PC_NOT_CHOSEN` to the main session. The other PC has its own Studio windows and files: start again with `studio status`, and upload a place file again.
 - `COMPANION_OFFLINE` that names other PCs: ask before you move there. The work so far is on the PC that is off.
 
 ### Opening Studio from a cloud session

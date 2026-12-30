@@ -94,16 +94,16 @@ export function createMemoryStore() {
     },
     // The live pairing with this code becomes a device of `userId`; null when there is none.
     // Chats tell an account's companions apart by name. One with a name in use (case aside):
-    // { conflict: { id, name } } and the code stays usable, unless `replace`, which revokes
-    // the old one (its id comes back as `replaced`).
-    async approvePending(codeHash, userId, name, now, { replace = false } = {}) {
+    // { conflict: { id, name } } and the code stays usable, unless `replace` is that
+    // id: then the old one is revoked (its id comes back as `replaced`).
+    async approvePending(codeHash, userId, name, now, { replace } = {}) {
       for (const [tokenHash, p] of pending) {
         if (p.code_hash !== codeHash) continue;
         if (p.expires_at <= now) { pending.delete(tokenHash); return null; }
         let replaced;
         if (p.kind === "companion") {
           const old = companions(userId).find((d) => d.name.toLowerCase() === name.toLowerCase());
-          if (old && !replace) return { conflict: { id: old.id, name: old.name } };
+          if (old && old.id !== replace) return { conflict: { id: old.id, name: old.name } };
           if (old) { old.revoked_at = now; replaced = old.id; }
         }
         pending.delete(tokenHash);

@@ -32,7 +32,6 @@ const PAIR_TTL_MS = 10 * 60_000;
 const CONSENT_MS = 10 * 60_000;
 const MCP_IDLE_MS = 60 * 60_000;
 const TOUCH_MS = 5 * 60_000;
-const SETTLE_MS = 45_000; // after a start, until every companion that is on has polled (it retries within 30 s)
 const MAX_FORM = 8 * 1024;
 const MAX_MCP_BODY = 1024 * 1024;
 const UPLOAD_MS = 5 * 60_000; // for a whole place file
@@ -178,7 +177,6 @@ export function createCloudApp({
       audit(device.user_id, "revoke_device", { by: "companion" }, device.id);
     },
   });
-  const startedAt = now();
   const touchedAt = new Map(); // companion's device id -> last store touch
   const oauth = createOAuthServer({ store, base, now, log });
   const tools = cloudTools();
@@ -320,7 +318,7 @@ export function createCloudApp({
       const again = (error, conflict) => html(res, 400, pairPage({ user, csrf: csrfFor(user.sid), code: typed, name, kind: pend?.kind, conflict, error }));
       if (!code) return again("รหัสต้องเป็นตัวอักษร 8 ตัวจากแถว Cloud ใน Studio"), true;
       if (!name) return again("ตั้งชื่อเครื่องก่อน"), true;
-      const device = await store.approvePending(sha256Hex(code), user.id, name, now(), { replace: form.get("replace") === "1" });
+      const device = await store.approvePending(sha256Hex(code), user.id, name, now(), { replace: form.get("replace") });
       if (!device) return again("รหัสไม่ถูกหรือหมดอายุแล้ว ขอรหัสใหม่ใน Studio"), true;
       if (device.conflict) return again("", device.conflict), true;
       if (device.replaced) {
@@ -445,7 +443,6 @@ export function createCloudApp({
     const id = randomUUID();
     const pcs = createPcPicker({
       relay: companionRelay,
-      settling: () => now() - startedAt < SETTLE_MS,
       companions: () => store.companionsOf(userId).catch((e) => {
         log(`[cloud] companion lookup failed: ${e.message}`);
         throw new Error("the server can't look up this account's devices now; nothing ran, try again");

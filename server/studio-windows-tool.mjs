@@ -37,7 +37,7 @@ Studio windows on the PC:
 • upload: a link to send the place file \`file\` ("arena.rbxl" or .rbxlx, ${WINDOW_LIMITS.fileBytes / 1024 / 1024} MB at most) from your own machine with the \`curl\` it gives; then open with the same \`file\`. For a Rojo project run rojo build first. The window works on a copy: changes don't come back to your file.
 Several PCs on one account:
 • pcs: the paired PCs, which are on, and which one this chat works on.
-• use_pc: work on \`pc\` (its name) from now on: every tool, for this whole chat with its subagents. The user says which PC. PC_NOT_CHOSEN: several are on and this chat hasn't picked one.`;
+• use_pc: work on \`pc\` (its name) from now on: every tool, for this whole chat with its subagents. The user says which PC. PC_NOT_CHOSEN: this chat has no PC yet, or its PC was unpaired; nothing ran. A subagent never calls use_pc: it reports to the main session.`;
 
 /** `tools` with the window actions added to the studio tool. */
 export function withWindowActions(tools) {

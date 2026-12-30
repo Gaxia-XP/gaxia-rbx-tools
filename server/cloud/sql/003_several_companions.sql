@@ -1,6 +1,7 @@
 -- Several companions per account, each with a name of its own. Run it by hand in
 -- Supabase BEFORE deploying the server version that pairs a second PC: until then
--- the index of 002 refuses it. The server version before this one works with it too.
+-- the index that 002 made at first (one companion per account) refuses it. The server
+-- version before this one works with it too.
 -- Safe to run twice.
 
 begin;

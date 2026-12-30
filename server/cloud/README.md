@@ -21,13 +21,12 @@ companion keeps working as before, unless the account has a companion: then the 
 sends that account's sessions to the companion only.
 
 **Several PCs.** An account can pair more than one PC, and each chat works on one of
-them (`pc-picker.mjs`). With one paired, or one of several on, that is the one; in the
-second case the first result says which. With several on, calls answer `PC_NOT_CHOSEN` and
-run nothing until the chat picks one with `studio use_pc`; `studio pcs` lists them. A chat
-stays on its PC: when that is off or unpaired its calls fail, they never move to another PC
-by themselves. The choice lasts as long as the MCP session (an hour without a call, or a
-restart of this server, ends it); then the chat picks again. For 45 seconds after a
-restart it has to pick even with one PC on, since the others may not have been heard yet.
+them (`pc-picker.mjs`). With several paired, calls answer `PC_NOT_CHOSEN` and run nothing
+until the chat picks one with `studio use_pc`; `studio pcs` lists them. When only one is on,
+the answer names it, so the AI can pick it without asking. A chat stays on its PC: when that
+is off or unpaired its calls fail, they never move to another PC by themselves. The choice
+lasts as long as the MCP session (an hour without a call, or a restart of this server, ends
+it); then the chat picks again.
 
 The local server (`server/server.mjs`) is unchanged and still the default.
 Through the companion, a cloud session is one more session of the local broker: it

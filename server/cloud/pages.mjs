@@ -124,7 +124,7 @@ export function pairPage({ user, csrf, code = "", name = "", error = "", kind = 
 <li><span>ใส่รหัส 8 ตัวที่ได้ที่นี่ ภายใน 10 นาที</span></li>`;
   const ask = conflict
     ? `${errNote(`มีคอมชื่อ &quot;${esc(conflict.name)}&quot; จับคู่อยู่แล้ว ถ้าเป็นคนละเครื่อง ตั้งชื่ออื่น`)}
-<label class="check"><input type="checkbox" name="replace" value="1"><span>เป็นเครื่องเดิม ตัด &quot;${esc(conflict.name)}&quot; ที่จับคู่ไว้ แล้วใช้การจับคู่นี้แทน</span></label>`
+<label class="check"><input type="checkbox" name="replace" value="${esc(conflict.id)}"><span>เป็นเครื่องเดิม ตัด &quot;${esc(conflict.name)}&quot; ที่จับคู่ไว้ แล้วใช้การจับคู่นี้แทน</span></label>`
     : "";
   return layout(companion ? "จับคู่คอมเครื่องนี้" : "จับคู่ Studio", `
 <div class="who"><p>ล็อกอินเป็น <b>${esc(user.name)}</b></p></div>

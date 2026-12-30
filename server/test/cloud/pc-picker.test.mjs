@@ -5,13 +5,12 @@ import assert from "node:assert/strict";
 import { createPcPicker } from "../../cloud/pc-picker.mjs";
 
 /** An account with PCs, all on unless in `off`. */
-function account(names, { off = [], settling = false } = {}) {
+function account(names, { off = [] } = {}) {
   const devices = names.map((name) => ({ id: `id-${name}`, name }));
-  const state = { devices, off: new Set(off.map((name) => `id-${name}`)), settling, opened: [], closed: [], ran: [], answer: null };
+  const state = { devices, off: new Set(off.map((name) => `id-${name}`)), opened: [], closed: [], ran: [], answer: null };
   const picker = createPcPicker({
     companions: async () => [...state.devices],
     relay: { online: (id) => (state.off.has(id) ? null : { version: "9.0.0" }) },
-    settling: () => state.settling,
     openSession(device) {
       state.opened.push(device.name);
       return {
@@ -26,8 +25,8 @@ function account(names, { off = [], settling = false } = {}) {
   const call = async (name, args) => {
     const { pc, run } = await picker.pick({ params: { name, arguments: args } });
     const result = await run({});
-    const texts = result.content.map((block) => block.text);
-    return { pc: pc?.name ?? null, isError: result.isError === true, ...JSON.parse(texts[0]), said: texts[1] };
+    assert.equal(result.content.length, 1);
+    return { pc: pc?.name ?? null, isError: result.isError === true, ...JSON.parse(result.content[0].text) };
   };
   return {
     state, picker,
@@ -47,19 +46,23 @@ test("no companion: nothing to pick, the call isn't taken", async () => {
 });
 
 test("one PC: used without a word, also while it is off", async () => {
-  const a = account(["Home"], { off: ["Home"], settling: true });
-  assert.deepEqual([(await a.status()).pc, (await a.status()).said], ["Home", undefined]);
+  const a = account(["Home"], { off: ["Home"] });
+  assert.deepEqual([(await a.status()).pc, (await a.status()).ran], ["Home", "studio"]);
   a.turn("Home", true);
-  assert.equal((await a.status()).said, undefined);
+  assert.equal((await a.status()).pc, "Home");
   assert.deepEqual(a.state.opened, ["Home"]);
 });
 
-test("one of several is on: used, and the first result says so once", async () => {
+test("one of several is on: named, but nothing runs before the chat picks it", async () => {
   const a = account(["Home", "Notebook"], { off: ["Home"] });
-  const first = await a.status();
-  assert.equal(first.pc, "Notebook");
-  assert.match(first.said, /"Notebook".*only one of the 2 paired PCs that is on.*worked on another PC before, stop and tell the user/s);
-  assert.equal((await a.status()).said, undefined);
+  const answers = await Promise.all([a.status(), a.status()]); // calls that come together too
+  for (const answer of answers) {
+    assert.equal(answer.code, "PC_NOT_CHOSEN");
+    assert.match(answer.error, /nothing ran\. Only "Notebook" is on\. If this chat worked on another one before, stop and tell the user\./);
+  }
+  assert.deepEqual(a.state.ran, []);
+  await a.use("Notebook");
+  assert.equal((await a.status()).pc, "Notebook");
 });
 
 test("several are on: nothing runs until the chat picks, then everything runs there", async () => {
@@ -67,7 +70,7 @@ test("several are on: nothing runs until the chat picks, then everything runs th
   const refused = await a.status();
   assert.equal(refused.code, "PC_NOT_CHOSEN");
   assert.equal(refused.isError, true);
-  assert.match(refused.error, /nothing ran.*ask the user which.*"use_pc"/s);
+  assert.match(refused.error, /nothing ran.*the one it used last.*ask the user which.*"use_pc".*subagent doesn't pick/s);
   assert.deepEqual(refused.pcs, [{ name: "Home", online: true }, { name: "Notebook", online: true }]);
   assert.deepEqual([a.state.opened, a.state.ran], [[], []]);
 
@@ -118,16 +121,16 @@ test("a PC that is off can be picked: calls then fail there, never on the one be
   assert.equal((await a.status()).pc, "Notebook");
 });
 
-test("a second PC that comes later doesn't move the chat; one never reached does", async () => {
+test("a second PC that comes later doesn't move the chat", async () => {
   const a = account(["Home"]);
   await a.status();
   a.add("Notebook");
-  assert.deepEqual([(await a.status()).pc, (await a.status()).said], ["Home", undefined]);
+  assert.equal((await a.status()).pc, "Home");
 
   const b = account(["Home"], { off: ["Home"] });
   await b.status();
   b.add("Notebook");
-  assert.equal((await b.status()).pc, "Notebook", "nothing ever ran on Home");
+  assert.equal((await b.status()).code, "PC_NOT_CHOSEN", "nothing ever ran on Home, so the chat has no PC yet");
 });
 
 test("all of several are off", async () => {
@@ -135,15 +138,7 @@ test("all of several are off", async () => {
   const answer = await a.status();
   assert.equal(answer.code, "COMPANION_OFFLINE");
   assert.match(answer.error, /"Home", "Notebook"/);
-  a.turn("Home", true);
-  assert.equal((await a.status()).pc, "Home");
-});
-
-test("just after the cloud started, one PC that is on may only be the first to be heard", async () => {
-  const a = account(["Home", "Notebook"], { off: ["Home"], settling: true });
-  assert.equal((await a.status()).code, "PC_NOT_CHOSEN");
-  a.state.settling = false;
-  assert.equal((await a.status()).pc, "Notebook");
+  assert.deepEqual(a.state.ran, []);
 });
 
 test("its PC is unpaired: the chat never goes on to another by itself", async () => {
@@ -153,10 +148,26 @@ test("its PC is unpaired: the chat never goes on to another by itself", async ()
   a.drop("Home");
   const answer = await a.status();
   assert.equal(answer.code, "PC_NOT_CHOSEN");
-  assert.match(answer.error, /"Home".*isn't paired any more/);
+  assert.match(answer.error, /"Home".*isn't paired any more; nothing ran\. Ask the user/);
+  assert.doesNotMatch(answer.error, /worked on one of them before/);
   assert.deepEqual(a.state.closed, ["Home"]);
   assert.equal((await a.use("Notebook")).ok, true);
   assert.equal((await a.status()).pc, "Notebook");
+});
+
+test("all PCs are unpaired: a chat that had a choice doesn't go on to a directly paired Studio", async () => {
+  const a = account(["Home", "Notebook"]);
+  await a.use("Home");
+  a.drop("Home");
+  a.drop("Notebook");
+  for (let i = 0; i < 2; i++) assert.match((await a.status()).error, /nothing ran.*start a new chat/s);
+  a.add("Home");
+  assert.equal((await a.status()).pc, "Home");
+
+  const one = account(["Home"]);
+  await one.status();
+  one.drop("Home");
+  assert.equal(await one.picker.pick({ params: { name: "studio", arguments: { action: "status" } } }), null, "with one PC it does, as before");
 });
 
 test("its PC is paired again under the same name: the chat goes on there", async () => {
