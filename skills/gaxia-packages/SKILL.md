@@ -21,6 +21,7 @@ Before the first script of a task:
 
 | Name | In an older copy |
 |---|---|
+| `GaxiaServer.Hitbox`, `Gaxia.Hitbox` | both are nil and `GaxiaServer.IsInstalled("Hitbox")` is false: the copy is too old, and picking packages won't add it |
 | `Gaxia.Dash` | the module `DashController` is missing; by hand: `scripting/references/dash.md` |
 | `Gaxia.Effects.ShowWord`, `Gaxia.Effects.ShowLanding` | the call errors (nil) |
 | `Gaxia.Spring.Bouncy` | the call errors (nil); `Spring.new` is there but never overshoots |
