@@ -169,6 +169,16 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 - `asset kit_audit path=<kit>` is read-only, for a kit already in the place (quarantined first): `layout` (where each "Ungroup in X" folder goes), sections of findings (remote code, allow-lists, outbound, obfuscation, notices, instructions, structure, money), the place, pass and product ids it uses as `own`, `foreign` or `unverified`, and a `plan` whose first line is always to rebuild its scripts with the scripter. It pages like `asset scan`. Show the user the plan; the `asset-vetting` skill has the flow.
 - Using `asset search` results by `category`: Model, MeshPart, and Decal go through `asset insert` (a decal returns the `image` id); Audio is never inserted (`audio preview`, then `audio create`); a Video id goes in `VideoFrame.Video`; a FontFamily id goes in a `FontFace` as `{family: "rbxassetid://<id>"}`.
 
+### Several PCs in a cloud session
+
+The user's account can have several PCs. Every tool of a cloud session that goes through the companion takes `pc`, a PC's name; `studio pcs` lists them.
+
+- With several paired, pass the same `pc` in every call of the chat: Studio, Blender and `shell`. The server remembers nothing. Give it to your subagents in their task; a subagent that was given none reports `PC_NOT_CHOSEN` to the main session and doesn't choose.
+- `PC_NOT_CHOSEN`: the call had no `pc`; nothing ran. If this chat ran something before, even without `pc`, name the PC it ran on (`studio status` said which in `companion.device`), and ask the user when you don't know. If it ran nothing yet, ask the user which; when only one is on, use it and tell the user.
+- `PC_UNKNOWN`: no paired PC has that name; nothing ran. If you worked on it before, it was unpaired: stop and ask.
+- `COMPANION_OFFLINE`: that PC is off. Ask before you go on with another: the work so far is on this one.
+- PCs share nothing: after the user moves the chat, start with `studio status` there, and upload a place file again.
+
 ### Opening Studio from a cloud session
 
 Only a cloud session that goes through the companion has these `studio` actions; a local session opens Studio itself.

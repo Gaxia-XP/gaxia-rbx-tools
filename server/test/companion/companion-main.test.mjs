@@ -437,7 +437,7 @@ test("POST /companion/unpair revokes the calling companion only", async (t) => {
   assert.equal(await firstPoll(companion.token, cloud), 200); // its token is now cached
   assert.equal(await companionPost(cloud, "/companion/unpair", companion.token), 200);
   assert.equal(await firstPoll(companion.token, cloud), 401);
-  assert.equal(await cloud.store.companionOf(OWNER), null);
+  assert.deepEqual(await cloud.store.companionsOf(OWNER), []);
   assert.ok(await cloud.store.deviceByToken(sha256Hex(studio.token)), "the Studio stays paired");
   assert.ok(cloud.store.audit.some((row) => row.kind === "revoke_device" && row.device_id === companion.id));
 });
