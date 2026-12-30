@@ -13,7 +13,7 @@ export function createMemoryStore() {
   const codes = new Map();
   const tokens = new Map();
   const devices = new Map();
-  const activeCompanion = (userId) => [...devices.values()].find((d) => d.user_id === userId && d.kind === "companion" && !d.revoked_at);
+  const companions = (userId) => [...devices.values()].filter((d) => d.user_id === userId && d.kind === "companion" && !d.revoked_at);
   const pending = new Map(); // token_hash -> { code_hash, label, expires_at, kind }
   const audit = [];
 
@@ -93,15 +93,16 @@ export function createMemoryStore() {
       return null;
     },
     // The live pairing with this code becomes a device of `userId`; null when there is none.
-    // A companion while another is active: { conflict: { id, name } } and the code stays usable,
-    // unless `replace`, which revokes the old one (its id comes back as `replaced`).
+    // Chats tell an account's companions apart by name. One with a name in use (case aside):
+    // { conflict: { id, name } } and the code stays usable, unless `replace`, which revokes
+    // the old one (its id comes back as `replaced`).
     async approvePending(codeHash, userId, name, now, { replace = false } = {}) {
       for (const [tokenHash, p] of pending) {
         if (p.code_hash !== codeHash) continue;
         if (p.expires_at <= now) { pending.delete(tokenHash); return null; }
         let replaced;
         if (p.kind === "companion") {
-          const old = activeCompanion(userId);
+          const old = companions(userId).find((d) => d.name.toLowerCase() === name.toLowerCase());
           if (old && !replace) return { conflict: { id: old.id, name: old.name } };
           if (old) { old.revoked_at = now; replaced = old.id; }
         }
@@ -118,9 +119,8 @@ export function createMemoryStore() {
       }
       return null;
     },
-    async companionOf(userId) {
-      const d = activeCompanion(userId);
-      return d ? { id: d.id, name: d.name } : null;
+    async companionsOf(userId) {
+      return companions(userId).map((d) => ({ id: d.id, name: d.name }));
     },
     async listDevices(userId) {
       return [...devices.values()]

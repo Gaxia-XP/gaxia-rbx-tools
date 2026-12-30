@@ -123,8 +123,8 @@ export function pairPage({ user, csrf, code = "", name = "", error = "", kind = 
 <li><span>กด <b>Connect</b> ที่แถว <b>Cloud</b> แล้วกด <b>Get a pairing code</b></span></li>
 <li><span>ใส่รหัส 8 ตัวที่ได้ที่นี่ ภายใน 10 นาที</span></li>`;
   const ask = conflict
-    ? `${errNote(`คอมเครื่อง &quot;${esc(conflict.name)}&quot; ใช้อยู่ จับคู่เครื่องนี้แทนไหม`)}
-<label class="check"><input type="checkbox" name="replace" value="1"><span>ตัดคอมเครื่อง &quot;${esc(conflict.name)}&quot; แล้วใช้เครื่องนี้แทน</span></label>`
+    ? `${errNote(`มีคอมชื่อ &quot;${esc(conflict.name)}&quot; จับคู่อยู่แล้ว ถ้าเป็นคนละเครื่อง ตั้งชื่ออื่น`)}
+<label class="check"><input type="checkbox" name="replace" value="1"><span>เป็นเครื่องเดิม ตัด &quot;${esc(conflict.name)}&quot; ที่จับคู่ไว้ แล้วใช้การจับคู่นี้แทน</span></label>`
     : "";
   return layout(companion ? "จับคู่คอมเครื่องนี้" : "จับคู่ Studio", `
 <div class="who"><p>ล็อกอินเป็น <b>${esc(user.name)}</b></p></div>
@@ -137,10 +137,12 @@ ${error ? errNote(esc(error)) : ""}${ask}
 ${HOME}`);
 }
 
-export function pairDonePage({ name, kind = "studio" }) {
+/** `pcs`: how many companions the account has now. */
+export function pairDonePage({ name, kind = "studio", pcs = 1 }) {
   if (kind === "companion") {
     return layout("จับคู่แล้ว", `<div class="card">${okNote(`จับคู่คอมเครื่องนี้แล้ว (${esc(name)})`)}
-<p>กลับไปที่ Studio ได้เลย อีกไม่กี่วินาทีคอมเครื่องนี้จะพร้อมรับคำสั่งจาก AI</p></div>${HOME}`);
+<p>กลับไปที่ Studio ได้เลย อีกไม่กี่วินาทีคอมเครื่องนี้จะพร้อมรับคำสั่งจาก AI</p>
+${pcs > 1 ? `<p>มีคอมที่จับคู่ไว้ ${pcs} เครื่อง บอก AI ในแต่ละแชตได้ว่าจะใช้เครื่องไหน เช่น &quot;ใช้เครื่อง ${esc(name)}&quot;</p>` : ""}</div>${HOME}`);
   }
   // The plugin's island as it looks once it connects, so the person knows what to look for.
   return layout("จับคู่แล้ว", `<div class="card">${okNote(`จับคู่ ${esc(name)} แล้ว`)}

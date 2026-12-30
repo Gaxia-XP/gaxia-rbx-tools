@@ -281,10 +281,10 @@ test("no companion running: COMPANION_OFFLINE, and the next call works once it r
 test("the store fails for a moment: its words stay here, and the next call works", async (t) => {
   const { cloud } = await paired(t);
   const { status } = await connect(t, cloud);
-  const { companionOf } = cloud.store;
-  cloud.store.companionOf = async () => { throw new Error("db.internal refused"); };
+  const { companionsOf } = cloud.store;
+  cloud.store.companionsOf = async () => { throw new Error("db.internal refused"); };
   await assert.rejects(status(), /nothing ran, try again/);
-  cloud.store.companionOf = companionOf;
+  cloud.store.companionsOf = companionsOf;
   assert.equal(json(await status()).did, "studio");
 });
 
@@ -310,19 +310,86 @@ test("revoking ends the call in flight; the next one takes the Studio path", asy
   assert.equal(cloud.app.companionRelay.links.size, 0);
 });
 
-test("pairing another PC in its place ends the old one's calls and the next goes to the new one", async (t) => {
+test("pairing the same PC again ends the old one's calls and the next goes to the new pairing", async (t) => {
   const { children, cloud } = await paired(t, { serve: never });
   const { heard, status } = await connect(t, cloud);
   const running = status();
   await until(() => children[0]?.calls.length === 1, "the call");
   const start = await (await fetch(`${cloud.base}/studio/pair/start`, { method: "POST", body: JSON.stringify({ kind: "companion" }) })).json();
-  assert.equal((await post(cloud, "/pair", { code: start.code, name: "New PC", replace: "1" })).status, 200);
+  assert.equal((await post(cloud, "/pair", { code: start.code, name: "Home PC", replace: "1" })).status, 200);
   assertError(await running, "OUTCOME_UNKNOWN");
-  const { id, name } = await cloud.store.companionOf(OWNER);
-  assert.equal(name, "New PC");
+  const [{ id }, ...others] = await cloud.store.companionsOf(OWNER);
+  assert.deepEqual(others, []);
   await startPc(t, cloud, { id, token: start.token });
   assert.equal(json(await status()).did, "studio");
   assert.equal(heard.listChanged, 0, "the list is the same");
+});
+
+// ── several PCs ──
+
+test("two PCs on: each chat works on the one it picked, at the same time", async (t) => {
+  const cloud = await startCloud(t);
+  const home = await startPc(t, cloud, await pair(cloud, "companion", "Home PC"), { serve: () => textResult({ on: "home" }) });
+  const notebook = await startPc(t, cloud, await pair(cloud, "companion", "Notebook"), { serve: () => textResult({ on: "notebook" }) });
+  const a = await connect(t, cloud);
+  const b = await connect(t, cloud);
+  const refused = await a.status();
+  assert.equal(json(refused).code, "PC_NOT_CHOSEN");
+  assert.equal(refused.isError, true);
+  assert.deepEqual([home.children.length, notebook.children.length], [0, 0], "nothing started on either PC");
+
+  assert.equal(json(await a.call("studio", { action: "use_pc", pc: "Home PC" })).ok, true);
+  assert.equal(json(await b.call("studio", { action: "use_pc", pc: "notebook" })).ok, true);
+  const [onHome, onNotebook] = await Promise.all([a.status(), b.status()]);
+  assert.deepEqual([json(onHome).on, json(onHome).companion.device], ["home", "Home PC"]);
+  assert.deepEqual([json(onNotebook).on, json(onNotebook).companion.device], ["notebook", "Notebook"]);
+  assert.equal(json(await a.call("blender_scene", { action: "list" })).on, "home", "Blender goes along");
+  assert.deepEqual([home.children.map((c) => c.server), notebook.children.map((c) => c.server)], [["roblox", "blender"], ["roblox"]]);
+  assert.equal(a.heard.listChanged, 0);
+});
+
+test("moving a chat leaves the call that runs on the first PC alone; the chat's end ends both PCs' children", async (t) => {
+  const cloud = await startCloud(t);
+  let finish;
+  const home = await startPc(t, cloud, await pair(cloud, "companion", "Home PC"), { serve: () => new Promise((r) => { finish = () => r(textResult({ on: "home" })); }) });
+  const notebook = await startPc(t, cloud, await pair(cloud, "companion", "Notebook"));
+  const { call, client, status } = await connect(t, cloud);
+  await call("studio", { action: "use_pc", pc: "Home PC" });
+  const running = status();
+  await until(() => home.children[0]?.calls.length === 1, "the call");
+  await call("studio", { action: "use_pc", pc: "Notebook" });
+  assert.equal(json(await status()).did, "studio");
+  finish();
+  assert.equal(json(await running).on, "home");
+  await client.transport.terminateSession();
+  await until(() => home.children[0].stopped && notebook.children[0].stopped, "both children's end");
+});
+
+test("one of two PCs on: picked with a word about it once the cloud has settled, and the PC's own is first", async (t) => {
+  const clock = { ahead: 0 };
+  const cloud = await startCloud(t, { clock });
+  await pair(cloud, "companion", "Home PC");
+  const device = await pair(cloud, "companion", "Notebook");
+  await startPc(t, cloud, device);
+  const { status } = await connect(t, cloud);
+  assert.equal(json(await status()).code, "PC_NOT_CHOSEN", "Home PC may only not have been heard yet");
+  clock.ahead = 46_000;
+  await until(() => cloud.app.companionRelay.online(device.id), "the next poll");
+  const result = await status();
+  assert.equal(json(result).did, "studio");
+  assert.match(result.content.at(-1).text, /"Notebook", the only one of the 2 paired PCs that is on/);
+});
+
+test("the audit names the choice and the PC, not what the client sent", async (t) => {
+  const cloud = await startCloud(t);
+  await pair(cloud, "companion", "Home PC");
+  const { id } = await pair(cloud, "companion", "Notebook");
+  const { call } = await connect(t, cloud);
+  await call("studio", { action: "pcs" });
+  await call("studio", { action: "use_pc", pc: "Notebook" });
+  await call("studio", { action: "use_pc", pc: "secret" });
+  assert.deepEqual(commands(cloud).map(({ detail, device_id }) => [detail.type, detail.ok, device_id]),
+    [["studio pcs", true, null], ["studio use_pc", true, id], ["studio use_pc", false, null]]);
 });
 
 test("revoke-all forgets the companion and ends the sessions", async (t) => {
@@ -635,9 +702,9 @@ test("the studio tool has the window actions only with a companion", async (t) =
   await pair(cloud, "studio", "Studio PC");
   const { client } = await connect(t, cloud);
   const now = async () => enumOf((await client.listTools()).tools, "studio");
-  assert.ok(!(await now()).some((a) => ["open", "close", "windows", "upload"].includes(a)));
+  assert.ok(!(await now()).some((a) => ["open", "close", "windows", "upload", "pcs", "use_pc"].includes(a)));
   await pair(cloud, "companion");
-  assert.deepEqual((await now()).slice(-4), ["open", "close", "windows", "upload"]);
+  assert.deepEqual((await now()).slice(-6), ["open", "close", "windows", "upload", "pcs", "use_pc"]);
 });
 
 test("open runs in the companion's own channel, then the session joins that Studio", async (t) => {

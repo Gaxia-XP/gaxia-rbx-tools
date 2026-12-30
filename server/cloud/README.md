@@ -20,6 +20,15 @@ passes MCP messages both ways. A Studio paired straight with the cloud before th
 companion keeps working as before, unless the account has a companion: then the cloud
 sends that account's sessions to the companion only.
 
+**Several PCs.** An account can pair more than one PC, and each chat works on one of
+them (`pc-picker.mjs`). With one paired, or one of several on, that is the one; in the
+second case the first result says which. With several on, calls answer `PC_NOT_CHOSEN` and
+run nothing until the chat picks one with `studio use_pc`; `studio pcs` lists them. A chat
+stays on its PC: when that is off or unpaired its calls fail, they never move to another PC
+by themselves. The choice lasts as long as the MCP session (an hour without a call, or a
+restart of this server, ends it); then the chat picks again. For 45 seconds after a
+restart it has to pick even with one PC on, since the others may not have been heard yet.
+
 The local server (`server/server.mjs`) is unchanged and still the default.
 Through the companion, a cloud session is one more session of the local broker: it
 shares Studio with local sessions, and their `studio lease`s hold it back (`LEASED`)
@@ -128,8 +137,8 @@ These need files or programs on your PC, so the cloud hides them:
   type it on the site while signed in, and the companion gets its own `rbp_`
   token (kept in `%LOCALAPPDATA%\Roblox-MCP\companion.json`). Before the
   companion, the plugin itself got the token. Codes last 10 minutes and work
-  once. An account has one active companion; pairing another PC asks to
-  replace it.
+  once. An account can pair several PCs, each under a name of its own; a name in
+  use asks whether it is the same PC, and then replaces that pairing.
 - **Revoke:** the home page lists each paired companion and Studio. "Sign out everywhere"
   revokes every device and every Claude token at once.
 - Only SHA-256 hashes of tokens and codes are stored.
@@ -143,9 +152,12 @@ Each step below creates an account item, a secret or a server. Do them in order.
    scopes `openid` and `profile`. Keep its client id and secret.
 2. **Database.** In Supabase, run `sql/001_rbx_cloud.sql` (it only creates the
    `rbx_cloud` schema). Copy the pooled connection string as `DATABASE_URL`.
-   Then run `sql/002_companion.sql` (device kinds, one active companion per
-   account). It must run before the server version that reads `kind` is
-   deployed, and it is safe to run twice.
+   Then run `sql/002_companion.sql` (device kinds) and
+   `sql/003_several_companions.sql` (several companions per account, told apart
+   by name). Each must run before the server version that needs it is
+   deployed, and both are safe to run twice. To go back to a version from
+   before 003, first leave each account one companion: that version sends its
+   chats to any one of them.
 3. **Render.** Create the service from `render.yaml` at the repo root and fill
    in `PUBLIC_URL`, `ROBLOX_CLIENT_ID`, `ROBLOX_CLIENT_SECRET`,
    `ALLOWED_ROBLOX_USER_IDS` (your Roblox user id) and `DATABASE_URL`.

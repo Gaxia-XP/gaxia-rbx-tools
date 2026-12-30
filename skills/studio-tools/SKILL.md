@@ -169,6 +169,15 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 - `asset kit_audit path=<kit>` is read-only, for a kit already in the place (quarantined first): `layout` (where each "Ungroup in X" folder goes), sections of findings (remote code, allow-lists, outbound, obfuscation, notices, instructions, structure, money), the place, pass and product ids it uses as `own`, `foreign` or `unverified`, and a `plan` whose first line is always to rebuild its scripts with the scripter. It pages like `asset scan`. Show the user the plan; the `asset-vetting` skill has the flow.
 - Using `asset search` results by `category`: Model, MeshPart, and Decal go through `asset insert` (a decal returns the `image` id); Audio is never inserted (`audio preview`, then `audio create`); a Video id goes in `VideoFrame.Video`; a FontFamily id goes in a `FontFace` as `{family: "rbxassetid://<id>"}`.
 
+### Several PCs in a cloud session
+
+The user's account can have several PCs. Only a cloud session that goes through the companion has these `studio` actions.
+
+- `PC_NOT_CHOSEN`: several are on and this chat hasn't picked one; nothing ran. If you already worked on one in this chat, pick it again. Otherwise ask the user which, then `studio use_pc pc:"<its name>"`. `studio pcs` lists them.
+- `use_pc` moves the whole chat, subagents included, and every tool: Studio, Blender and `shell`. A subagent never calls it. The other PC has its own Studio windows and files: start again with `studio status`, and upload a place file again.
+- A result that says "This chat now works on the PC …" picked the only one that is on. If you worked on another PC before, stop and tell the user.
+- `COMPANION_OFFLINE` that names other PCs: ask before you move there. The work so far is on the PC that is off.
+
 ### Opening Studio from a cloud session
 
 Only a cloud session that goes through the companion has these `studio` actions; a local session opens Studio itself.

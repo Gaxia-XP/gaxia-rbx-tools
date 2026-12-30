@@ -14,14 +14,15 @@ import {
 } from "./crypto.mjs";
 import { createRelay, sendJson } from "./relay.mjs";
 import { createCompanionRelay } from "./companion-relay.mjs";
-import { createCompanionSession } from "./companion-session.mjs";
+import { companionTools, createCompanionSession } from "./companion-session.mjs";
+import { createPcPicker } from "./pc-picker.mjs";
 import { cloudTools, createCloudRunner, SERVER_VERSION } from "./cloud-tools.mjs";
 import { authServerMetadata, createOAuthServer, mcpUrl, NO_STORE, protectedResourceMetadata } from "./oauth-server.mjs";
 import { SignInError } from "./roblox-login.mjs";
 import { TOOLS } from "../tools.mjs";
 import { BLENDER_TOOLS } from "../../blender/tools.mjs";
 import { SHELL_TOOLS } from "../shell-tool.mjs";
-import { UPLOAD_ACTION, WINDOW_ACTIONS } from "../studio-windows-tool.mjs";
+import { PC_ACTIONS, UPLOAD_ACTION, WINDOW_ACTIONS } from "../studio-windows-tool.mjs";
 import { createPlaceShelf } from "./place-shelf.mjs";
 import { consentPage, homePage, messagePage, pairDonePage, pairPage } from "./pages.mjs";
 
@@ -31,6 +32,7 @@ const PAIR_TTL_MS = 10 * 60_000;
 const CONSENT_MS = 10 * 60_000;
 const MCP_IDLE_MS = 60 * 60_000;
 const TOUCH_MS = 5 * 60_000;
+const SETTLE_MS = 45_000; // after a start, until every companion that is on has polled (it retries within 30 s)
 const MAX_FORM = 8 * 1024;
 const MAX_MCP_BODY = 1024 * 1024;
 const UPLOAD_MS = 5 * 60_000; // for a whole place file
@@ -100,14 +102,14 @@ export function safeReturn(p) {
   return typeof p === "string" && p.startsWith("/") && !p.startsWith("//") && !p.startsWith("/\\") && p.length < 4000 ? p : "/";
 }
 
-const cleanName = (s) => String(s ?? "").replace(/[\x00-\x1F\x7F]/g, "").trim().slice(0, 40);
+const cleanName = (s) => String(s ?? "").replace(/[\x00-\x1F\x7F]/g, "").trim().slice(0, 40).trim();
 
 // A call as the audit names it: only words of our own, whatever the client sent.
 function callName({ name, arguments: args }) {
   const tool = TOOLS.find((t) => t.name === name) ?? BLENDER_TOOLS.find((t) => t.name === name) ?? SHELL_TOOLS.find((t) => t.name === name);
   if (!tool) return "unknown";
   const known = tool.inputSchema.properties.action?.enum?.includes(args?.action)
-    || (name === "studio" && [...WINDOW_ACTIONS, UPLOAD_ACTION].includes(args?.action));
+    || (name === "studio" && [...WINDOW_ACTIONS, UPLOAD_ACTION, ...PC_ACTIONS].includes(args?.action));
   return (known ? `${name} ${args.action}` : name).slice(0, 60);
 }
 
@@ -176,6 +178,7 @@ export function createCloudApp({
       audit(device.user_id, "revoke_device", { by: "companion" }, device.id);
     },
   });
+  const startedAt = now();
   const touchedAt = new Map(); // companion's device id -> last store touch
   const oauth = createOAuthServer({ store, base, now, log });
   const tools = cloudTools();
@@ -325,7 +328,8 @@ export function createCloudApp({
         audit(user.id, "revoke_device", { replaced_by: device.id }, device.replaced);
       }
       audit(user.id, "pair", { name, kind: device.kind }, device.id);
-      return html(res, 200, pairDonePage({ name, kind: device.kind })), true;
+      const pcs = device.kind === "companion" ? await store.companionsOf(user.id).catch(() => []) : [];
+      return html(res, 200, pairDonePage({ name, kind: device.kind, pcs: pcs.length })), true;
     }
     if (req.method === "POST" && (path === "/devices/revoke" || path === "/devices/revoke-all")) {
       const user = currentUser(req);
@@ -439,46 +443,41 @@ export function createCloudApp({
     const server = new Server({ name: "roblox-studio", version: SERVER_VERSION }, { capabilities: { tools: { listChanged: true } } });
     const runner = createCloudRunner({ relay, user: { id: u.id, name: u.name }, server, store, env, log, saveGif: saveBurstGif });
     const id = randomUUID();
-    let companion = null; // { device, session } while the account has a companion
+    const pcs = createPcPicker({
+      relay: companionRelay,
+      settling: () => now() - startedAt < SETTLE_MS,
+      companions: () => store.companionsOf(userId).catch((e) => {
+        log(`[cloud] companion lookup failed: ${e.message}`);
+        throw new Error("the server can't look up this account's devices now; nothing ran, try again");
+      }),
+      openSession: (device) => createCompanionSession({ relay: companionRelay, deviceId: device.id, deviceName: device.name, server, session: id, log, saveGif: saveBurstGif,
+        uploadLink(name) {
+          const token = places.link({ userId, deviceId: device.id, session: id, name });
+          return token && `${base}/upload/${token}`;
+        },
+      }),
+    });
     let lastPath = null;
-    let picking = Promise.resolve();
 
-    // Where this list or call goes: the companion, or null for the paired Studios. One at
-    // a time, so that a slow older answer of the store can't undo a newer one.
-    function pickPath(extra) {
-      picking = picking.catch(() => {}).then(async () => {
-        const device = await store.companionOf(userId).catch((e) => {
-          log(`[cloud] companion lookup failed: ${e.message}`);
-          throw new Error("the server can't look up this account's devices now; nothing ran, try again");
-        });
-        if (device?.id !== companion?.device.id) {
-          companion?.session.close();
-          companion = device && {
-            device,
-            session: createCompanionSession({ relay: companionRelay, deviceId: device.id, deviceName: device.name, server, session: id, log, saveGif: saveBurstGif,
-              uploadLink(name) {
-                const token = places.link({ userId, deviceId: device.id, session: id, name });
-                return token && `${base}/upload/${token}`;
-              },
-            }),
-          };
-        }
-        const path = companion ? "companion" : "studio";
-        const changed = lastPath !== null && lastPath !== path;
-        lastPath = path;
-        // On the stream of this request: a client may have no other one open.
-        if (changed) await extra.sendNotification({ method: "notifications/tools/list_changed" }).catch(() => {});
-        return companion;
-      });
-      return picking;
+    // The companions' tools or the paired Studios': told on the stream of the request that
+    // finds another one, since a client may have no other stream open.
+    async function onPath(path, extra) {
+      const changed = lastPath !== null && lastPath !== path;
+      lastPath = path;
+      if (changed) await extra.sendNotification({ method: "notifications/tools/list_changed" }).catch(() => {});
     }
 
-    server.setRequestHandler(ListToolsRequestSchema, async (_req, extra) => ({ tools: (await pickPath(extra))?.session.tools() ?? tools }));
+    server.setRequestHandler(ListToolsRequestSchema, async (_req, extra) => {
+      const through = await pcs.any();
+      await onPath(through ? "companion" : "studio", extra);
+      return { tools: through ? companionTools : tools };
+    });
     server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
-      const through = await pickPath(extra);
+      const through = await pcs.pick(req);
+      await onPath(through ? "companion" : "studio", extra);
       if (!through) return runner.callTool(req);
-      const result = await through.session.callTool(req, { signal: extra.signal });
-      audit(userId, "command", { type: callName(req.params), ok: !result.isError }, through.device.id);
+      const result = await through.run({ signal: extra.signal });
+      audit(userId, "command", { type: callName(req.params), ok: !result.isError }, through.pc?.id);
       return result;
     });
     const entry = { server, userId, lastAt: now(), transport: null };
@@ -488,7 +487,7 @@ export function createCloudApp({
     });
     entry.transport.onclose = () => {
       if (entry.transport.sessionId) sessions.delete(entry.transport.sessionId);
-      companion?.session.close();
+      pcs.close();
     };
     await server.connect(entry.transport);
     return entry;
