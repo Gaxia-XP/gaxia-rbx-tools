@@ -438,6 +438,28 @@ test("a chat that still names its PC after the last one was unpaired hears of th
   await until(() => heard.listChanged === 1, "list_changed");
 });
 
+test("a call cancelled while its PC is looked up runs nothing, and the next one tells of the other tools", async (t) => {
+  const { cloud, device, children } = await paired(t);
+  const { call, heard } = await connect(t, cloud);
+  await call("studio", { action: "status" });
+  await cloud.store.revokeDevice(OWNER, device.id, Date.now());
+  const { companionsOf } = cloud.store;
+  let go;
+  cloud.store.companionsOf = (user) => new Promise((resolve) => { go = () => resolve(companionsOf(user)); });
+  const cancel = new AbortController();
+  const cancelled = assert.rejects(call("studio", { action: "status", pc: "Home PC" }, { signal: cancel.signal }));
+  await until(() => go, "the lookup");
+  cancel.abort();
+  await cancelled;
+  await sleep(50); // the cancel's own request
+  cloud.store.companionsOf = companionsOf;
+  go();
+  await sleep(20);
+  assert.deepEqual([heard.listChanged, children[0].calls.length], [0, 1]);
+  await call("studio", { action: "status", pc: "Home PC" });
+  await until(() => heard.listChanged === 1, "list_changed");
+});
+
 test("a place file goes to the PC that the upload names", async (t) => {
   const cloud = await startCloud(t);
   const home = await pair(cloud, "companion", "Home PC");

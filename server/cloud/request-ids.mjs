@@ -6,6 +6,8 @@
  * by id: one chat would get the other's answer, from another PC even, and the other none.
  */
 
+const CANCELLED = { code: -32000, message: "cancelled; it may have run already, in part or in full: check before sending it again" };
+
 /** Makes `transport` answer with the client's own ids. Returns `inbound(body)`: what to hand to its handleRequest. */
 export function withUniqueIds(transport) {
   const running = new Map(); // our id -> the client's, until the answer or a cancel
@@ -19,7 +21,7 @@ export function withUniqueIds(transport) {
       const ours = meant.length === 1 ? meant[0][0] : 0;
       // MCP wants no answer here, but it lets the transport close the stream and forget the
       // request, and tells a chat whose call another chat's late cancel stopped.
-      if (ours) transport.send({ jsonrpc: "2.0", id: ours, error: { code: -32000, message: "cancelled" } }).catch(() => {});
+      if (ours) transport.send({ jsonrpc: "2.0", id: ours, error: CANCELLED }).catch(() => {});
       message.params = { ...message.params, requestId: ours };
     } else if ("method" in message && message.id !== undefined) {
       running.set(message.id, JSON.parse(message.id.slice(message.id.indexOf(" "))));

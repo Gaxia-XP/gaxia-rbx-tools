@@ -10,7 +10,7 @@ import { withUniqueIds } from "../../cloud/request-ids.mjs";
 
 const ACCEPT = "application/json, text/event-stream";
 const cancel = { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } };
-const CANCELLED = /^data: \{.*"id":1,"error":\{"code":-32000,"message":"cancelled"\}\}$/m;
+const CANCELLED = /^data: \{.*"id":1,"error":\{"code":-32000,"message":"cancelled; it may have run already[^"]*"\}\}$/m;
 const callOf = (name, id = 1) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: {} } });
 
 async function until(check, what) {

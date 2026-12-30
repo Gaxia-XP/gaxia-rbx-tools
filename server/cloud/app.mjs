@@ -461,6 +461,7 @@ export function createCloudApp({
     // The companions' tools or the paired Studios': told on the stream of the request that
     // finds another one, since a client may have no other stream open.
     async function onPath(path, extra) {
+      if (extra.signal.aborted) return; // its stream is closed: the next request tells
       const changed = lastPath !== null && lastPath !== path;
       lastPath = path;
       if (changed) await extra.sendNotification({ method: "notifications/tools/list_changed" }).catch(() => {});
