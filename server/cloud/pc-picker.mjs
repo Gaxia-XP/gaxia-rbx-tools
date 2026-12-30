@@ -20,7 +20,14 @@ export function withPc(tools) {
 const quoted = (devices) => devices.map(({ name }) => `"${name}"`).join(", ");
 const answer = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }], ...(value.code && { isError: true }) });
 // As the store compares them: no two of an account's companions have the same.
-const nameKey = (name) => String(name).trim().toLowerCase();
+const nameKey = (name) => String(name).normalize("NFC").replace(/\s+/g, " ").trim().toLowerCase();
+
+/** The device called `name`: spelled exactly so, or the only one when case is ignored. */
+function find(devices, name) {
+  if (typeof name !== "string" && typeof name !== "number") return undefined;
+  const alike = devices.filter((device) => nameKey(device.name) === nameKey(name));
+  return alike.find((device) => device.name === String(name).trim()) ?? (alike.length === 1 ? alike[0] : undefined);
+}
 
 /**
  * For one MCP session. `companions()` resolves to the account's companions, { id, name } each.
@@ -52,11 +59,11 @@ export function createPcPicker({ companions, relay, openSession }) {
 
   function notChosen(devices) {
     const on = devices.filter(online);
-    const which = on.length === 1
-      ? `Only "${on[0].name}" is on. If this chat worked on another one before, stop and tell the user. If not, use this one and tell the user.`
-      : "If this chat works on one of them already, name that one. If not, ask the user which.";
+    const fresh = on.length === 1
+      ? `use "${on[0].name}", the only one that is on, and tell the user.`
+      : "ask the user which.";
     return refusal(devices, "PC_NOT_CHOSEN",
-      `This account has ${devices.length} PCs, so every call says which in \`pc\`; nothing ran. ${which} Then send this call again with \`pc\`, and give the same \`pc\` to every later call and to your subagents. A subagent that was given none reports this instead of choosing.`);
+      `This account has ${devices.length} PCs, so every call says which in \`pc\`; nothing ran. If this chat ran something before, name the PC it ran on, and ask the user when you don't know which that was. If it ran nothing yet, ${fresh} Then send this call again with \`pc\`, and give the same \`pc\` to every later call and to your subagents. A subagent that was given none reports this instead of choosing.`);
   }
 
   const unknown = (devices, name) => refusal(devices, "PC_UNKNOWN",
@@ -77,27 +84,29 @@ export function createPcPicker({ companions, relay, openSession }) {
     any: () => withDevices((devices) => devices.length > 0),
 
     /**
-     * Where one tools/call goes: { pc?, run(options) }, or null when it is for the paired
-     * Studios (no companion). `run` resolves to the call's result, a refusal included.
+     * Where one tools/call goes: { companion, pc?, run(options) }, or null when it is for the
+     * paired Studios. `companion`: whether the account has one. `run` resolves to the call's
+     * result, a refusal included.
      */
     pick({ params }) {
       const { pc: name, ...args } = params.arguments ?? {};
       const named = name !== undefined && name !== null && name !== "";
-      const given = (result) => ({ run: async () => result });
       return withDevices((devices) => {
-        if (devices.length === 0 && !named) return null;
-        if (devices.length > 0 && params.name === "studio" && args.action === PCS_ACTION) {
+        const companion = devices.length > 0;
+        const given = (result) => ({ companion, run: async () => result });
+        if (!companion && !named) return null;
+        if (companion && params.name === "studio" && args.action === PCS_ACTION) {
           return given(answer({ pcs: devices.map((device) => ({ name: device.name, online: online(device), ...relay.online(device.id) })) }));
         }
         if (!named && devices.length > 1) return given(notChosen(devices));
-        const pc = named ? devices.find((device) => nameKey(device.name) === nameKey(name)) : devices[0];
+        const pc = named ? find(devices, name) : devices[0];
         if (!pc) return given(unknown(devices, name));
         if (!sessions.has(pc.id)) sessions.set(pc.id, openSession(pc));
         const session = sessions.get(pc.id);
         if (closed) session.close(); // the MCP session ended while this waited: nothing runs
         // Without `pc`: a companion's own tools don't know it.
         const call = { params: { ...params, arguments: args } };
-        return { pc, run: async (options) => nameOthers(await session.callTool(call, options), pc, devices) };
+        return { companion, pc, run: async (options) => nameOthers(await session.callTool(call, options), pc, devices) };
       });
     },
 

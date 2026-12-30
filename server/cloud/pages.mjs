@@ -142,7 +142,8 @@ export function pairDonePage({ name, kind = "studio", pcs = 1 }) {
   if (kind === "companion") {
     return layout("จับคู่แล้ว", `<div class="card">${okNote(`จับคู่คอมเครื่องนี้แล้ว (${esc(name)})`)}
 <p>กลับไปที่ Studio ได้เลย อีกไม่กี่วินาทีคอมเครื่องนี้จะพร้อมรับคำสั่งจาก AI</p>
-${pcs > 1 ? `<p>มีคอมที่จับคู่ไว้ ${pcs} เครื่อง บอก AI ในแต่ละแชตว่าจะใช้เครื่องไหน เช่น &quot;ใช้เครื่อง ${esc(name)}&quot;</p>` : ""}</div>${HOME}`);
+${pcs > 1 ? `<p>มีคอมที่จับคู่ไว้ ${pcs} เครื่อง บอก AI ในแต่ละแชตว่าจะใช้เครื่องไหน เช่น &quot;ใช้เครื่อง ${esc(name)}&quot;</p>
+<p>ถ้าในนั้นมีเครื่องนี้ในชื่ออื่นด้วย ลบชื่อเดิมได้ที่หน้าแรก</p>` : ""}</div>${HOME}`);
   }
   // The plugin's island as it looks once it connects, so the person knows what to look for.
   return layout("จับคู่แล้ว", `<div class="card">${okNote(`จับคู่ ${esc(name)} แล้ว`)}

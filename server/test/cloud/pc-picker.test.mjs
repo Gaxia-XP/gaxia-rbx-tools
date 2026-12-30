@@ -49,7 +49,7 @@ test("several PCs: a call without `pc` runs nothing and says what to do", async 
   for (const pc of [undefined, null, ""]) {
     const answer = await a.status(pc);
     assert.deepEqual([answer.code, answer.isError, answer.pcs], ["PC_NOT_CHOSEN", true, ON]);
-    assert.match(answer.error, /nothing ran\. If this chat works on one of them already, name that one\. If not, ask the user which\..*same `pc`.*subagents/);
+    assert.match(answer.error, /nothing ran\. If this chat ran something before, name the PC it ran on, and ask the user when you don't know which that was\. If it ran nothing yet, ask the user which\..*same `pc`.*subagents/);
   }
   assert.deepEqual([a.state.opened, a.state.ran], [[], []]);
 });
@@ -58,7 +58,7 @@ test("only one of several is on: named, but still nothing runs without `pc`", as
   const a = account(["Home", "Notebook"], { off: ["Home"] });
   const answer = await a.status();
   assert.equal(answer.code, "PC_NOT_CHOSEN");
-  assert.match(answer.error, /nothing ran\. Only "Notebook" is on\. If this chat worked on another one before, stop and tell the user\./);
+  assert.match(answer.error, /nothing ran\. If this chat ran something before, name the PC it ran on, and ask the user when you don't know which that was\. If it ran nothing yet, use "Notebook", the only one that is on, and tell the user\./);
   assert.deepEqual(a.state.ran, []);
 });
 
@@ -87,8 +87,23 @@ test("a PC that was unpaired is refused, whatever is left", async () => {
 
 test("a `pc` that is no name is refused", async () => {
   const a = account(["Home", "2"]);
-  for (const pc of ["Office", {}, ["Home", "2"], true]) assert.equal((await a.status(pc)).code, "PC_UNKNOWN", JSON.stringify(pc));
+  for (const pc of ["Office", {}, ["Home"], true]) assert.equal((await a.status(pc)).code, "PC_UNKNOWN", JSON.stringify(pc));
   assert.equal((await a.status(2)).on, "2", "a client may send a name of digits as a number");
+});
+
+test("two names that JavaScript folds to one: each call goes to the PC it spells out", async () => {
+  const a = account(["ΟΔΟΣ", "οδος"]);
+  assert.equal((await a.status("οδος")).on, "οδος");
+  assert.equal((await a.status("ΟΔΟΣ")).on, "ΟΔΟΣ");
+  assert.equal((await a.status("Οδος")).code, "PC_UNKNOWN", "either could be meant");
+});
+
+test("a pick says whether the account has a companion, a refused one too", async () => {
+  const a = account(["Home"]);
+  const picked = (args) => a.picker.pick({ params: { name: "studio", arguments: args } });
+  assert.equal((await picked({ action: "status" })).companion, true);
+  a.drop("Home");
+  assert.equal((await picked({ action: "status", pc: "Home" })).companion, false);
 });
 
 test("pcs lists them, with or without `pc`", async () => {

@@ -28,6 +28,7 @@ than it names: one that is off fails, and one that was unpaired is `PC_UNKNOWN`.
 paired, `pc` may be left out. The server keeps no choice of its own, because it can't tell
 chats apart: claude.ai may share one MCP session between a user's chats and may replace it
 ([its answer](https://github.com/anthropics/claude-ai-mcp/issues/583)).
+Such chats may also use the same request id at once; `request-ids.mjs` keeps their answers apart.
 
 The local server (`server/server.mjs`) is unchanged and still the default.
 Through the companion, a cloud session is one more session of the local broker: it

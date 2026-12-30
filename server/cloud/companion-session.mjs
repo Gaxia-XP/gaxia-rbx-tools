@@ -84,7 +84,9 @@ export function createCompanionSession({ relay, deviceId, deviceName, server, se
     const name = (server.getClientVersion()?.name ?? "Claude").slice(0, MAX_NAME_CHARS);
     const client = new Client({ name, version: SERVER_VERSION }, { capabilities: elicitation ? { elicitation } : {} });
     if (elicitation) {
-      client.setRequestHandler(ElicitRequestSchema, ({ params }, { signal }) => server.elicitInput(params, { signal, timeout: ELICIT_TIMEOUT_MS }));
+      client.setRequestHandler(ElicitRequestSchema, ({ params }, { signal }) =>
+        // The user may be asked by two PCs at once.
+        server.elicitInput({ ...params, message: `${deviceName}: ${params.message}` }, { signal, timeout: ELICIT_TIMEOUT_MS }));
     }
     const channel = relay.open(deviceId, { session: `${session}-${++channels}`, identity: session, server: serverName, client: name });
     const opened = { client, ready: client.connect(channel) };

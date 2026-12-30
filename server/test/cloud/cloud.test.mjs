@@ -425,7 +425,9 @@ test("cloud devices: a second PC pairs next to the first, which keeps working", 
   const res = await approve(b, base, second, "Notebook");
   assert.equal(res.status, 200);
   const hint = "มีคอมที่จับคู่ไว้ 2 เครื่อง";
-  assert.ok((await res.text()).includes(hint), "the page says that a chat picks its PC");
+  const done = await res.text();
+  assert.ok(done.includes(hint), "the page says that a chat picks its PC");
+  assert.ok(done.includes("ลบชื่อเดิมได้ที่หน้าแรก"), "and what to do with this PC's older pairing");
   assert.ok(!alone.includes("มีคอมที่จับคู่ไว้"));
   assert.deepEqual((await store.companionsOf(OWNER)).map((d) => d.name), ["Home PC", "Notebook"]);
   for (const { token } of [first, second]) assert.ok(await store.deviceByToken(sha256Hex(token)));
@@ -443,7 +445,7 @@ test("cloud devices: a name in use asks first; the code stays usable; replace sw
   const notebook = await startPair(base, "companion");
   assert.equal((await approve(b, base, notebook, "Notebook")).status, 200);
   const second = await startPair(base, "companion");
-  const refused = await approve(b, base, second, "OLD\u200b <pc>");
+  const refused = await approve(b, base, second, "OLD\u200b\u00a0 <pc>");
   assert.equal(refused.status, 400);
   const page = await refused.text();
   assert.ok(page.includes("มีคอมชื่อ &quot;Old &lt;PC&gt;&quot; จับคู่อยู่แล้ว"), "the old name is escaped");

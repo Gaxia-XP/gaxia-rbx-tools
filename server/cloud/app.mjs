@@ -15,6 +15,7 @@ import {
 import { createRelay, sendJson } from "./relay.mjs";
 import { createCompanionRelay } from "./companion-relay.mjs";
 import { companionTools, createCompanionSession } from "./companion-session.mjs";
+import { withUniqueIds } from "./request-ids.mjs";
 import { createPcPicker, withPc } from "./pc-picker.mjs";
 import { cloudTools, createCloudRunner, SERVER_VERSION } from "./cloud-tools.mjs";
 import { authServerMetadata, createOAuthServer, mcpUrl, NO_STORE, protectedResourceMetadata } from "./oauth-server.mjs";
@@ -101,7 +102,7 @@ export function safeReturn(p) {
   return typeof p === "string" && p.startsWith("/") && !p.startsWith("//") && !p.startsWith("/\\") && p.length < 4000 ? p : "/";
 }
 
-const cleanName = (s) => String(s ?? "").replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(0, 40).trim();
+const cleanName = (s) => String(s ?? "").normalize("NFC").replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim().slice(0, 40).trim();
 
 // A call as the audit names it: only words of our own, whatever the client sent.
 function callName({ name, arguments: args }) {
@@ -472,17 +473,18 @@ export function createCloudApp({
     });
     server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
       const through = await pcs.pick(req);
-      await onPath(through ? "companion" : "studio", extra);
+      await onPath(through?.companion ? "companion" : "studio", extra);
       if (!through) return runner.callTool(req);
       const result = await through.run({ signal: extra.signal });
       audit(userId, "command", { type: callName(req.params), ok: !result.isError }, through.pc?.id);
       return result;
     });
-    const entry = { server, userId, lastAt: now(), transport: null };
+    const entry = { server, userId, lastAt: now(), transport: null, inbound: null };
     entry.transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => id,
       onsessioninitialized: (sid) => { sessions.set(sid, entry); },
     });
+    entry.inbound = withUniqueIds(entry.transport);
     entry.transport.onclose = () => {
       if (entry.transport.sessionId) sessions.delete(entry.transport.sessionId);
       pcs.close();
@@ -517,7 +519,7 @@ export function createCloudApp({
       entry = await newSession(grant.user_id);
     }
     entry.lastAt = now();
-    await entry.transport.handleRequest(req, res, body);
+    await entry.transport.handleRequest(req, res, entry.inbound(body));
     return true;
   }
 

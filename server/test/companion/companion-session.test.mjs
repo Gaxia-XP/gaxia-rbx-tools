@@ -83,7 +83,7 @@ async function post({ base }, path, fields) {
 
 const textResult = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
 
-/** The companion's program: the real link, with children that are MCP servers in this process. `serve(params, child)` answers a call. */
+/** The companion's program: the real link, with children that are MCP servers in this process. `serve(params, child, signal)` answers a call. */
 async function startPc(t, { app, base }, device, { serve = ({ name }) => textResult({ did: name }), version = SERVER_VERSION, ...options } = {}) {
   const children = [];
   const spawnChild = ({ server, session, identity, client, onMessage, onExit }) => {
@@ -98,7 +98,7 @@ async function startPc(t, { app, base }, device, { serve = ({ name }) => textRes
     mcp.setRequestHandler(CallToolRequestSchema, (req, { signal }) => {
       child.calls.push(req.params);
       signal.addEventListener("abort", () => { child.cancelled++; });
-      return serve(req.params, child);
+      return serve(req.params, child, signal);
     });
     mcp.connect(transport);
     children.push(child);
@@ -178,7 +178,7 @@ test("the child's question reaches the MCP client and the answer goes back", asy
   const { call } = await connect(t, cloud, { answer: (params) => { asked.push(params); return { action: "accept", content: { allow: true } }; } });
   assert.deepEqual(json(await call("script", { action: "run" })), { action: "accept", content: { allow: true } });
   assert.equal(asked.length, 1);
-  assert.equal(asked[0].message, ask.message);
+  assert.equal(asked[0].message, `Home PC: ${ask.message}`, "it says which PC asks");
   assert.ok(children[0].mcp.getClientCapabilities().elicitation);
 });
 
@@ -354,6 +354,69 @@ test("two PCs: chats that share one MCP session work on both at once", async (t)
   assert.equal(heard.listChanged, 0);
   await client.transport.terminateSession();
   await until(() => [...home.children, ...notebook.children].every((c) => c.stopped), "the children's end on both PCs");
+});
+
+/** Requests on one MCP session, with ids of our own choice: claude.ai gives all of them id 1. */
+async function rawSession(cloud) {
+  const token = randomSecret("rba");
+  await cloud.store.putTokens([{ token_hash: sha256Hex(token), kind: "access", client_id: "test", user_id: OWNER, family_id: "f", expires_at: Date.now() + 3_600_000 }]);
+  const send = (message, session) => fetch(`${cloud.base}/mcp`, {
+    method: "POST", signal: AbortSignal.timeout(5000),
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream", ...(session && { "mcp-session-id": session }) },
+    body: JSON.stringify({ jsonrpc: "2.0", ...message }),
+  });
+  const first = await send({ id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "raw", version: "1" } } });
+  const session = first.headers.get("mcp-session-id");
+  assert.equal(answerIn(await first.text()).id, 1);
+  await send({ method: "notifications/initialized" }, session);
+  return {
+    notify: (method, params) => send({ method, params }, session),
+    call: async (id, name, args) => answerIn(await (await send({ id, method: "tools/call", params: { name, arguments: args } }, session)).text()),
+  };
+}
+const answerIn = (stream) => stream.split("\n").filter((line) => line.startsWith("data: {")).map((line) => JSON.parse(line.slice(6))).find((m) => "result" in m || "error" in m);
+
+test("two chats' calls with the same request id each get their own answer", async (t) => {
+  const cloud = await startCloud(t);
+  let finish;
+  await startPc(t, cloud, await pair(cloud, "companion", "Home PC"), { serve: () => new Promise((r) => { finish = () => r(textResult({ on: "home" })); }) });
+  await startPc(t, cloud, await pair(cloud, "companion", "Notebook"), { serve: () => textResult({ on: "notebook" }) });
+  const { call } = await rawSession(cloud);
+  const slow = call(1, "shell", { action: "run", command: "dir", pc: "Home PC" });
+  await until(() => finish, "the call on Home PC");
+  const other = await call(1, "shell", { action: "run", command: "dir", pc: "Notebook" });
+  finish();
+  assert.deepEqual([other, await slow].map((answer) => [answer.id, json(answer.result).on]), [[1, "notebook"], [1, "home"]]);
+});
+
+test("a cancel stops the call it names, and none when two calls have that id", async (t) => {
+  const stopped = [], waiting = [];
+  const { cloud } = await paired(t, { serve: ({ arguments: { command } }, _child, signal) => new Promise((resolve) => {
+    waiting.push({ command, finish: () => resolve(textResult({ did: command })) });
+    signal.addEventListener("abort", () => { stopped.push(command); resolve(textResult({})); });
+  }) });
+  const { call, notify } = await rawSession(cloud);
+  const run = (id, command) => call(id, "shell", { action: "run", command });
+  const twins = [run(1, "a"), run(1, "b")];
+  await until(() => waiting.length === 2, "both calls");
+  const single = run("x", "c").catch(() => "cancelled");
+  await until(() => waiting.length === 3, "the third call");
+  await notify("notifications/cancelled", { requestId: 1 });
+  await notify("notifications/cancelled", { requestId: "x" });
+  await until(() => stopped.length > 0, "the cancel on the PC");
+  assert.deepEqual(stopped, ["c"]);
+  for (const { finish } of waiting) finish();
+  assert.deepEqual((await Promise.all(twins)).map(({ result }) => json(result).did), ["a", "b"]);
+  await single;
+});
+
+test("a chat that still names its PC after the last one was unpaired hears of the other tools", async (t) => {
+  const { cloud, device } = await paired(t);
+  const { call, heard } = await connect(t, cloud);
+  await call("studio", { action: "status", pc: "Home PC" });
+  await cloud.store.revokeDevice(OWNER, device.id, Date.now());
+  assert.equal(json(await call("studio", { action: "status", pc: "Home PC" })).code, "PC_UNKNOWN");
+  await until(() => heard.listChanged === 1, "list_changed");
 });
 
 test("a place file goes to the PC that the upload names", async (t) => {

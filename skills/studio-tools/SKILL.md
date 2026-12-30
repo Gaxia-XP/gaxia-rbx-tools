@@ -174,7 +174,7 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 The user's account can have several PCs. Every tool of a cloud session that goes through the companion takes `pc`, a PC's name; `studio pcs` lists them.
 
 - With several paired, pass the same `pc` in every call of the chat: Studio, Blender and `shell`. The server remembers nothing. Give it to your subagents in their task; a subagent that was given none reports `PC_NOT_CHOSEN` to the main session and doesn't choose.
-- `PC_NOT_CHOSEN`: the call had no `pc`; nothing ran. If this chat works on a PC already, name that one. If not, ask the user which; when only one is on, use it and tell the user.
+- `PC_NOT_CHOSEN`: the call had no `pc`; nothing ran. If this chat ran something before, even without `pc`, name the PC it ran on (`studio status` said which in `companion.device`), and ask the user when you don't know. If it ran nothing yet, ask the user which; when only one is on, use it and tell the user.
 - `PC_UNKNOWN`: no paired PC has that name; nothing ran. If you worked on it before, it was unpaired: stop and ask.
 - `COMPANION_OFFLINE`: that PC is off. Ask before you go on with another: the work so far is on this one.
 - PCs share nothing: after the user moves the chat, start with `studio status` there, and upload a place file again.
