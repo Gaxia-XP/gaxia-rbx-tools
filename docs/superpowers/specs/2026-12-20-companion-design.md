@@ -118,7 +118,7 @@ it.
 - States in the row: companion not running (with how to start it), not paired, connecting, connected, revoked.
 - One pairing covers every Studio window and Blender on that PC.
 - One PC per account is active at a time. Pairing a second one asks first, then replaces the first.
-  (Changed 2026-12-30: an account can pair several PCs and each chat picks one; see "Several PCs" in `server/cloud/README.md`.)
+  (Changed 2026-12-30: an account can pair several PCs and each call names one; see "Several PCs" in `server/cloud/README.md`.)
 
 ### Blender for several sessions
 

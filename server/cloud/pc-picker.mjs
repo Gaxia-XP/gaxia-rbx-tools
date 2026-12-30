@@ -1,12 +1,21 @@
 /**
  * server/cloud/pc-picker.mjs
- * Which of the account's PCs one cloud chat (one MCP session) works on. An account can
- * have several companions; a call goes to exactly one. With one paired it is that one. With
- * several, nothing runs (PC_NOT_CHOSEN) until the chat picks with studio use_pc, also when
- * only one is on: the choice is in memory, so this may be a chat whose MCP session ended,
- * and what it does next (a delete, a shell command) may be meant for a PC that is off now.
- * For the same reason a chat that worked on a PC is never moved when that is off or unpaired.
+ * Which of the account's PCs a cloud call runs on. An account can have several companions;
+ * then every call names its PC in `pc`, and one that doesn't runs nothing. With one PC paired
+ * `pc` may be left out, but a call that names another PC is still refused.
+ *
+ * Nothing here remembers a chat's PC, because the server can't tell chats apart: claude.ai
+ * may share one MCP session between several chats of a user, and may replace a session in
+ * the middle of a chat. A PC kept per session would send one chat's commands to another's.
  */
+import { PCS_ACTION } from "../studio-windows-tool.mjs";
+
+const PC_PARAM = { type: "string", description: "Which PC, by name, when the account has several (studio pcs). The same in every call of a chat." };
+
+/** `tools` with `pc` added to each. */
+export function withPc(tools) {
+  return tools.map((tool) => ({ ...tool, inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, pc: PC_PARAM } } }));
+}
 
 const quoted = (devices) => devices.map(({ name }) => `"${name}"`).join(", ");
 const answer = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }], ...(value.code && { isError: true }) });
@@ -14,21 +23,18 @@ const answer = (value) => ({ content: [{ type: "text", text: JSON.stringify(valu
 const nameKey = (name) => String(name).trim().toLowerCase();
 
 /**
- * `companions()` resolves to the account's companions, { id, name } each. `openSession(device)`
- * makes the companion session (companion-session.mjs) that runs this chat's calls there.
+ * For one MCP session. `companions()` resolves to the account's companions, { id, name } each.
+ * `openSession(device)` makes the companion session (companion-session.mjs) that runs this
+ * session's calls there.
  */
 export function createPcPicker({ companions, relay, openSession }) {
-  const sessions = new Map(); // device id -> this chat's session there
-  let current = null; // the PC this chat works on
-  let lost = null; // the name of the one it worked on, once that is unpaired
-  let several = false; // the account had more than one while this chat ran
+  const sessions = new Map(); // device id -> the companion session there
   let turn = Promise.resolve();
   let closed = false;
 
   const online = ({ id }) => relay.online(id) !== null;
-  const named = (devices, name) => devices.find((device) => nameKey(device.name) === nameKey(name));
 
-  /** `work(devices)` with the companions of now. One at a time, so that a slow older lookup can't undo a newer choice. */
+  /** `work(devices)` with the companions of now. One at a time, so that a slow older lookup can't end a newer PC's session. */
   function withDevices(work) {
     turn = turn.catch(() => {}).then(async () => {
       const devices = await companions();
@@ -37,112 +43,61 @@ export function createPcPicker({ companions, relay, openSession }) {
         sessions.delete(id);
         session.close();
       }
-      if (current && !devices.some(({ id }) => id === current.id)) {
-        lost = current.name;
-        current = null;
-      }
-      if (devices.length > 1) several = true;
       return work(devices);
     });
     return turn;
   }
 
+  const refusal = (devices, code, error) => answer({ error, code, pcs: devices.map((device) => ({ name: device.name, online: online(device) })) });
+
   function notChosen(devices) {
     const on = devices.filter(online);
-    const use = 'studio with action "use_pc" and pc "<its name>"';
-    let error;
-    if (lost !== null) {
-      error = `The PC "${lost}" that this chat worked on isn't paired any more; nothing ran. Ask the user how to go on: the work so far is on that PC. `
-        + (devices.length > 0 ? `Once they name another PC, call ${use}.` : "They can pair it again under the same name, or start a new chat.");
-    } else if (on.length === 1) {
-      error = `This chat hasn't picked one of the account's ${devices.length} PCs; nothing ran. Only "${on[0].name}" is on. If this chat worked on another one before, stop and tell the user. If not, call ${use}, tell the user which PC you use, and send this call again.`;
-    } else {
-      error = `This chat hasn't picked one of the account's ${devices.length} PCs; nothing ran. If it worked on one of them before, pick the one it used last. If not, ask the user which. Then call ${use}.`;
-    }
-    return answer({
-      error: `${error} A subagent doesn't pick: it reports this to the main session.`,
-      code: "PC_NOT_CHOSEN",
-      pcs: devices.map((device) => ({ name: device.name, online: online(device) })),
-    });
+    const which = on.length === 1
+      ? `Only "${on[0].name}" is on. If this chat worked on another one before, stop and tell the user. If not, use this one and tell the user.`
+      : "If this chat works on one of them already, name that one. If not, ask the user which.";
+    return refusal(devices, "PC_NOT_CHOSEN",
+      `This account has ${devices.length} PCs, so every call says which in \`pc\`; nothing ran. ${which} Then send this call again with \`pc\`, and give the same \`pc\` to every later call and to your subagents. A subagent that was given none reports this instead of choosing.`);
   }
 
-  /** Where a call goes: { pc }, or { refused } with the result to give. */
-  function choose(devices) {
-    if (!current && lost !== null) {
-      current = named(devices, lost) ?? null; // paired again
-      if (!current) return { refused: notChosen(devices) };
-      lost = null;
-    }
-    if (current) return { pc: current };
-    const on = devices.filter(online);
-    if (devices.length === 1) {
-      current = on[0] ?? null; // while it is off nothing runs there: another PC may still come
-      return { pc: devices[0] };
-    }
-    if (on.length === 0) {
-      return { refused: answer({ error: `None of this account's PCs is on: ${quoted(devices)}. Nothing ran. Turn one on and sign in to Windows; the companion starts by itself.`, code: "COMPANION_OFFLINE" }) };
-    }
-    return { refused: notChosen(devices) };
-  }
+  const unknown = (devices, name) => refusal(devices, "PC_UNKNOWN",
+    `No paired PC is called ${JSON.stringify(name)}; nothing ran. If this chat worked on it before, it was unpaired: stop and ask the user, since the work so far is on that PC.`);
 
-  function list(devices) {
-    return answer({
-      pcs: devices.map((device) => ({ name: device.name, online: online(device), ...relay.online(device.id), current: device.id === current?.id })),
-    });
-  }
-
-  function use(devices, name) {
-    const device = typeof name === "string" || typeof name === "number" ? named(devices, name) : undefined;
-    if (!device) {
-      return { result: answer({ error: "use_pc needs `pc`: the name of one of these PCs. Nothing changed.", code: "PC_UNKNOWN", pcs: devices.map((d) => ({ name: d.name, online: online(d) })) }) };
-    }
-    current = device;
-    lost = null;
-    const isOn = online(device);
-    return {
-      pc: device,
-      result: answer({
-        ok: true, pc: device.name, online: isOn,
-        note: isOn
-          ? "Every call of this chat runs on this PC from now on, Blender and shell too. Its Studio windows are others: start with studio status."
-          : "Every call of this chat goes to this PC from now on, but it is off, so they fail. Turn it on and sign in to Windows; the companion starts by itself.",
-      }),
-    };
-  }
-
-  /** The chat's PC is off: name the others, which the chat may only move to if the user wants that. */
+  /** The PC is off: name the others, which the chat may only go to if the user wants that. */
   function nameOthers(result, pc, devices) {
     const others = devices.filter((device) => device.id !== pc.id && online(device));
     if (!result.isError || others.length === 0) return result;
     let info;
     try { info = JSON.parse(result.content[0].text); } catch { return result; }
     if (info?.code !== "COMPANION_OFFLINE") return result;
-    return answer({ ...info, error: `${info.error} ${quoted(others)} ${others.length === 1 ? "is" : "are"} on: ask the user before you move this chat there with studio use_pc.` });
+    return answer({ ...info, error: `${info.error} ${quoted(others)} ${others.length === 1 ? "is" : "are"} on: ask the user before this chat goes on there.` });
   }
 
   return {
-    /** Whether the account has a companion: then its calls and its tool list are the companion's. */
+    /** Whether the account has a companion: then its tool list is the companion's. */
     any: () => withDevices((devices) => devices.length > 0),
 
     /**
-     * Where one tools/call goes: { pc?, run(options) }, or null when the account has no
-     * companion (and none that this chat could be meant for). `run` resolves to the call's result; a choice or a refusal is made already.
+     * Where one tools/call goes: { pc?, run(options) }, or null when it is for the paired
+     * Studios (no companion). `run` resolves to the call's result, a refusal included.
      */
     pick({ params }) {
-      const { name, arguments: args } = params;
-      const action = name === "studio" ? args?.action : undefined;
-      const given = ({ pc, result }) => ({ pc, run: async () => result });
+      const { pc: name, ...args } = params.arguments ?? {};
+      const named = name !== undefined && name !== null && name !== "";
+      const given = (result) => ({ run: async () => result });
       return withDevices((devices) => {
-        // The directly paired Studio may be on another PC still. With one PC that has always been the way on.
-        if (devices.length === 0) return several && lost !== null ? given({ result: notChosen(devices) }) : null;
-        if (action === "pcs") return given({ result: list(devices) });
-        if (action === "use_pc") return given(use(devices, args.pc));
-        const { pc, refused } = choose(devices);
-        if (refused) return given({ result: refused });
+        if (devices.length === 0 && !named) return null;
+        if (devices.length > 0 && params.name === "studio" && args.action === PCS_ACTION) {
+          return given(answer({ pcs: devices.map((device) => ({ name: device.name, online: online(device), ...relay.online(device.id) })) }));
+        }
+        if (!named && devices.length > 1) return given(notChosen(devices));
+        const pc = named ? devices.find((device) => nameKey(device.name) === nameKey(name)) : devices[0];
+        if (!pc) return given(unknown(devices, name));
         if (!sessions.has(pc.id)) sessions.set(pc.id, openSession(pc));
         const session = sessions.get(pc.id);
-        if (closed) session.close(); // the chat ended while this waited: nothing runs
-        return { pc, run: async (options) => nameOthers(await session.callTool({ params }, options), pc, devices) };
+        if (closed) session.close(); // the MCP session ended while this waited: nothing runs
+        // Without `pc`: a companion's own tools don't know it.
+        const call = { params: { ...params, arguments: args } };
+        return { pc, run: async (options) => nameOthers(await session.callTool(call, options), pc, devices) };
       });
     },
 

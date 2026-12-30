@@ -171,11 +171,13 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 
 ### Several PCs in a cloud session
 
-The user's account can have several PCs. Only a cloud session that goes through the companion has these `studio` actions.
+The user's account can have several PCs. Every tool of a cloud session that goes through the companion takes `pc`, a PC's name; `studio pcs` lists them.
 
-- `PC_NOT_CHOSEN`: this chat has no PC yet, or its PC was unpaired; nothing ran. The error says what to do. If this chat worked on a PC before, go back to that one; if that one is off or gone, stop and ask the user. A new chat with only one PC on picks that one and tells the user; with several on, ask which. Then `studio use_pc pc:"<its name>"`. `studio pcs` lists them.
-- `use_pc` moves the whole chat, subagents included, and every tool: Studio, Blender and `shell`. A subagent never calls it; it reports `PC_NOT_CHOSEN` to the main session. The other PC has its own Studio windows and files: start again with `studio status`, and upload a place file again.
-- `COMPANION_OFFLINE` that names other PCs: ask before you move there. The work so far is on the PC that is off.
+- With several paired, pass the same `pc` in every call of the chat: Studio, Blender and `shell`. The server remembers nothing. Give it to your subagents in their task; a subagent that was given none reports `PC_NOT_CHOSEN` to the main session and doesn't choose.
+- `PC_NOT_CHOSEN`: the call had no `pc`; nothing ran. If this chat works on a PC already, name that one. If not, ask the user which; when only one is on, use it and tell the user.
+- `PC_UNKNOWN`: no paired PC has that name; nothing ran. If you worked on it before, it was unpaired: stop and ask.
+- `COMPANION_OFFLINE`: that PC is off. Ask before you go on with another: the work so far is on this one.
+- PCs share nothing: after the user moves the chat, start with `studio status` there, and upload a place file again.
 
 ### Opening Studio from a cloud session
 

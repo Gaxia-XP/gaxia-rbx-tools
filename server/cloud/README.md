@@ -20,13 +20,14 @@ passes MCP messages both ways. A Studio paired straight with the cloud before th
 companion keeps working as before, unless the account has a companion: then the cloud
 sends that account's sessions to the companion only.
 
-**Several PCs.** An account can pair more than one PC, and each chat works on one of
-them (`pc-picker.mjs`). With several paired, calls answer `PC_NOT_CHOSEN` and run nothing
-until the chat picks one with `studio use_pc`; `studio pcs` lists them. When only one is on,
-the answer names it, so the AI can pick it without asking. A chat stays on its PC: when that
-is off or unpaired its calls fail, they never move to another PC by themselves. The choice
-lasts as long as the MCP session (an hour without a call, or a restart of this server, ends
-it); then the chat picks again.
+**Several PCs.** An account can pair more than one PC, and each chat works on the one it
+names: every tool takes `pc`, the PC's name, and `studio pcs` lists them (`pc-picker.mjs`).
+With several paired, a call without `pc` runs nothing (`PC_NOT_CHOSEN`) and the answer tells
+the AI to ask the user, or to use the only one that is on. A call never goes to another PC
+than it names: one that is off fails, and one that was unpaired is `PC_UNKNOWN`. With one PC
+paired, `pc` may be left out. The server keeps no choice of its own, because it can't tell
+chats apart: claude.ai may share one MCP session between a user's chats and may replace it
+([its answer](https://github.com/anthropics/claude-ai-mcp/issues/583)).
 
 The local server (`server/server.mjs`) is unchanged and still the default.
 Through the companion, a cloud session is one more session of the local broker: it

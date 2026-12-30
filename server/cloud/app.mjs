@@ -15,14 +15,14 @@ import {
 import { createRelay, sendJson } from "./relay.mjs";
 import { createCompanionRelay } from "./companion-relay.mjs";
 import { companionTools, createCompanionSession } from "./companion-session.mjs";
-import { createPcPicker } from "./pc-picker.mjs";
+import { createPcPicker, withPc } from "./pc-picker.mjs";
 import { cloudTools, createCloudRunner, SERVER_VERSION } from "./cloud-tools.mjs";
 import { authServerMetadata, createOAuthServer, mcpUrl, NO_STORE, protectedResourceMetadata } from "./oauth-server.mjs";
 import { SignInError } from "./roblox-login.mjs";
 import { TOOLS } from "../tools.mjs";
 import { BLENDER_TOOLS } from "../../blender/tools.mjs";
 import { SHELL_TOOLS } from "../shell-tool.mjs";
-import { PC_ACTIONS, UPLOAD_ACTION, WINDOW_ACTIONS } from "../studio-windows-tool.mjs";
+import { PCS_ACTION, UPLOAD_ACTION, WINDOW_ACTIONS } from "../studio-windows-tool.mjs";
 import { createPlaceShelf } from "./place-shelf.mjs";
 import { consentPage, homePage, messagePage, pairDonePage, pairPage } from "./pages.mjs";
 
@@ -101,14 +101,14 @@ export function safeReturn(p) {
   return typeof p === "string" && p.startsWith("/") && !p.startsWith("//") && !p.startsWith("/\\") && p.length < 4000 ? p : "/";
 }
 
-const cleanName = (s) => String(s ?? "").replace(/[\x00-\x1F\x7F]/g, "").trim().slice(0, 40).trim();
+const cleanName = (s) => String(s ?? "").replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(0, 40).trim();
 
 // A call as the audit names it: only words of our own, whatever the client sent.
 function callName({ name, arguments: args }) {
   const tool = TOOLS.find((t) => t.name === name) ?? BLENDER_TOOLS.find((t) => t.name === name) ?? SHELL_TOOLS.find((t) => t.name === name);
   if (!tool) return "unknown";
   const known = tool.inputSchema.properties.action?.enum?.includes(args?.action)
-    || (name === "studio" && [...WINDOW_ACTIONS, UPLOAD_ACTION, ...PC_ACTIONS].includes(args?.action));
+    || (name === "studio" && [...WINDOW_ACTIONS, UPLOAD_ACTION, PCS_ACTION].includes(args?.action));
   return (known ? `${name} ${args.action}` : name).slice(0, 60);
 }
 
@@ -180,6 +180,7 @@ export function createCloudApp({
   const touchedAt = new Map(); // companion's device id -> last store touch
   const oauth = createOAuthServer({ store, base, now, log });
   const tools = cloudTools();
+  const companionList = withPc(companionTools);
   const sessions = new Map(); // MCP session id -> { transport, server, userId, lastAt }
 
   const rl = {
@@ -467,7 +468,7 @@ export function createCloudApp({
     server.setRequestHandler(ListToolsRequestSchema, async (_req, extra) => {
       const through = await pcs.any();
       await onPath(through ? "companion" : "studio", extra);
-      return { tools: through ? companionTools : tools };
+      return { tools: through ? companionList : tools };
     });
     server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
       const through = await pcs.pick(req);

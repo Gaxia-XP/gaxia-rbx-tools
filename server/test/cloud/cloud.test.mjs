@@ -443,7 +443,7 @@ test("cloud devices: a name in use asks first; the code stays usable; replace sw
   const notebook = await startPair(base, "companion");
   assert.equal((await approve(b, base, notebook, "Notebook")).status, 200);
   const second = await startPair(base, "companion");
-  const refused = await approve(b, base, second, "OLD <pc>");
+  const refused = await approve(b, base, second, "OLD\u200b <pc>");
   assert.equal(refused.status, 400);
   const page = await refused.text();
   assert.ok(page.includes("มีคอมชื่อ &quot;Old &lt;PC&gt;&quot; จับคู่อยู่แล้ว"), "the old name is escaped");
