@@ -8,38 +8,42 @@
 
 /** Makes `transport` answer with the client's own ids. Returns `inbound(body)`: what to hand to its handleRequest. */
 export function withUniqueIds(transport) {
-  const requests = new Map(); // our id -> { id: the client's, running }, until its answer is sent
+  const running = new Map(); // our id -> the client's, until the answer or a cancel
   let last = 0;
 
-  // Only for a request the transport took; the server's own handler is added to this one.
+  // Before the server's own handler, with each message that the transport took, in order.
   transport.onmessage = (message) => {
-    const request = "method" in message && requests.get(message.id);
-    if (request) request.running = true;
+    if (message.method === "notifications/cancelled") {
+      const meant = [...running].filter(([, id]) => id === message.params?.requestId);
+      // Two calls with that id: stopping the wrong one is worse than letting both finish.
+      const ours = meant.length === 1 ? meant[0][0] : 0;
+      running.delete(ours);
+      message.params = { ...message.params, requestId: ours };
+    } else if ("method" in message && message.id !== undefined) {
+      running.set(message.id, JSON.parse(message.id.slice(message.id.indexOf(" "))));
+    }
   };
 
   const send = transport.send.bind(transport);
-  transport.send = (message, options) => {
-    if ("method" in message || !requests.has(message.id)) return send(message, options);
-    const { id } = requests.get(message.id);
-    requests.delete(message.id);
+  transport.send = async (message, options) => {
+    if ("method" in message) return send(message, options);
+    if (!running.has(message.id)) return; // cancelled while its answer was on the way: none is due
+    const id = running.get(message.id);
+    running.delete(message.id);
     // The transport looks up the request by message.id and writes JSON.stringify(message).
     // Not enumerable, so its check of the message's fields doesn't see it.
-    const answer = Object.defineProperty({ ...message }, "toJSON", { value: () => ({ ...message, id }) });
-    return send(answer, options);
+    const answer = Object.defineProperty({ ...message }, "toJSON", { value() { return { ...this, id }; } });
+    try {
+      await send(answer, options);
+    } catch (e) {
+      delete answer.result; // the client is gone, but the transport keeps the message
+      throw e;
+    }
   };
 
-  function rename(message) {
-    if (message?.method === "notifications/cancelled") {
-      const meant = [...requests].filter(([, { id, running }]) => running && id === message.params?.requestId);
-      // Two calls with that id: stopping the wrong one is worse than letting both finish.
-      if (meant.length !== 1) return { ...message, params: { ...message.params, requestId: 0 } };
-      const [[ours, request]] = meant;
-      request.running = false; // no answer comes for it, unless one is on its way
-      return { ...message, params: { ...message.params, requestId: ours } };
-    }
-    if (typeof message?.method !== "string" || !["string", "number"].includes(typeof message.id)) return message;
-    requests.set(++last, { id: message.id, running: false });
-    return { ...message, id: last };
-  }
+  /** Our id carries the client's, so that a request the transport refuses leaves nothing here. */
+  const rename = (message) => (typeof message?.method === "string" && ["string", "number"].includes(typeof message.id)
+    ? { ...message, id: `${++last} ${JSON.stringify(message.id)}` }
+    : message);
   return (body) => (Array.isArray(body) ? body.map(rename) : rename(body));
 }
