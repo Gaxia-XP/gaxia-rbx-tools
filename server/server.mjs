@@ -55,7 +55,7 @@ import { runInstall } from "./lib/luau/kits.mjs";
 import { runSync, runSyncPull, runSyncRelease, runSyncStatus } from "./lib/luau/studio-sync.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/studio/screenshot-target.mjs";
 
-const SERVER_VERSION = "8.22.1";
+const SERVER_VERSION = "8.23.0";
 
 // ---------------------------------------------------------------------------
 // HTTP bridge (Roblox plugin talks to this)
