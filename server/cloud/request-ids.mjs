@@ -17,7 +17,9 @@ export function withUniqueIds(transport) {
       const meant = [...running].filter(([, id]) => id === message.params?.requestId);
       // Two calls with that id: stopping the wrong one is worse than letting both finish.
       const ours = meant.length === 1 ? meant[0][0] : 0;
-      running.delete(ours);
+      // MCP wants no answer here, but it lets the transport close the stream and forget the
+      // request, and tells a chat whose call another chat's late cancel stopped.
+      if (ours) transport.send({ jsonrpc: "2.0", id: ours, error: { code: -32000, message: "cancelled" } }).catch(() => {});
       message.params = { ...message.params, requestId: ours };
     } else if ("method" in message && message.id !== undefined) {
       running.set(message.id, JSON.parse(message.id.slice(message.id.indexOf(" "))));
@@ -27,7 +29,7 @@ export function withUniqueIds(transport) {
   const send = transport.send.bind(transport);
   transport.send = async (message, options) => {
     if ("method" in message) return send(message, options);
-    if (!running.has(message.id)) return; // cancelled while its answer was on the way: none is due
+    if (!running.has(message.id)) return; // cancelled, so it has its answer
     const id = running.get(message.id);
     running.delete(message.id);
     // The transport looks up the request by message.id and writes JSON.stringify(message).
@@ -42,7 +44,7 @@ export function withUniqueIds(transport) {
   };
 
   /** Our id carries the client's, so that a request the transport refuses leaves nothing here. */
-  const rename = (message) => (typeof message?.method === "string" && ["string", "number"].includes(typeof message.id)
+  const rename = (message) => (typeof message?.method === "string" && (typeof message.id === "string" || Number.isInteger(message.id))
     ? { ...message, id: `${++last} ${JSON.stringify(message.id)}` }
     : message);
   return (body) => (Array.isArray(body) ? body.map(rename) : rename(body));

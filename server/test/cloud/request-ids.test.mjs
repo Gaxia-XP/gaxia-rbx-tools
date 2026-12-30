@@ -10,6 +10,7 @@ import { withUniqueIds } from "../../cloud/request-ids.mjs";
 
 const ACCEPT = "application/json, text/event-stream";
 const cancel = { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } };
+const CANCELLED = /^data: \{.*"id":1,"error":\{"code":-32000,"message":"cancelled"\}\}$/m;
 const callOf = (name, id = 1) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: {} } });
 
 async function until(check, what) {
@@ -26,8 +27,10 @@ async function start(t) {
   const running = new Map(), stopped = [], sent = [];
   server.setRequestHandler(CallToolRequestSchema, ({ params: { name } }, { signal }) => new Promise((resolve) => {
     const finish = (text = name) => { running.delete(name); resolve({ content: [{ type: "text", text }] }); };
+    const stop = () => { stopped.push(name); finish(); };
     running.set(name, finish);
-    signal.addEventListener("abort", () => { stopped.push(name); finish(); });
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop);
   }));
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => "s1" });
   const plainSend = transport.send;
@@ -61,16 +64,26 @@ test("a cancel that the transport refused doesn't use up the call", async (t) =>
 });
 
 test("a call and its cancel in one batch: the call is stopped", async (t) => {
-  const { post, running, sent } = await start(t);
-  const before = sent.length;
-  const ended = new AbortController();
-  post([callOf("a"), cancel], { signal: ended.signal }).catch(() => {});
-  post(callOf("b", 2)).catch(() => {});
-  await until(() => running.has("b"), "the call after it");
-  running.get("a")?.();
-  await new Promise((r) => setTimeout(r, 50));
-  assert.equal(sent.length, before, "a cancelled call gets no answer");
-  ended.abort();
+  const { post, stopped } = await start(t);
+  assert.match(await (await post([callOf("a"), cancel])).text(), CANCELLED);
+  assert.deepEqual(stopped, ["a"]);
+});
+
+test("a late cancel that stops another chat's call: that chat hears of it, and the transport forgets the call", async (t) => {
+  const { post, running, stopped, sent } = await start(t);
+  const mine = post(callOf("a"));
+  const other = post(callOf("b"));
+  await until(() => running.size === 2, "both calls");
+  running.get("b")();
+  await (await other).text();
+  await post(cancel); // b's, too late
+  assert.match(await (await mine).text(), CANCELLED);
+  assert.deepEqual([stopped, sent.length], [["a"], 3], "one answer each");
+});
+
+test("an id that JSON-RPC doesn't allow is refused, as the transport does", async (t) => {
+  const { post } = await start(t);
+  for (const id of [1.5, null, {}]) assert.equal((await post(callOf("a", id))).status, 400, JSON.stringify(id));
 });
 
 test("a string id and a number id that look alike are two calls", async (t) => {
