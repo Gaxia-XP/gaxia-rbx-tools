@@ -723,7 +723,7 @@ test("files and the board: closed until the PC allows a folder, closed again aft
   const filesFolder = join(SANDBOX, "files-data");
   const pipeName = newPipe();
   const logs = [];
-  const companion = await runCompanion({ settings, brokerPort: await freePort(), pipeName, filesFolder, guarded: [], version: "8.23.0", log: (line) => logs.push(line) });
+  const companion = await runCompanion({ settings, brokerPort: await freePort(), pipeName, filesFolder, guarded: [], version: "8.24.0", log: (line) => logs.push(line) });
   stops.push(() => companion.stop());
   await until(() => logs.includes("state: connected"), "the companion's link");
   const { client, call } = await connect(cloud, "Claude Files");

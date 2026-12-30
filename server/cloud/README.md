@@ -59,7 +59,7 @@ them again. Each PC has its own list of folders. There is no delete. A file is r
 stays on the PC. Files with names like a password or key are refused. With shell access on, commands still reach every
 file: the folder list is a limit only while it is off.
 What they open is logged on the PC only (`%LOCALAPPDATA%\Roblox-MCP\files.log`); the audit here has `files write` and no more.
-Rules and limits: `docs/superpowers/specs/2026-12-29-cloud-files-design.md`. Needs a companion of 8.23.0 or later
+Rules and limits: `docs/superpowers/specs/2026-12-29-cloud-files-design.md`. Needs a companion of 8.24.0 or later
 (`COMPANION_OUTDATED`).
 
 ## Studio windows

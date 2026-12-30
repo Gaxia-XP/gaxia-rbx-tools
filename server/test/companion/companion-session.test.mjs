@@ -786,11 +786,11 @@ test("a shell picture reaches the chat, a GIF without a link; an older companion
 });
 
 test("files and board share one channel, only with a companion that knows them, and pass through as they are", async (t) => {
-  const old = await paired(t, { version: "8.22.0" });
+  const old = await paired(t, { version: "8.23.0" });
   const before = await connect(t, old.cloud);
   for (const [name, args] of [["files", { action: "list" }], ["board", { action: "read", project: "C:/x" }]]) assert.equal(json(await before.call(name, args)).code, "COMPANION_OUTDATED");
   assert.equal(old.children.length, 0);
-  const now = await paired(t, { version: "8.23.0" });
+  const now = await paired(t, { version: "8.24.0" });
   const { call } = await connect(t, now.cloud);
   assert.deepEqual(json(await call("files", { action: "list" })), { did: "files" });
   assert.deepEqual(json(await call("board", { action: "read", project: "C:/x" })), { did: "board" });

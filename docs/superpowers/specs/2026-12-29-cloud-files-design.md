@@ -67,4 +67,4 @@ the cloud, which come next and use the same gate; macOS.
 
 ## Needs
 
-A cloud server and a companion of 8.23.0 or later. An older companion answers `COMPANION_OUTDATED`.
+A cloud server and a companion of 8.24.0 or later. An older companion answers `COMPANION_OUTDATED`.
