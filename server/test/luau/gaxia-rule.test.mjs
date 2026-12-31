@@ -106,6 +106,30 @@ test("script write's parent + name form and scripts made by instance create or u
   assert.ok((await rule.before("ui_build", { parent: "StarterGui", tree: { class: "ScreenGui", name: "HUD", children: [{ class: "LocalScript", name: "C", Source: "print(1)" }] } }, "s1", p.send)).refuse);
 });
 
+test("an empty script counts too: made without a Source, it would let the next script write in as a change", async () => {
+  const rule = createGaxiaRule();
+  const p = place();
+  for (const payload of [
+    { items: [{ class: "ModuleScript", name: "Shop", parent: "ServerScriptService" }] },
+    { items: [{ className: "Folder", name: "Systems", parent: "ServerScriptService", children: [{ ClassName: "Script", name: "Shop" }] }] },
+    { items: [{ class: "Folder", name: "Systems", children: { class: "LocalScript", name: "Shop" } }] },
+    { defaults: { class: "ModuleScript", parent: "ServerScriptService" }, items: [{ name: "Shop" }] },
+  ]) {
+    const r = await rule.before("instance_create", payload, "s1", p.send);
+    assert.equal(r.refuse?.code, "GAXIA_MISSING", JSON.stringify(payload));
+    assert.match(r.refuse.new_scripts[0], /Shop$/);
+  }
+  // an item's own class wins over the default
+  assert.deepEqual(await rule.before("instance_create", { defaults: { class: "Script" }, items: [{ class: "Part", name: "P" }] }, "s1", p.send), {});
+});
+
+test("ui build over a GUI that already has its script only gets the notice", async () => {
+  const p = place({ scripts: ["StarterGui.HUD.Controller"] });
+  const tree = (name) => ({ parent: "StarterGui", merge: true, tree: { class: "ScreenGui", name: "HUD", children: [{ class: "LocalScript", name }] } });
+  assert.equal((await createGaxiaRule().before("ui_build", tree("Controller"), "s1", p.send)).notice.code, "GAXIA_MISSING");
+  assert.deepEqual((await createGaxiaRule().before("ui_build", tree("Other"), "s1", p.send)).refuse.new_scripts, ["StarterGui.HUD.Other"]);
+});
+
 test("calls that write no script never ask the place", async () => {
   const p = place();
   const rule = createGaxiaRule();

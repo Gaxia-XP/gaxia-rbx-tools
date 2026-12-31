@@ -20,7 +20,6 @@
  * executes can still make scripts unseen: script lint finds the place without Gaxia.
  */
 import { itemPath, normScriptPath } from "./script-hashes.mjs";
-import { payloadSources } from "./script-guard.mjs";
 
 /** The StringValue that holds why a place works without Gaxia. In ServerStorage, so clients never get it. */
 export const SKIP_PATH = "ServerStorage.__NoGaxiaPackages";
@@ -28,7 +27,6 @@ const [SKIP_PARENT, SKIP_NAME] = SKIP_PATH.split(".");
 
 const REMEMBER_MS = 10 * 60_000;
 const ASK_MS = 15_000;
-const MAKES_SCRIPTS = new Set(["script_write", "instance_create", "ui_build"]);
 const NEXT = [
   "A new game: call script install_gaxia, then repeat this call, using Gaxia for every job it covers (the gaxia-packages skill).",
   "A game that already has its own code without Gaxia: ask the user whether to install it for the new parts. Nobody there to answer: leave this part open and put the question first in your report.",
@@ -68,12 +66,39 @@ export function gaxiaNotice(s) {
   return null;
 }
 
-/** The scripts a call would make, as paths; for script write only those not in the place yet. */
-async function newScripts(command, payload, send) {
-  if (!MAKES_SCRIPTS.has(command)) return [];
-  if (command !== "script_write") return payloadSources(command, payload).sources.map((s) => s.path);
-  const paths = payload.items.filter((item) => item && typeof item === "object" && typeof item.source === "string").map((item) => itemPath(item));
-  if (!paths.length) return [];
+const SCRIPT_CLASSES = new Set(["Script", "LocalScript", "ModuleScript"]);
+const listOf = (v) => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
+const classOf = (spec) => spec?.class ?? spec?.className ?? spec?.ClassName;
+
+/**
+ * The script instances in a spec tree (instance create, ui build), as paths. Told by
+ * class, not by Source: an empty script made first would turn the next script write
+ * into a change of a script that is there.
+ */
+function scriptSpecs(specs, parent, defaults) {
+  const out = [];
+  const walk = (spec, at, fallback) => {
+    if (!spec || typeof spec !== "object") return;
+    const cls = classOf(spec) ?? fallback;
+    const path = `${at}.${spec.name ?? cls ?? "?"}`;
+    if (SCRIPT_CLASSES.has(cls)) out.push(path);
+    for (const child of listOf(spec.children)) walk(child, path);
+  };
+  for (const spec of listOf(specs)) walk(spec, spec?.parent ?? defaults?.parent ?? parent, defaults?.class);
+  return out;
+}
+
+/** The scripts a call may make, as paths, in the place already or not. */
+function scriptsIn(command, payload) {
+  if (command === "script_write") return listOf(payload.items).filter((i) => i && typeof i === "object" && typeof i.source === "string").map(itemPath);
+  if (command === "instance_create") return scriptSpecs(payload.items, payload.parent ?? "Workspace", payload.defaults);
+  if (command === "ui_build") return scriptSpecs(payload.tree, payload.parent ?? "StarterGui");
+  return [];
+}
+
+/** Those that aren't there yet. instance create always makes a new one, whatever is at the path. */
+async function newScripts(command, paths, send) {
+  if (command === "instance_create" || !paths.length) return paths;
   const r = await send("inspect", { paths, properties: ["Name"] }, ASK_MS);
   return paths.filter((_, i) => r?.items?.[i]?.exists === false).map(normScriptPath);
 }
@@ -85,15 +110,14 @@ export function createGaxiaRule({ now = Date.now } = {}) {
 
   return {
     async before(command, payload, scope, send) {
-      const writes = command === "script_write" || command === "script_edit"
-        || (MAKES_SCRIPTS.has(command) && payloadSources(command, payload).sources.length > 0);
-      if (!writes) return {};
+      const paths = scriptsIn(command, payload);
+      if (command !== "script_edit" && !paths.length) return {};
       const known = seen.get(scope);
       if (known && now() - known.at < REMEMBER_MS && !(known.missing && command !== "script_edit")) return {};
       const s = scope === "all" ? { state: "unknown", why: "the call goes to every Studio at once" } : await gaxiaState(send);
       const notice = gaxiaNotice(s);
       if (s.state === "missing") {
-        const fresh = await newScripts(command, payload, send);
+        const fresh = await newScripts(command, paths, send);
         if (fresh.length) {
           return { refuse: {
             ok: false,
