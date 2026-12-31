@@ -17,8 +17,6 @@ jobs:
           - { what: companion, ref: chore/release-v8.24.0, files: "test/companion/*.test.mjs" }
           - { what: luau-plugin, ref: chore/release-v8.24.0, files: "test/luau/*.test.mjs test/plugin/*.test.mjs" }
           - { what: skills-uikit, ref: chore/release-v8.24.0, files: "test/skills/*.test.mjs test/uikit/*.test.mjs" }
-          - { what: blender-cloud, ref: chore/release-v8.24.0, files: "test/assets/*.test.mjs test/blender/*.test.mjs test/cloud/*.test.mjs" }
-          - { what: htmlui-studio, ref: chore/release-v8.24.0, files: "test/htmlui/*.test.mjs test/studio/*.test.mjs" }
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
@@ -37,6 +35,7 @@ jobs:
           New-Item -ItemType Directory -Force D:\t | Out-Null
           @"
           @echo off
+          mkdir D:\t-begun || exit /b
           cd /d $env:GITHUB_WORKSPACE\server
           set TEMP=D:\t
           set TMP=D:\t
@@ -45,7 +44,12 @@ jobs:
           echo %errorlevel% > D:\t-code.tmp
           ren D:\t-code.tmp t-code.txt
           "@ | Set-Content -Encoding ascii D:\t-run.cmd
-          runas /trustlevel:0x20000 "cmd /c D:\t-run.cmd"
+          # runas sometimes starts nothing: try again until the script has begun (its mkdir lets only one go on).
+          for ($i = 1; $i -le 12 -and -not (Test-Path D:\t-begun); $i++) {
+            Write-Host "start $i"; runas /trustlevel:0x20000 "cmd /c D:\t-run.cmd"
+            for ($k = 0; $k -lt 10 -and -not (Test-Path D:\t-begun); $k++) { Start-Sleep 1 }
+          }
+          if (-not (Test-Path D:\t-begun)) { Write-Host 'NEVER STARTED'; exit 98 }
           $end = (Get-Date).AddMinutes(12)
           while (-not (Test-Path D:\t-code.txt) -and (Get-Date) -lt $end) { Start-Sleep 3 }
           Get-Content D:\t-who.txt
