@@ -56,7 +56,8 @@ If the user hasn't picked a game yet ("what should I make", "what's trending", "
 
 1. **Check the connection** (`studio status` for live Studio work, `blender_scene status` for the Blender bridge) and [every other tool the task needs](#tools-never-skip-one-silently). See [Connection check](#connection-check).
    - **Other sessions in this Studio** (`studio status` shows `members` or `shared: true`): follow "Several sessions in one Studio" in `references/multi-studio.md` before dispatching: name this session after the task, `studio who`, and lease the roots the plan writes. Your subagents share this session's identity, leases and undo steps: lease for them, keep them on separate roots, and tell them in the brief which roots other sessions hold.
-2. **Plan.** Invoke `roblox-designer`. It scouts the place, gathers references, and returns a plan with **Design**, **Contracts**, and one brief per build step. Skip it for small, fully specified edits.
+2. **Plan.** Invoke `roblox-designer`. It scouts the place, gathers references, and returns a plan with **Design**, **Libraries**, **Contracts**, and one brief per build step. Skip it for small, fully specified edits.
+   - **A plan that came from somewhere else** (the user's document, a GDD, an earlier session) gets its Libraries list now, before anything is built: for each system the Gaxia package that does it, or "not in Gaxia" and whether it goes there. Tell the user in one line. A plan that doesn't name Gaxia is no reason to build without it (`gaxia-packages`, "The two rules").
 3. **Design gate** (below). Agree on the look with the user before anything visual is built. If the plan lists a tool that wasn't ready, put its cause and options in the same message.
 4. **Snapshot** (optional): `explore snapshot` if you want a change report later.
 5. **Dispatch** with good briefs (see [Writing a brief](#writing-a-brief)). For work with a visual reference include the [independent review checkpoints](#independent-visual-review) in the creator's brief.
@@ -65,7 +66,7 @@ If the user hasn't picked a game yet ("what should I make", "what's trending", "
    - **Never run `roblox-tester` or any `playtest run` while another agent edits the same Studio.** A play test holds that Studio's queue and doesn't see later edits.
 6. **Verify.** Read the reports (they list what was created and checked). One that lists a tool that wasn't ready: tell the user before the next dispatch. Then `explore diff` or `explore overview`; `explore tree` only on the subtree you need.
 7. **Test.** Logic only: one `playtest run` smoke test. Delegate gameplay, input and in-game captures to `roblox-tester`. Send visual comparisons to `roblox-visual-reviewer`.
-8. **Report.** What was built, where it is, what the user should look at or test by hand, plus any tool that is still not ready and any [toolkit proposal](#toolkit-proposals-show-without-and-with). Reply in the user's language.
+8. **Report.** What was built, where it is, which systems Gaxia lacked and where they went (a pull request or a backlog row), what the user should look at or test by hand, plus any tool that is still not ready and any [toolkit proposal](#toolkit-proposals-show-without-and-with). Reply in the user's language.
 
 ### Independent visual review
 
@@ -95,6 +96,7 @@ Subagents start with none of your history. Every missing fact costs them discove
 - **Approved design**: reference names and what to follow.
 - **Exact paths and names**, **numbers** (sizes, positions, counts, colors as hex), and the plan's **Contracts** (tags, attributes, remote paths, module paths, animation marker names, VFX template names).
 - **What already exists** from the designer's scout.
+- **Libraries** (any brief with code): the Gaxia package for each system, and which systems Gaxia lacks.
 - For parallel runs: "Other agents are editing this Studio. Don't undo/redo or start Play." The scripter then returns its smoke-test code instead of running it; run it after the batch.
 - **What to return**: created/changed paths, checks run, choices made without a reference, tools that weren't ready, toolkit proposals, open issues. Short.
 
@@ -145,7 +147,7 @@ When you or an agent sees something worth adding to gaxia-rbx-tools (a template,
 3. **Cost and risk** of adding it.
 4. **One yes-or-no question.**
 
-Make the "with" side in a throwaway place or branch; building it into the plugin waits for the yes. If "with" isn't better, drop the proposal. If you can't show both sides yet, it isn't a proposal: tell the user in one line, without a question, what is missing and which test would show it. Agents report what is missing, what it cost and how to repeat both sides; you make the comparison and ask. Lessons, pitfalls, checks and backlog rows go in as `roblox-dev` says, without a yes.
+Make the "with" side in a throwaway place or branch; building it into the plugin waits for the yes. If "with" isn't better, drop the proposal. If you can't show both sides yet, it isn't a proposal: tell the user in one line, without a question, what is missing and which test would show it. Agents report what is missing, what it cost and how to repeat both sides; you make the comparison and ask. Lessons, pitfalls, checks and backlog rows go in as `roblox-dev` says, without a yes. A system for Gaxia Packages isn't a proposal either: it is mandatory (`gaxia-packages`, rule 2).
 
 ### Assets: reuse before you make
 Before creating any new asset (an image, icon, texture, sound, mesh, animation or model) or asking to upload one, survey what the game already has: grep the code for `rbxassetid://` ids and read the comments beside them, look through ReplicatedStorage/ServerStorage asset folders and the GUIs, and try a candidate in Studio the way you'd use it (over other colours, at another size) instead of judging it by its name or a comment. Use it if it fits; make or upload a new one only when nothing does, and say in the report what you checked.
@@ -154,7 +156,7 @@ Before creating any new asset (an image, icon, texture, sound, mesh, animation o
 The code rules are in the scripting skill (§3), which these agents preload. In short:
 - **Types and comments**: `--!strict`, typed public APIs with `export type`s, a header, and `---` doc comments, so the user gets autocomplete and can follow the code.
 - **Performance first**: speed and memory beat readability (never correctness or security): `const` for never-reassigned bindings, tables sized once, reuse and pooling instead of re-creating, `buffer` for large data, no allocation or polling in hot paths, Parallel Luau for heavy independent work, measured before and after.
-- **Libraries**: Gaxia packages in every game. The first coding agent of a task runs `script install_gaxia` (a no-op when the place is up to date) and uses Gaxia for every job it covers; open-source libraries only for jobs Gaxia doesn't cover; no hand-rolled signals, cleanup, pools, or promises. On `GAXIA_PRESENT` (another Gaxia already in the place), ask the user before replacing it. Work without Gaxia only when the user says so.
+- **Libraries**: Gaxia packages in every game. The first coding agent of a task runs `script install_gaxia` (a no-op when the place is up to date) and uses Gaxia for every job it covers; no hand-rolled signals, cleanup, pools, or promises. On `GAXIA_PRESENT` (another Gaxia already in the place), ask the user before replacing it. A reusable system that Gaxia lacks is added to Gaxia Packages: you own that step (`gaxia-packages/references/add-to-gaxia.md`), since the agents only see the game. Work without Gaxia only on the user's own words, recorded with `script install_gaxia skip`; a plan's silence isn't that. Both rules are mandatory; their full text is in the `gaxia-packages` skill.
 - **The user's code**: agents report **performance proposals** instead of refactoring unasked. Show them to the user with the expected gain and risk, and send approved ones back as a task; the agent measures before and after.
 - Server-side validation on every RemoteEvent handler; cosmetics (sound, VFX) on clients.
 

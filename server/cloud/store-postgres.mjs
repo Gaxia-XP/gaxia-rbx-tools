@@ -89,8 +89,8 @@ export async function createPostgresStore(databaseUrl) {
                             where code_hash = ${codeHash} and expires_at > ${ts(now)}`;
       return r ? { label: r.label, kind: r.kind } : null;
     },
-    // See store-memory.mjs. One transaction; a race on the one-companion index comes back as a conflict.
-    async approvePending(codeHash, userId, name, now, { replace = false } = {}) {
+    // See store-memory.mjs. One transaction; a race on the companion-name index comes back as a conflict.
+    async approvePending(codeHash, userId, name, now, { replace } = {}) {
       try {
         return await sql.begin(async (tx) => {
           const [p] = await tx`select token_hash, expires_at, kind from rbx_cloud.pair_requests
@@ -103,8 +103,9 @@ export async function createPostgresStore(databaseUrl) {
           let replaced;
           if (p.kind === "companion") {
             const [old] = await tx`select id, name from rbx_cloud.plugin_devices
-                                   where user_id = ${userId} and kind = 'companion' and revoked_at is null for update`;
-            if (old && !replace) return { conflict: { id: old.id, name: old.name } };
+                                   where user_id = ${userId} and kind = 'companion' and revoked_at is null
+                                     and lower(name) = lower(${name}) for update`;
+            if (old && old.id !== replace) return { conflict: { id: old.id, name: old.name } };
             if (old) {
               await tx`update rbx_cloud.plugin_devices set revoked_at = ${ts(now)} where id = ${old.id}`;
               replaced = old.id;
@@ -116,10 +117,11 @@ export async function createPostgresStore(databaseUrl) {
           return { id: d.id, user_id: userId, name, kind: p.kind, ...(replaced ? { replaced } : {}) };
         });
       } catch (e) {
-        // Two companions approved at once: the unique index let one through. The loser rolled back, so its code is still usable.
-        if (e?.code === "23505" && e.constraint_name === "plugin_devices_one_companion") {
+        // Two companions of one name approved at once: the unique index let one through. The loser rolled back, so its code is still usable.
+        if (e?.code === "23505" && e.constraint_name === "plugin_devices_companion_name") {
           const [old] = await sql`select id, name from rbx_cloud.plugin_devices
-                                  where user_id = ${userId} and kind = 'companion' and revoked_at is null`;
+                                  where user_id = ${userId} and kind = 'companion' and revoked_at is null
+                                    and lower(name) = lower(${name})`;
           if (old) return { conflict: { id: old.id, name: old.name } };
         }
         throw e;
@@ -130,10 +132,10 @@ export async function createPostgresStore(databaseUrl) {
                             where token_hash = ${tokenHash} and revoked_at is null`;
       return d ?? null;
     },
-    async companionOf(userId) {
-      const [d] = await sql`select id, name from rbx_cloud.plugin_devices
-                            where user_id = ${userId} and kind = 'companion' and revoked_at is null`;
-      return d ?? null;
+    async companionsOf(userId) {
+      const rows = await sql`select id, name from rbx_cloud.plugin_devices
+                             where user_id = ${userId} and kind = 'companion' and revoked_at is null order by created_at`;
+      return rows.map(({ id, name }) => ({ id, name }));
     },
     async listDevices(userId) {
       const rows = await sql`select id, name, kind, created_at, last_seen_at from rbx_cloud.plugin_devices

@@ -44,7 +44,7 @@ Each board's #1 dances in front of it; the owner wanted every board on a differe
 - Chain the next switch with `task.delay`, guarded by the slot's swap token, so the timer of a replaced or unbound dancer dies. A LoadAnimation failure drops that dance from the pool and tries another.
 
 ## Libraries
-Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and ZonePlus, plus ProfileStore when data arrives. Record the choices in `docs/packages.md`.
+Gaxia Packages, not hand-rolled code or separate copies of its parts: it holds Signal, Trove, timers (`Scheduler`), ZonePlus (`Zone`) and ProfileStore (`Data`). Record in `docs/packages.md` which package each system uses, and which systems go into Gaxia (standing rule 16).
 
 ## HUD
 - **Game-neutral UI kit:** `ui-handbook` holds the general rules (sizes, the three screen areas, phone dead zones, short screens), the UI bugs that come back in every project with their fixes, and drop-in components (SafeArea, WindowStack, SideRail, CardGrid, Motion, Toast). This file keeps what was specific to one game.

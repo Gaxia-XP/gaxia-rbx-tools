@@ -86,6 +86,20 @@ test("the session map learns the scripts an instance restore rewrote, not a dry 
   assert.equal(m.fill("instance_restore", { snapshot: "a" }, "").expected_hash, undefined, "restore sends no expected_hash of its own");
 });
 
+test("the session map learns the texts an undo or redo put back, also when it stops at someone else's step", () => {
+  for (const command of ["undo", "redo"]) {
+    assert.ok(SCRIPT_HASH_COMMANDS.has(command));
+    const m = createScriptHashes();
+    m.observe("script_write", {}, { written: [{ path: "Workspace.S", hash: H2, previous_hash: H1 }] }, "");
+    m.observe(command, { count: 1 }, { ok: true, scripts: [{ path: "Workspace.S", hash: H1, previous_hash: H2 }] }, "");
+    assert.equal(m.lookup("", "Workspace.S"), H1, "the next edit is guarded with the text that is back");
+    m.observe(command, { count: 2 }, { error: "UNDO_NOT_YOURS", undone: 1, scripts: [{ path: "Workspace.S", hash: H3, previous_hash: H1 }] }, "");
+    assert.equal(m.lookup("", "Workspace.S"), H3);
+    m.observe(command, { count: 1 }, { ok: true, undone: 1, not_restored: [{ path: "Workspace.S", error: "changed_since" }] }, "");
+    assert.equal(m.lookup("", "Workspace.S"), H3, "a script left as it is teaches nothing");
+  }
+});
+
 test("the session map keeps Studios apart and stays bounded", () => {
   const m = createScriptHashes(3);
   m.observe("read_script", {}, { path: "Workspace.S", hash: H1 }, "studio-a");

@@ -203,6 +203,7 @@ export const chunks = {
   // ScriptEditorService, clock and task library (script-writer.mocks.luau).
   scriptwriter: () => [
     read(join(here, "script-writer.mocks.luau")),
+    grab("undoTexts"),
     ...["pathOf", "listOf", "lineCount", "readProp", "lfText", "readScriptSource", "openInEditor", "fnv1a", "newSnapshotCache", "scriptSnapshots"].map(grab), // shared helpers
     ...["syntaxCheck", "contextLines", "SCRIPT_CLASSES", "plainReplace", "countPlain", "WRITE_SECONDS", "RETRY_DELAYS", "PERMISSION_HINT", "CONFLICT_HINT",
       "NEAR_SECONDS", "differingLines", "clip", "linesAround", "conflictResult", "unsavedConflict", "expectedOf", "squash", "indentOf", "blockLines",
@@ -210,12 +211,24 @@ export const chunks = {
     ...["script_write", "script_edit", "script_edit_preview", "script_revert"].map(handler),
     read(join(here, "script-writer.test.luau")),
   ].join("\n"),
+  // script text and undo: what a write leaves for its undo step, instance undo and redo over it, the user's Ctrl+Z.
+  undotext: () => [
+    read(join(here, "script-writer.mocks.luau")),
+    read(join(here, "undo-text.mocks.luau")),
+    ...["pathOf", "listOf", "lineCount", "readProp", "lfText", "readScriptSource", "openInEditor", "fnv1a", "newSnapshotCache", "scriptSnapshots"].map(grab),
+    ...["sessionByThread", "openRecordings", "undoTexts", "withRecording"].map(grab),
+    ...["syntaxCheck", "contextLines", "SCRIPT_CLASSES", "WRITE_SECONDS", "RETRY_DELAYS", "PERMISSION_HINT", "CONFLICT_HINT", "NEAR_SECONDS", "differingLines", "clip",
+      "linesAround", "conflictResult", "unsavedConflict", "expectedOf", "writeScriptSource", "setNewSource", "recordWrite", "newScriptEntry", "splitPath"].map(grab),
+    section("Undoing script text", "explore: read-only views of the place"),
+    ...["script_write", "undo", "redo"].map(handler),
+    read(join(here, "undo-text.test.luau")),
+  ].join("\n"),
   // deep checkpoints (studio-infra-01): explore snapshot deep, diff and instance
   // restore against the Instance-tree mock in mocks.luau (useInstanceTree).
   checkpoint: () => [
     read(join(here, "mocks.luau")),
     "local tree = useInstanceTree()",
-    ...["splitPath", "resolvePath", "pathOf", "r3", "serializeValue", "sessionByThread", "openRecordings", "withRecording", "PROP_RANK", "orderedKeys", "studioMode",
+    ...["splitPath", "resolvePath", "pathOf", "r3", "serializeValue", "sessionByThread", "openRecordings", "undoTexts", "withRecording", "PROP_RANK", "orderedKeys", "studioMode",
       "lineCount", "readProp", "lfText", "readScriptSource", "openInEditor", "fnv1a", "newSnapshotCache", "scriptSnapshots",
       "WRITE_SECONDS", "RETRY_DELAYS", "PERMISSION_HINT", "writeScriptSource"].map(grab), // shared helpers
     "local handlers: { [string]: (any) -> any } = {}",
@@ -229,7 +242,7 @@ export const chunks = {
   undo: () => [
     read(join(here, "mocks.luau")),
     "local tree = useInstanceTree()",
-    ...["splitPath", "listOf", "resolvePath", "pathOf", "resolveMany", "withErrors", "resolveRef", "sessionByThread", "openRecordings", "withRecording", "distinctTargets"].map(grab),
+    ...["splitPath", "listOf", "resolvePath", "pathOf", "resolveMany", "withErrors", "resolveRef", "sessionByThread", "openRecordings", "undoTexts", "withRecording", "distinctTargets"].map(grab),
     "local handlers: { [string]: (any) -> any } = {}",
     read(join(here, "undo.mocks.luau")),
     ...["kitSame", "kitJoin", "kitNames", "kitPathOf", "kitRel", "kitConverted", "KIT_META", "kitFind", "kitMissing", "KIT_COMMON", "kitUnmarked", "kitEdits", "kitConflicts", "kitMake", "jointsOf(part" /* the mesh tool's, not the rig's */, "applyBake", "bakeMesh"].map(grab),
@@ -333,7 +346,7 @@ export const chunks = {
   // step prefix, undo/redo over own steps only, and the x-studio-play header.
   session: () => [
     read(join(here, "session.mocks.luau")),
-    ...["playTestsStartedHere", "playLink", "STOP_SIGNAL", "requestHeaders", "sessionByThread", "openRecordings", "withRecording"].map(grab),
+    ...["playTestsStartedHere", "playLink", "STOP_SIGNAL", "requestHeaders", "sessionByThread", "openRecordings", "undoTexts", "withRecording"].map(grab),
     // the play-mode Server copy's top-level block, run on demand
     "local function startServerCopy()",
     section("Play-mode server context", "Path resolution"),

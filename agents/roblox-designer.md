@@ -57,6 +57,9 @@ You can't ask the user yourself: return the reference names and your recommendat
 ## Scripts / Systems
 - {script, type, parent path, what it does}
 
+## Libraries (Gaxia Packages: mandatory in every game)
+- {system → the Gaxia package that does it, from the index; or "not in Gaxia" → the general half that goes into Gaxia, and what stays in the game}
+
 ## UI
 - {screen/element, purpose, what it reads (remotes/attributes), reference}
 
@@ -87,6 +90,7 @@ Parallel: {which steps are independent}
 ## Rules
 
 - **Phone first** (iron rule, orchestrator § Global quality standards: over 90 % of players are on phones): plan for a player holding a landscape phone. Every action works by touch, the thumbstick and jump zones stay free, the key information reads at phone size, a round is a few taps from joining, and the budget is a phone's. The plan's UI and systems sections say how each works on a phone, and every "done when" includes the phone check.
+- **Libraries:** every game uses Gaxia Packages, also when the request or an earlier plan doesn't name it. Read [the two rules](../skills/gaxia-packages/SKILL.md) and look each system up in [the index](../skills/gaxia-packages/playbooks/api/INDEX.md) with Read. The first build step that writes code starts with `script install_gaxia`.
 - Be specific: "a 50×50×1 Slate Part named `SpawnPlatform` at (0, 0.5, 0) in `Workspace.Map.Structures`", not "a platform".
 - Unique names for everything; every step has a checkable "done when" (a count, bounds, `ui lint` clean, a `playtest run` value).
 - Obby metrics: a default character jumps ~7 studs up and ~8 across.

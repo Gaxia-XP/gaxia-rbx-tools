@@ -1826,12 +1826,12 @@ test("plugin: a replace that can't put a child back says a person must tidy up, 
   assert.match(apply, /beside it in \{syncLabel\(syncNames\(parent :: Instance\)\)\}/);
 });
 
-test("docs: a sync is several undo steps and script text comes back with script revert", () => {
+test("docs: a sync is several undo steps and script text comes back with its step", () => {
   const skill = readFileSync(new URL("../../../skills/studio-tools/SKILL.md", import.meta.url), "utf8");
   const sync = skill.slice(skill.indexOf("`script sync project=<checkout, absolute>`"));
   assert.doesNotMatch(sync.slice(0, 4000), /Each call is one undo step/);
   assert.match(skill, /`Sync \.\.\.` step/);
-  assert.match(skill, /script revert/);
+  assert.match(sync.slice(0, 4000), /Script text comes back with its step/);
 });
 
 test("the trust walk: a script file renamed to another class keeps its base (the class its entry's file had)", async () => {

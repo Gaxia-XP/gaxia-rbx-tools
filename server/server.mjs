@@ -51,11 +51,12 @@ import { runScriptLint } from "./lib/luau/luau-lint.mjs";
 import { burstGifSaver, captureViewport, diffViewport, inPlayNote } from "./lib/studio/viewport-capture.mjs";
 import { runScriptTypecheck } from "./lib/luau/luau-typecheck.mjs";
 import { runGaxiaInstall } from "./lib/luau/gaxia.mjs";
+import { clearSkip, createGaxiaRule, gaxiaNotice, gaxiaState, skipGaxia } from "./lib/luau/gaxia-rule.mjs";
 import { runInstall } from "./lib/luau/kits.mjs";
 import { runSync, runSyncPull, runSyncRelease, runSyncStatus } from "./lib/luau/studio-sync.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/studio/screenshot-target.mjs";
 
-const SERVER_VERSION = "8.21.0";
+const SERVER_VERSION = "8.23.0";
 
 // ---------------------------------------------------------------------------
 // HTTP bridge (Roblox plugin talks to this)
@@ -569,7 +570,14 @@ async function opScriptLint(a, studioTarget) {
   const pin = await pinnedSubmitter(studioTarget);
   if (pin.error) return jsonResult(pin.error);
   const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
-  return jsonResult(await runScriptLint(a, { send }));
+  return jsonResult(await withGaxiaNotice(await runScriptLint(a, { send }), send));
+}
+
+// script lint and script sync say it when the place has no Gaxia Packages (lib/luau/gaxia-rule.mjs).
+async function withGaxiaNotice(result, send) {
+  if (!result || result.error || result.ok === false) return result;
+  const notice = gaxiaNotice(await gaxiaState(send));
+  return notice ? { ...result, gaxia: notice } : result;
 }
 
 // script install (lib/luau/kits.mjs): several plugin calls, so it pins one Studio for all of them.
@@ -589,13 +597,16 @@ async function opScriptTypecheck(a, studioTarget) {
   return jsonResult(await runScriptTypecheck(a, { send, elicit: elicitorFor(server) }));
 }
 
-// The UI kit (lib/uikit). A build probes, builds and checks, so it pins one
-// Studio for all three; catalog never reaches Studio.
+// script install_gaxia (lib/luau/gaxia.mjs), and its skip (lib/luau/gaxia-rule.mjs).
 async function opGaxiaInstall(a, studioTarget) {
   const pin = await pinnedSubmitter(studioTarget);
   if (pin.error) return jsonResult(pin.error);
   const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
-  return jsonResult(await runGaxiaInstall(a, { send }));
+  gaxiaRule.forget();
+  if (a.skip) return jsonResult(await skipGaxia(a.skip, { send }));
+  const result = await runGaxiaInstall(a, { send });
+  if (result.ok && result.status !== "up_to_date") await clearSkip(send);
+  return jsonResult(result);
 }
 
 // script sync/sync_pull/sync_status/sync_release: several plugin calls that must reach one Studio.
@@ -604,9 +615,12 @@ async function opStudioSync(op, a, studioTarget) {
   if (pin.error) return jsonResult(pin.error);
   const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
   const run = { studio_sync: runSync, studio_sync_pull: runSyncPull, studio_sync_status: runSyncStatus }[op] ?? runSyncRelease;
-  return jsonResult(await run(a, { send }));
+  const result = await run(a, { send });
+  return jsonResult(op === "studio_sync" && !a.dry_run ? await withGaxiaNotice(result, send) : result);
 }
 
+// The UI kit (lib/uikit). A build probes, builds and checks, so it pins one
+// Studio for all three; catalog never reaches Studio.
 async function opUikit(action, a, studioTarget) {
   if (action === "catalog") return jsonResult(await runUikit(action, a, {}));
   const pin = await pinnedSubmitter(studioTarget);
@@ -695,6 +709,9 @@ async function runLocal(op, a, rawArgs) {
 // It is keyed by the Studio a call resolves to, however the call names it.
 const scriptHashes = createScriptHashes();
 
+// New game scripts need Gaxia Packages in the place (lib/luau/gaxia-rule.mjs).
+const gaxiaRule = createGaxiaRule();
+
 async function runScriptAware(command, payload, studioTarget) {
   if (!SCRIPT_HASH_COMMANDS.has(command)) return runPlugin(command, payload, studioTarget);
   const scope = await scriptScope(studioTarget, SESSION_TARGET, resolveSessionTarget);
@@ -709,11 +726,13 @@ async function runScriptAware(command, payload, studioTarget) {
 async function runGuarded(name, args, d) {
   const pinned = await scriptScope(args.studio_target, SESSION_TARGET, resolveSessionTarget);
   const studioTarget = pinned || args.studio_target;
-  return runGuardedCall(d.command, d.payload, d.approve, {
+  const rule = await gaxiaRule.before(d.command, d.payload, pinned, (command, payload, timeoutMs) => runPlugin(command, payload, studioTarget, timeoutMs));
+  if (rule.refuse) return rule.refuse;
+  return gaxiaRule.with(await runGuardedCall(d.command, d.payload, d.approve, {
     send: (command, payload) => runScriptAware(command, payload, studioTarget),
     elicit: elicitorFor(server),
     label: `${name} ${args.action}`,
-  });
+  }), rule);
 }
 
 // script test runs agent code in a Studio of its own: the same tripwire as

@@ -23,6 +23,7 @@ Then propose 2–3 concrete designs with trade-offs, and let the owner pick befo
 
 ## Plan and verify
 - **Plan:** a short checklist with one lane per item, the order, and each item's done-criterion.
+  - Each system names the Gaxia package that does it, or says that Gaxia lacks it (`gaxia-packages`, "The two rules"). A plan document without that list isn't finished.
   - Build the riskiest part first as a greybox.
   - Hand each item to its lane. That lane runs its own intake only for what this plan left open.
 - **Done when:**

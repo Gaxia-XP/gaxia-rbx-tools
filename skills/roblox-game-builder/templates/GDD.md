@@ -21,6 +21,7 @@ Which incumbents you sit beside, and the single axis you differ on (never a 1:1 
 - **The central mechanic** that carries the design intent (and that the `CoreMechanic` sheet will tune). State its first-pass constants in a table marked "starting values to playtest."
 - **First 60 seconds / FTUE** (mobile-first: joystick + thumb-zone buttons, 44pt+ targets, action ~10s, reward ~60s). Tested on a real low-end Android.
 - **Fail/respawn** kept cheap and non-punishing (protect qPTR).
+- **Systems and their library**: one line per system with the Gaxia package that does it (`gaxia-packages` skill, `playbooks/api/INDEX.md`), or "not in Gaxia" and which half would go into it. Mandatory: whoever builds from this document installs Gaxia Packages first.
 
 ## 2. Progression, Content & Meta  ← REQUIRED, first-class (do NOT scatter this elsewhere)
 Return rate beats session length (`knowledge/04`). Specify: the earn→spend→return loop; unlock pacing (front-loaded, tapered) with a **progression ladder** that changes the loop past D7; daily login / streak; collection/rank long-tail. Every number a first-pass sample.
@@ -32,7 +33,7 @@ Free core; sell cosmetics + convenience, never power. Faucets vs sinks paced so 
 On Roblox live-ops *is* marketing (`knowledge/04`/`knowledge/08`). A drop every 2–4 weeks; stockpile content + a community BEFORE the spike; a week-by-week calendar with a KPI checkpoint per week.
 
 ## 5. Production, Tech & Timeline
-paper → grey-box → MVP (`knowledge/12`/`knowledge/06`). MVP scope + an explicit CUT LIST; round-based kit + reusable framework; server-authoritative for anything touching reward/safety; `StreamingEnabled`; soft-shutdown teleport updating; low-end-Android perf budget; milestone timeline with the **fun-gate as Week-1 gate**; team roles + rev-share.
+paper → grey-box → MVP (`knowledge/12`/`knowledge/06`). MVP scope + an explicit CUT LIST; round-based kit + Gaxia Packages (the framework of every game built with this plugin); server-authoritative for anything touching reward/safety; `StreamingEnabled`; soft-shutdown teleport updating; low-end-Android perf budget; milestone timeline with the **fun-gate as Week-1 gate**; team roles + rev-share.
 
 ## 6. Go-to-Market & User Acquisition
 Discovery funnel (Impressions → qPTR → retention → co-play, `knowledge/01`); store-page spec (icon designed at 150px, 3–5 genuinely different thumbnails, title, description, tags); creator-seeding plan with trackable codes; the built-in shareable "money shot"; soft-launch → scale sequence. Mark vendor case-study numbers as illustrative/estimates.

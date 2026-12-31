@@ -7,13 +7,15 @@
  */
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { placeKind, placeName } from "../server/lib/cloud/cloud-places.mjs";
 import { findStudio } from "../server/lib/luau/headless-test.mjs";
 import { WINDOW_LIMITS } from "../server/studio-windows-tool.mjs";
 
-const BLANK = { placeId: 95206881, universeId: 28220420 }; // Roblox's Baseplate template: opens as an unsaved place
+// Roblox's Baseplate template as a file. Opened by its id, every blank window auto-saves to
+// the same Template_95206881_AutoRecovery_0.rbxl, which fails while another one holds it.
+const BLANK = new URL("./baseplate.rbxlx", import.meta.url);
 const CONNECT_WAIT_MS = 45_000; // MCP clients give a call 60 s by default
 const LOOK_MS = 1_500;
 const LOOK_AGAIN_MS = 300;
@@ -48,13 +50,15 @@ const studioEnv = () => Object.fromEntries(Object.entries(process.env).filter(([
 export const windowsSystem = {
   /**
    * Start `exe`: { pid, started }. Start-Process, not spawn: Studio must not be a child of
-   * this program, which the installer may end together with its children.
+   * this program, which the installer may end together with its children. It starts in its
+   * own folder: Windows can't remove a folder that a running program works in, and this
+   * program's is the version folder that the next install removes.
    */
   async start(exe, args) {
     const line = args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(" ");
     const out = await powershell(
-      "$ErrorActionPreference='Stop'; $p = Start-Process -FilePath $env:GAXIA_EXE -ArgumentList $env:GAXIA_ARGS -PassThru; \"$($p.Id) $($p.StartTime.ToFileTimeUtc())\"",
-      { ...studioEnv(), GAXIA_EXE: exe, GAXIA_ARGS: line },
+      "$ErrorActionPreference='Stop'; $p = Start-Process -FilePath $env:GAXIA_EXE -ArgumentList $env:GAXIA_ARGS -WorkingDirectory $env:GAXIA_CWD -PassThru; \"$($p.Id) $($p.StartTime.ToFileTimeUtc())\"",
+      { ...studioEnv(), GAXIA_EXE: exe, GAXIA_ARGS: line, GAXIA_CWD: dirname(exe) },
     );
     const [, pid, started] = /^(\d+) (\d+)\s*$/.exec(out) ?? [];
     if (!pid) throw new Error("Start-Process gave no process");
@@ -208,7 +212,7 @@ export function createWindows({
       if (!name) throw new Refusal("BAD_ARGUMENT", "`file` is the plain name of an uploaded place, such as \"arena.rbxl\" (letters, digits, space, _ and -, 48 at most).");
       return { what: `file ${name}`, name, ...(await fetchPlace(name, identity)) };
     }
-    if (placeId === undefined) return { what: "blank Baseplate", args: placeArgs(BLANK) };
+    if (placeId === undefined) return { what: "blank Baseplate", name: "Baseplate", bytes: readFileSync(BLANK), kind: "rbxlx" };
     if (!Number.isSafeInteger(placeId) || placeId <= 0) throw new Refusal("BAD_ARGUMENT", "`place_id` is the place's id on Roblox, a whole number.");
     return { what: `place ${placeId}`, args: placeArgs({ placeId, universeId: await universeOf(placeId) }) };
   }

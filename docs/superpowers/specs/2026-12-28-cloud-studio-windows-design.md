@@ -34,7 +34,9 @@ For files: **text in tool calls** costs tokens for every byte; **git or a Roblox
 - `RobloxStudioBeta.exe <file>` keeps its pid, and its plugin connects within about 35 s.
 - `-task EditPlace -placeId N` alone fails ("Invalid Launch Intent"): it needs `-universeId`, which
   `apis.roblox.com/universes/v1/places/N/universe` gives without a key.
-- Template place 95206881 opens as an unsaved Baseplate, so no blank file is shipped.
+- Template place 95206881 opens as an unsaved Baseplate, but every window of it auto-saves to the same
+  `Template_95206881_AutoRecovery_0.rbxl`, and that fails while another Studio has the file open. So
+  `companion/baseplate.rbxlx` holds the template, and a blank window opens a copy of it named after the window.
 - A polite close (WM_CLOSE) asks "Save changes?" even in a file nobody touched, and that question takes neither
   WM_CLOSE nor Escape from outside. So the companion never sends one.
 - `ChangeHistoryService:GetCanUndo()` is false in an untouched window and true after any write by the tools.

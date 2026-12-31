@@ -3,7 +3,7 @@
 [![CI](https://github.com/Gaxia-XP/gaxia-rbx-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaxia-XP/gaxia-rbx-tools/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![MCP tools](https://img.shields.io/badge/MCP%20tools-17%20%2B%207%20Blender-8A2BE2)
-![Version](https://img.shields.io/badge/version-8.21.0-green)
+![Version](https://img.shields.io/badge/version-8.23.0-green)
 
 **An MCP server + Roblox Studio plugin that lets AI agents design, build, script, animate, playtest, and visually verify Roblox games.**
 
@@ -31,10 +31,10 @@ Gaxia RBX Tools is for when you want the agent to do more of the work itself, in
 - **Visual self-verification.** Screenshots of Studio's 3D view taken by the plugin (local and cloud), whole-window shots with click mapping, camera presets fitted to a target, highlights and markers that are never saved with the place.
 - **Blender → Roblox pipeline.** Build at stud scale, low-poly and voxel models with one palette texture, rigs and keyframes, renders and reference planes, a Roblox-readiness check, and import via Open Cloud or EditableMesh.
 - **A design-first agent team.** Claude Code subagents (designer, builder, scripter, UI, animator, FX, tester, visual reviewer, Blender builder) with a skill per discipline. The [visual reviewer](agents/roblox-visual-reviewer.md) independently checks Blender renders and Studio captures against the approved reference and flags regressions.
-- **Code rules for the game code it writes.** Typed APIs with doc comments (Studio autocompletes them), performance first (`const`, tables sized once, pooling instead of per-event clones, buffers, Parallel Luau for heavy work, measured before and after), and Gaxia packages in every game: gaxia-rbx-tools bundles them and `script install_gaxia` puts them into the place. Agents propose performance refactors of your existing code instead of applying them unasked.
+- **Code rules for the game code it writes.** Typed APIs with doc comments (Studio autocompletes them), performance first (`const`, tables sized once, pooling instead of per-event clones, buffers, Parallel Luau for heavy work, measured before and after), and Gaxia Packages in every game: gaxia-rbx-tools bundles them and `script install_gaxia` puts them into the place. That one is mandatory: in a place without them, new scripts are refused until they are installed or your reason for going without is recorded in the place, and a reusable system they lack is added to Gaxia Packages for the next game. Agents propose performance refactors of your existing code instead of applying them unasked.
 - **Selling, wired to the code.** Create and price developer products and game passes, set the server size, and check that the ids in your scripts are this game's items and on sale, through Open Cloud.
 - **Few tools, full coverage.** 18 tools instead of 85: less context for the model, fewer wrong picks, and a clear error naming the missing parameter when a call is incomplete.
-- **Multi-Studio sessions and undo safety.** A local broker routes several AI sessions and Studio windows; every write is one `ChangeHistoryService` step.
+- **Multi-Studio sessions and undo safety.** A local broker routes several AI sessions and Studio windows; every write is one `ChangeHistoryService` step, script text included (except text that `script run` code writes itself).
 
 ## Requirements
 
@@ -114,7 +114,7 @@ Other MCP clients:
 Open Studio. The plugin connects automatically, and the Output window should show:
 
 ```
-[Gaxia RBX Tools] Plugin v8.21.0 started - polling http://localhost:8765
+[Gaxia RBX Tools] Plugin v8.23.0 started - polling http://localhost:8765
 [Gaxia RBX Tools] Connected to http://localhost:8765
 ```
 
@@ -226,9 +226,11 @@ A message to another Claude session (SendMessage) starts a turn there; if that s
 
 The companion is a small program on a Windows PC that lets a cloud session (claude.ai, Claude Code on the web) drive Studio while no Claude session runs on that PC. It starts at sign-in, keeps the local broker up, links to the [cloud server](server/cloud/README.md), and starts the local server for each cloud session. It opens no port to the network.
 
+You can pair several PCs with one account. Each chat works on one of them: tell the AI the PC's name, or it asks. See [several PCs](server/cloud/README.md).
+
 Cloud sessions can use Blender on that PC too, and send the models into Studio: `blender_export export` and `asset import` take a model name instead of a path, and the import uploads to your Roblox account (or to the group that owns the open place) with the Open Cloud key set on the PC. Not available: `blender_scene save`, `blender_material texture`, `blender_view reference`, or `blender_python` (see [what works through the companion](server/cloud/README.md#what-works-through-the-companion)).
 
-Cloud sessions can also run PowerShell commands on that PC with the `shell` tool, but only after you turn it on there: run the installed copy's `companion\install.mjs allow-shell` and type yes. A cloud session can then do everything you can do on that PC, without asking before each command. Every command is written to `%LOCALAPPDATA%\Roblox-MCP\shell.log`; `deny-shell` or Disconnect ends what runs and turns it off. See the [design](docs/superpowers/specs/2026-12-22-companion-shell-design.md).
+Cloud sessions can also run PowerShell commands on that PC with the `shell` tool, but only after you turn it on there: run the installed copy's `companion\install.mjs allow-shell` and type yes. A cloud session can then do everything you can do on that PC, without asking before each command, and see picture files on it (`picture`). Every command and picture is written to `%LOCALAPPDATA%\Roblox-MCP\shell.log`; `deny-shell` or Disconnect ends what runs and turns it off. See the [design](docs/superpowers/specs/2026-12-22-companion-shell-design.md).
 
 Cloud sessions can open Studio on that PC by themselves too: a place by its id, a blank Baseplate, or a place file sent from the cloud session's own machine. At most 3 windows that they opened run at once; yours don't count and they can't close yours. A window that may hold unsaved work closes only after you agree to lose it. See [Studio windows](server/cloud/README.md#studio-windows).
 

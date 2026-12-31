@@ -12,7 +12,7 @@ Never work around anti-cheat loosening or edits to AntiCheat.Config: report them
 ## Route deeper
 | The work is | Load | Read |
 |---|---|---|
-| Any Luau system | `gaxia-rbx-tools:scripting` | `gameplay-and-ui.md`, `studio-gotchas.md` |
+| Any Luau system (first of all) | `gaxia-rbx-tools:gaxia-packages` (mandatory: which package does this job; what it lacks goes into it), then `gaxia-rbx-tools:scripting` | `gameplay-and-ui.md`, `studio-gotchas.md` |
 | Obby / AFK / UGC-reward economy, redeem lock, anti-cheat | `gaxia-rbx-tools:scripting` | `obby-ugc-patterns.md` |
 | Base-building + raid: placement rules, home island, fleet, battle loot, ProfileStore release hooks | `gaxia-rbx-tools:scripting` | `base-raid-games.md` |
 | Developer products and receipts | `scripting/references/receipts.md` | `roblox-official-skills.md` (receipts) |
@@ -25,9 +25,10 @@ Never work around anti-cheat loosening or edits to AntiCheat.Config: report them
 | The UI for it | the ui lane | `ui.md` |
 
 ## Plan and verify
-- **Plan line:** "Server-side X in service Y; numbers N (first-pass, sim attached); `script check`; Edit unit test on a `:Clone()` of the module; no Play while the owner plays."
+- **Plan line:** "Server-side X in service Y on Gaxia's Z; numbers N (first-pass, sim attached); `script check`; Edit unit test on a `:Clone()` of the module; no Play while the owner plays."
 - **Done when:**
   - `script check` passes;
+  - no tool result carries a `gaxia` notice, unless the owner chose to go without; a system Gaxia lacks has its pull request or backlog row;
   - the math is unit-checked;
   - an exploit path (alts, server hops, spoofed remotes) has been considered;
   - source was written only with `script write` / `script edit`.

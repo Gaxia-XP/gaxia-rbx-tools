@@ -20,6 +20,16 @@ passes MCP messages both ways. A Studio paired straight with the cloud before th
 companion keeps working as before, unless the account has a companion: then the cloud
 sends that account's sessions to the companion only.
 
+**Several PCs.** An account can pair more than one PC, and each chat works on the one it
+names: every tool takes `pc`, the PC's name, and `studio pcs` lists them (`pc-picker.mjs`).
+With several paired, a call without `pc` runs nothing (`PC_NOT_CHOSEN`) and the answer tells
+the AI to ask the user, or to use the only one that is on. A call never goes to another PC
+than it names: one that is off fails, and one that was unpaired is `PC_UNKNOWN`. With one PC
+paired, `pc` may be left out. The server keeps no choice of its own, because it can't tell
+chats apart: claude.ai may share one MCP session between a user's chats and may replace it
+([its answer](https://github.com/anthropics/claude-ai-mcp/issues/583)).
+Such chats may also use the same request id at once; `request-ids.mjs` keeps their answers apart.
+
 The local server (`server/server.mjs`) is unchanged and still the default.
 Through the companion, a cloud session is one more session of the local broker: it
 shares Studio with local sessions, and their `studio lease`s hold it back (`LEASED`)
@@ -36,7 +46,8 @@ local session's `studio lease` does not hold back a cloud client.
 `shell` runs PowerShell commands on the PC for cloud sessions. It is off (`SHELL_OFF`) until the person at that PC runs
 `allow-shell` of the installed companion and types yes; `deny-shell` or a revoke turns it off and ends what runs. While
 it is on, whoever controls the account or this server controls that PC's files, and the limits below can be got around.
-Commands are logged on the PC only (`%LOCALAPPDATA%\Roblox-MCP\shell.log`); the audit here has `shell run` and no more.
+`shell picture` shows a picture file of the PC in the chat, large ones as a smaller copy.
+Commands and pictures are logged on the PC only (`%LOCALAPPDATA%\Roblox-MCP\shell.log`); the audit here has `shell run` and no more.
 Rules and limits: `docs/superpowers/specs/2026-12-22-companion-shell-design.md`.
 
 ## Studio windows
@@ -127,8 +138,8 @@ These need files or programs on your PC, so the cloud hides them:
   type it on the site while signed in, and the companion gets its own `rbp_`
   token (kept in `%LOCALAPPDATA%\Roblox-MCP\companion.json`). Before the
   companion, the plugin itself got the token. Codes last 10 minutes and work
-  once. An account has one active companion; pairing another PC asks to
-  replace it.
+  once. An account can pair several PCs, each under a name of its own; a name in
+  use asks whether it is the same PC, and then replaces that pairing.
 - **Revoke:** the home page lists each paired companion and Studio. "Sign out everywhere"
   revokes every device and every Claude token at once.
 - Only SHA-256 hashes of tokens and codes are stored.
@@ -142,9 +153,12 @@ Each step below creates an account item, a secret or a server. Do them in order.
    scopes `openid` and `profile`. Keep its client id and secret.
 2. **Database.** In Supabase, run `sql/001_rbx_cloud.sql` (it only creates the
    `rbx_cloud` schema). Copy the pooled connection string as `DATABASE_URL`.
-   Then run `sql/002_companion.sql` (device kinds, one active companion per
-   account). It must run before the server version that reads `kind` is
-   deployed, and it is safe to run twice.
+   Then run `sql/002_companion.sql` (device kinds) and
+   `sql/003_several_companions.sql` (several companions per account, told apart
+   by name). Each must run before the server version that needs it is
+   deployed, and both are safe to run twice. To go back to a version from
+   before 003, first leave each account one companion: that version sends its
+   chats to any one of them.
 3. **Render.** Create the service from `render.yaml` at the repo root and fill
    in `PUBLIC_URL`, `ROBLOX_CLIENT_ID`, `ROBLOX_CLIENT_SECRET`,
    `ALLOWED_ROBLOX_USER_IDS` (your Roblox user id) and `DATABASE_URL`.

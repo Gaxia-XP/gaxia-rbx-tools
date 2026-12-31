@@ -6,7 +6,7 @@
  * the script no longer has the expected hash, and reports
  * expected_hash_source: "session" when the hash came from here.
  *
- * Filled from read_script, write, edit, revert and instance restore results; never from a
+ * Filled from read_script, write, edit, revert and instance restore, undo and redo results; never from a
  * conflict (that would let a blind retry through) or from script edit's
  * preview (script_edit_preview, lib/luau/script-guard.mjs), which wrote nothing.
  * Bounded, oldest out first.
@@ -18,7 +18,7 @@
 import { normTarget } from "../broker/dispatch-routing.mjs";
 
 /** The plugin commands the map fills or learns from. */
-export const SCRIPT_HASH_COMMANDS = new Set(["read_script", "script_write", "script_edit", "script_edit_preview", "script_revert", "instance_restore"]);
+export const SCRIPT_HASH_COMMANDS = new Set(["read_script", "script_write", "script_edit", "script_edit_preview", "script_revert", "instance_restore", "undo", "redo"]);
 
 /**
  * The map's scope for a call: the id of the Studio the call goes to, so a
@@ -97,7 +97,9 @@ export function createScriptHashes(limit = 500) {
 
     /** Learn the hashes a plugin result reports. A preview wrote nothing, so it teaches nothing. */
     observe(command, payload, result, scope) {
-      if (!result || typeof result !== "object" || result.error || result.dry_run === true) return;
+      if (!result || typeof result !== "object" || result.dry_run === true) return;
+      // An undo that stops at another session's step has still put its own steps' texts back.
+      if (result.error && command !== "undo" && command !== "redo") return;
       switch (command) {
         case "read_script":
         case "script_edit":
@@ -105,7 +107,9 @@ export function createScriptHashes(limit = 500) {
           remember(scope, result.path, result.hash);
           break;
         case "script_write":
-        case "instance_restore": {
+        case "instance_restore":
+        case "undo":
+        case "redo": {
           const list = command === "script_write" ? result.written : result.scripts;
           for (const entry of Array.isArray(list) ? list : []) {
             if (entry && typeof entry === "object") remember(scope, entry.path, entry.hash);

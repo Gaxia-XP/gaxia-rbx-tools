@@ -1,0 +1,806 @@
+<roblox version="4">
+	<!-- Roblox's Baseplate template (place 95206881) as a file; windows.mjs opens a copy of it. -->
+	<Item class="Workspace" referent="1">
+		<Properties>
+			<string name="Name">Workspace</string>
+			<float name="AirDensity">0.0012</float>
+			<float name="AirTurbulenceIntensity">0</float>
+			<bool name="AllowThirdPartySales">false</bool>
+			<token name="AuthorityMode">1</token>
+			<bool name="AutoSimulate">true</bool>
+			<token name="AvatarUnificationMode">0</token>
+			<token name="ClientAnimatorThrottling">0</token>
+			<token name="EnableSLIMAvatars">0</token>
+			<token name="ExpandedTerrain">0</token>
+			<bool name="ExplicitAutoJoints">true</bool>
+			<bool name="FallHeightEnabled">true</bool>
+			<float name="FallenPartsDestroyHeight">-500</float>
+			<token name="FluidForces">0</token>
+			<Vector3 name="GlobalWind">
+				<X>0</X>
+				<Y>0</Y>
+				<Z>0</Z>
+			</Vector3>
+			<float name="Gravity">196.2</float>
+			<Vector3 name="GravityDirection">
+				<X>0</X>
+				<Y>-1</Y>
+				<Z>0</Z>
+			</Vector3>
+			<token name="IKControlConstraintSupport">0</token>
+			<token name="ImprovedPhysicsReplication">0</token>
+			<token name="InputSinkEnabled">0</token>
+			<token name="LayeredClothingCacheOptimizations">0</token>
+			<token name="LevelOfDetail">0</token>
+			<token name="LuauTypeCheckMode">0</token>
+			<token name="MapTVRemoteToGamepadKeycodes">0</token>
+			<token name="MeshPartHeadsAndAccessories">0</token>
+			<token name="MeshStreamingAndImprovedLods">0</token>
+			<token name="ModelStreamingBehavior">0</token>
+			<token name="ModelStreamingMode">0</token>
+			<token name="NextGenerationPhysicsSolver">0</token>
+			<token name="NextGenerationReplication">0</token>
+			<token name="ParticlesUseDynamicWind">0</token>
+			<token name="PathfindingUseImprovedSearch">0</token>
+			<token name="PhysicsSteppingMethod">0</token>
+			<token name="PlayerCharacterDestroyBehavior">2</token>
+			<token name="PlayerScriptsUseInputActionSystem">2</token>
+			<token name="PredictiveStreamingMode">0</token>
+			<token name="RejectCharacterDeletions">0</token>
+			<token name="RenderingCacheOptimizations">0</token>
+			<token name="ReplicationFrequency">0</token>
+			<token name="ReplicationThroughput">0</token>
+			<token name="Retargeting">0</token>
+			<token name="SandboxedInstanceMode">0</token>
+			<token name="SignalBehavior2">2</token>
+			<float name="SimulationRate">1</float>
+			<token name="StreamOutBehavior">2</token>
+			<bool name="StreamingAdaptiveRadius">false</bool>
+			<bool name="StreamingEnabled">true</bool>
+			<token name="StreamingIntegrityMode">3</token>
+			<int name="StreamingMinRadius">64</int>
+			<int name="StreamingTargetRadius">1024</int>
+			<bool name="TerrainWeldsFixed">true</bool>
+			<token name="TouchEventsUseCollisionGroups">0</token>
+			<bool name="TouchesUseCollisionGroups">false</bool>
+			<token name="UseFixedSimulation">0</token>
+			<token name="UseNewLuauTypeSolver">1</token>
+			<token name="ValidateEnabledProximityPrompt">0</token>
+			<float name="Wind">0</float>
+			<Vector3 name="WindDirection">
+				<X>0</X>
+				<Y>0</Y>
+				<Z>0</Z>
+			</Vector3>
+			<Ref name="CurrentCamera">2</Ref>
+		</Properties>
+		<Item class="Camera" referent="2">
+			<Properties>
+				<string name="Name">Camera</string>
+				<CoordinateFrame name="CFrame">
+					<X>-19.6960945</X>
+					<Y>14.0916243</Y>
+					<Z>-19.3038864</Z>
+					<R00>-0.706150889</R00>
+					<R01>0.31296584</R01>
+					<R02>-0.635140479</R02>
+					<R10>0</R10>
+					<R11>0.897013366</R11>
+					<R12>0.442003787</R12>
+					<R20>0.708061457</R20>
+					<R21>0.312121361</R21>
+					<R22>-0.633426726</R22>
+				</CoordinateFrame>
+				<CoordinateFrame name="Focus">
+					<X>-18.4258137</X>
+					<Y>13.2076168</Y>
+					<Z>-18.0370331</Z>
+					<R00>1</R00>
+					<R01>0</R01>
+					<R02>0</R02>
+					<R10>0</R10>
+					<R11>1</R11>
+					<R12>0</R12>
+					<R20>0</R20>
+					<R21>0</R21>
+					<R22>1</R22>
+				</CoordinateFrame>
+			</Properties>
+		</Item>
+		<Item class="Part" referent="3">
+			<Properties>
+				<string name="Name">Baseplate</string>
+				<bool name="Anchored">true</bool>
+				<CoordinateFrame name="CFrame">
+					<X>0</X>
+					<Y>-8</Y>
+					<Z>0</Z>
+					<R00>1</R00>
+					<R01>0</R01>
+					<R02>0</R02>
+					<R10>0</R10>
+					<R11>1</R11>
+					<R12>0</R12>
+					<R20>0</R20>
+					<R21>0</R21>
+					<R22>1</R22>
+				</CoordinateFrame>
+				<Vector3 name="size">
+					<X>2048</X>
+					<Y>16</Y>
+					<Z>2048</Z>
+				</Vector3>
+				<token name="TopSurface">0</token>
+				<token name="BottomSurface">0</token>
+				<bool name="Locked">true</bool>
+				<token name="formFactorRaw">0</token>
+				<Color3uint8 name="Color3uint8">5987163</Color3uint8>
+			</Properties>
+			<Item class="Texture" referent="4">
+				<Properties>
+					<string name="Name">Texture</string>
+					<Color3 name="Color3">
+						<R>0</R>
+						<G>0</G>
+						<B>0</B>
+					</Color3>
+					<token name="Face">1</token>
+					<float name="StudsPerTileU">8</float>
+					<float name="StudsPerTileV">8</float>
+					<Content name="Texture">
+						<url>rbxassetid://6372755229</url>
+					</Content>
+					<float name="Transparency">0.8</float>
+				</Properties>
+			</Item>
+		</Item>
+		<Item class="Terrain" referent="5">
+			<Properties>
+				<string name="Name">Terrain</string>
+				<bool name="Decoration">true</bool>
+				<float name="GrassLength">0.7</float>
+				<BinaryString name="MaterialColors">AAAAAAAAb34+WFlWmJiYimFJz8unrJRsY2Rm3eTl6/3/lHxfeXBiS0pKjIJo/xhDUFRUhoZ2zNLfaoZA///+//PAj5CH</BinaryString>
+				<Color3 name="WaterColor">
+					<R>0.04705883</R>
+					<G>0.32941177</G>
+					<B>0.36078432</B>
+				</Color3>
+			</Properties>
+		</Item>
+		<Item class="SpawnLocation" referent="6">
+			<Properties>
+				<string name="Name">SpawnLocation</string>
+				<bool name="Anchored">true</bool>
+				<CoordinateFrame name="CFrame">
+					<X>0</X>
+					<Y>0.5</Y>
+					<Z>0</Z>
+					<R00>1</R00>
+					<R01>0</R01>
+					<R02>0</R02>
+					<R10>0</R10>
+					<R11>1</R11>
+					<R12>0</R12>
+					<R20>0</R20>
+					<R21>0</R21>
+					<R22>1</R22>
+				</CoordinateFrame>
+				<Vector3 name="size">
+					<X>12</X>
+					<Y>1</Y>
+					<Z>12</Z>
+				</Vector3>
+				<token name="TopSurface">0</token>
+				<token name="BottomSurface">0</token>
+				<int name="Duration">0</int>
+				<bool name="Neutral">true</bool>
+			</Properties>
+			<Item class="Decal" referent="7">
+				<Properties>
+					<string name="Name">Decal</string>
+					<token name="Face">1</token>
+					<Content name="Texture">
+						<url>rbxasset://textures/SpawnLocation.png</url>
+					</Content>
+				</Properties>
+			</Item>
+		</Item>
+	</Item>
+	<Item class="Lighting" referent="8">
+		<Properties>
+			<float name="AmbientOcclusionIntensity">1</float>
+			<Color3 name="ColorShift_Bottom">
+				<R>0</R>
+				<G>0</G>
+				<B>0</B>
+			</Color3>
+			<Color3 name="ColorShift_Top">
+				<R>0</R>
+				<G>0</G>
+				<B>0</B>
+			</Color3>
+			<float name="ExposureCompensation">0</float>
+			<token name="ExtendLightRangeTo120">0</token>
+			<Color3 name="FogColor">
+				<R>0.75294125</R>
+				<G>0.75294125</G>
+				<B>0.75294125</B>
+			</Color3>
+			<float name="FogEnd">100000</float>
+			<float name="FogStart">0</float>
+			<float name="GeographicLatitude">0</float>
+			<token name="LightAttenuationMode">0</token>
+			<string name="Name">Lighting</string>
+			<Color3 name="Ambient">
+				<R>0.27450982</R>
+				<G>0.27450982</G>
+				<B>0.27450982</B>
+			</Color3>
+			<Color3 name="OutdoorAmbient">
+				<R>0.27450982</R>
+				<G>0.27450982</G>
+				<B>0.27450982</B>
+			</Color3>
+			<float name="Brightness">3</float>
+			<float name="EnvironmentDiffuseScale">1</float>
+			<float name="EnvironmentSpecularScale">1</float>
+			<float name="ShadowSoftness">0.2</float>
+			<bool name="GlobalShadows">true</bool>
+			<bool name="Outlines">false</bool>
+			<token name="LightingStyle">1</token>
+			<bool name="PrioritizeLightingQuality">true</bool>
+			<token name="Technology">3</token>
+			<string name="TimeOfDay">14:30:00</string>
+		</Properties>
+		<Item class="Sky" referent="9">
+			<Properties>
+				<string name="Name">Sky</string>
+				<Content name="MoonTextureId">
+					<url>rbxassetid://6444320592</url>
+				</Content>
+				<Content name="SkyboxBk">
+					<url>rbxassetid://6444884337</url>
+				</Content>
+				<Content name="SkyboxDn">
+					<url>rbxassetid://6444884785</url>
+				</Content>
+				<Content name="SkyboxFt">
+					<url>rbxassetid://6444884337</url>
+				</Content>
+				<Content name="SkyboxLf">
+					<url>rbxassetid://6444884337</url>
+				</Content>
+				<Content name="SkyboxRt">
+					<url>rbxassetid://6444884337</url>
+				</Content>
+				<Content name="SkyboxUp">
+					<url>rbxassetid://6412503613</url>
+				</Content>
+				<Content name="SunTextureId">
+					<url>rbxassetid://6196665106</url>
+				</Content>
+				<float name="SunAngularSize">11</float>
+			</Properties>
+		</Item>
+		<Item class="SunRaysEffect" referent="10">
+			<Properties>
+				<string name="Name">SunRays</string>
+				<float name="Intensity">0.01</float>
+				<float name="Spread">0.1</float>
+			</Properties>
+		</Item>
+		<Item class="Atmosphere" referent="11">
+			<Properties>
+				<string name="Name">Atmosphere</string>
+				<Color3 name="Color">
+					<R>0.78039217</R>
+					<G>0.78039217</G>
+					<B>0.78039217</B>
+				</Color3>
+				<Color3 name="Decay">
+					<R>0.41568628</R>
+					<G>0.4392157</G>
+					<B>0.49019608</B>
+				</Color3>
+				<float name="Density">0.3</float>
+				<float name="Offset">0.25</float>
+			</Properties>
+		</Item>
+		<Item class="BloomEffect" referent="12">
+			<Properties>
+				<string name="Name">Bloom</string>
+				<float name="Intensity">1</float>
+				<float name="Threshold">2</float>
+			</Properties>
+		</Item>
+		<Item class="DepthOfFieldEffect" referent="13">
+			<Properties>
+				<string name="Name">DepthOfField</string>
+				<bool name="Enabled">false</bool>
+				<float name="FarIntensity">0.1</float>
+				<float name="InFocusRadius">30</float>
+			</Properties>
+		</Item>
+	</Item>
+	<Item class="SoundService" referent="14">
+		<Properties>
+			<string name="Name">SoundService</string>
+			<bool name="AcousticSimulationEnabled">false</bool>
+			<token name="AmbientReverb">0</token>
+			<token name="AudioApiByDefault">0</token>
+			<token name="CharacterSoundsUseNewApi">0</token>
+			<token name="DefaultListenerLocation">3</token>
+			<bool name="DiffractionEnabled">true</bool>
+			<float name="DistanceFactor">3.33</float>
+			<float name="DopplerScale">1</float>
+			<bool name="IsNewExpForAudioApiByDefault">false</bool>
+			<CoordinateFrame name="ListenerCFrame">
+				<X>0</X>
+				<Y>0</Y>
+				<Z>0</Z>
+				<R00>1</R00>
+				<R01>0</R01>
+				<R02>0</R02>
+				<R10>0</R10>
+				<R11>1</R11>
+				<R12>0</R12>
+				<R20>0</R20>
+				<R21>0</R21>
+				<R22>1</R22>
+			</CoordinateFrame>
+			<token name="ListenerType">0</token>
+			<bool name="OcclusionEnabled">true</bool>
+			<bool name="RespectFilteringEnabled">true</bool>
+			<bool name="ReverbEnabled">true</bool>
+			<float name="RolloffScale">1</float>
+			<token name="VolumetricAudio">1</token>
+		</Properties>
+	</Item>
+	<Item class="Chat" referent="15">
+		<Properties>
+			<string name="Name">Chat</string>
+			<bool name="BubbleChatEnabled">true</bool>
+			<bool name="IsAutoMigrated">false</bool>
+			<bool name="LoadDefaultChat">true</bool>
+		</Properties>
+	</Item>
+	<Item class="Players" referent="16">
+		<Properties>
+			<string name="Name">Players</string>
+			<bool name="BanningEnabled">true</bool>
+			<int name="MaxPlayersInternal">30</int>
+			<int name="PreferredPlayersInternal">30</int>
+			<float name="RespawnTime">3</float>
+			<bool name="UseStrafingAnimations">false</bool>
+			<bool name="CharacterAutoLoads">true</bool>
+		</Properties>
+	</Item>
+	<Item class="MaterialService" referent="17">
+		<Properties>
+			<string name="Name">MaterialService</string>
+			<string name="AsphaltName">Asphalt</string>
+			<string name="BasaltName">Basalt</string>
+			<string name="BrickName">Brick</string>
+			<string name="CardboardName">Cardboard</string>
+			<string name="CarpetName">Carpet</string>
+			<string name="CeramicTilesName">CeramicTiles</string>
+			<string name="ClayRoofTilesName">ClayRoofTiles</string>
+			<string name="CobblestoneName">Cobblestone</string>
+			<string name="ConcreteName">Concrete</string>
+			<string name="CorrodedMetalName">CorrodedMetal</string>
+			<string name="CrackedLavaName">CrackedLava</string>
+			<string name="DiamondPlateName">DiamondPlate</string>
+			<string name="FabricName">Fabric</string>
+			<string name="FoilName">Foil</string>
+			<string name="GlacierName">Glacier</string>
+			<string name="GraniteName">Granite</string>
+			<string name="GrassName">Grass</string>
+			<string name="GroundName">Ground</string>
+			<string name="IceName">Ice</string>
+			<string name="LeafyGrassName">LeafyGrass</string>
+			<string name="LeatherName">Leather</string>
+			<string name="LimestoneName">Limestone</string>
+			<string name="MarbleName">Marble</string>
+			<string name="MetalName">Metal</string>
+			<string name="MudName">Mud</string>
+			<string name="PavementName">Pavement</string>
+			<string name="PebbleName">Pebble</string>
+			<string name="PlasterName">Plaster</string>
+			<string name="PlasticName">Plastic</string>
+			<string name="RockName">Rock</string>
+			<string name="RoofShinglesName">RoofShingles</string>
+			<string name="RubberName">Rubber</string>
+			<string name="SaltName">Salt</string>
+			<string name="SandName">Sand</string>
+			<string name="SandstoneName">Sandstone</string>
+			<string name="SlateName">Slate</string>
+			<string name="SmoothPlasticName">SmoothPlastic</string>
+			<string name="SnowName">Snow</string>
+			<bool name="Use2022MaterialsXml">true</bool>
+			<string name="WoodName">Wood</string>
+			<string name="WoodPlanksName">WoodPlanks</string>
+		</Properties>
+	</Item>
+	<Item class="TextChatService" referent="18">
+		<Properties>
+			<string name="Name">TextChatService</string>
+			<bool name="ChatTranslationFTUXShown">true</bool>
+			<token name="ChatVersion">1</token>
+			<bool name="CreateDefaultCommands">true</bool>
+			<bool name="CreateDefaultTextChannels">true</bool>
+			<bool name="HasSeenDeprecationDialog">false</bool>
+			<bool name="IsLegacyChatDisabled">true</bool>
+			<token name="PlatformIntegratedChat">0</token>
+			<bool name="ChatTranslationToggleEnabled">false</bool>
+		</Properties>
+		<Item class="ChatWindowConfiguration" referent="19">
+			<Properties>
+				<string name="Name">ChatWindowConfiguration</string>
+				<Color3 name="BackgroundColor3">
+					<R>0.09803922</R>
+					<G>0.105882354</G>
+					<B>0.11372549</B>
+				</Color3>
+				<double name="BackgroundTransparency">0.3</double>
+				<bool name="Enabled">true</bool>
+				<Font name="FontFace">
+					<Family>
+						<url>rbxasset://fonts/families/BuilderSans.json</url>
+					</Family>
+					<Weight>500</Weight>
+					<Style>Normal</Style>
+					<CachedFaceId>
+						<url>rbxasset://fonts/BuilderSans-Medium.otf</url>
+					</CachedFaceId>
+				</Font>
+				<float name="HeightScale">1</float>
+				<token name="HorizontalAlignment">1</token>
+				<token name="TextChannelDisplayMode">0</token>
+				<Color3 name="TextColor3">
+					<R>1</R>
+					<G>1</G>
+					<B>1</B>
+				</Color3>
+				<int64 name="TextSize">18</int64>
+				<Color3 name="TextStrokeColor3">
+					<R>0</R>
+					<G>0</G>
+					<B>0</B>
+				</Color3>
+				<double name="TextStrokeTransparency">0.5</double>
+				<token name="VerticalAlignment">1</token>
+				<float name="WidthScale">1</float>
+			</Properties>
+		</Item>
+		<Item class="ChatInputBarConfiguration" referent="20">
+			<Properties>
+				<string name="Name">ChatInputBarConfiguration</string>
+				<bool name="AutocompleteEnabled">true</bool>
+				<Color3 name="BackgroundColor3">
+					<R>0.09803922</R>
+					<G>0.105882354</G>
+					<B>0.11372549</B>
+				</Color3>
+				<double name="BackgroundTransparency">0.2</double>
+				<bool name="Enabled">true</bool>
+				<Font name="FontFace">
+					<Family>
+						<url>rbxasset://fonts/families/BuilderSans.json</url>
+					</Family>
+					<Weight>500</Weight>
+					<Style>Normal</Style>
+					<CachedFaceId>
+						<url>rbxasset://fonts/BuilderSans-Medium.otf</url>
+					</CachedFaceId>
+				</Font>
+				<token name="KeyboardKeyCode">47</token>
+				<Color3 name="PlaceholderColor3">
+					<R>0.69803923</R>
+					<G>0.69803923</G>
+					<B>0.69803923</B>
+				</Color3>
+				<Color3 name="TextColor3">
+					<R>1</R>
+					<G>1</G>
+					<B>1</B>
+				</Color3>
+				<int64 name="TextSize">18</int64>
+				<Color3 name="TextStrokeColor3">
+					<R>0</R>
+					<G>0</G>
+					<B>0</B>
+				</Color3>
+				<double name="TextStrokeTransparency">0.5</double>
+			</Properties>
+		</Item>
+		<Item class="BubbleChatConfiguration" referent="21">
+			<Properties>
+				<string name="Name">BubbleChatConfiguration</string>
+				<string name="AdorneeName">HumanoidRootPart</string>
+				<Color3 name="BackgroundColor3">
+					<R>0.98039216</R>
+					<G>0.98039216</G>
+					<B>0.98039216</B>
+				</Color3>
+				<double name="BackgroundTransparency">0.1</double>
+				<float name="BubbleDuration">15</float>
+				<float name="BubblesSpacing">6</float>
+				<bool name="Enabled">true</bool>
+				<token name="Font">47</token>
+				<Font name="FontFace">
+					<Family>
+						<url>rbxasset://fonts/families/BuilderSans.json</url>
+					</Family>
+					<Weight>500</Weight>
+					<Style>Normal</Style>
+					<CachedFaceId>
+						<url>rbxasset://fonts/BuilderSans-Medium.otf</url>
+					</CachedFaceId>
+				</Font>
+				<Vector3 name="LocalPlayerStudsOffset">
+					<X>0</X>
+					<Y>0</Y>
+					<Z>0</Z>
+				</Vector3>
+				<float name="MaxBubbles">3</float>
+				<float name="MaxDistance">100</float>
+				<float name="MinimizeDistance">40</float>
+				<bool name="TailVisible">true</bool>
+				<Color3 name="TextColor3">
+					<R>0.22352941</R>
+					<G>0.23137255</G>
+					<B>0.23921569</B>
+				</Color3>
+				<int64 name="TextSize">20</int64>
+				<float name="VerticalStudsOffset">0</float>
+			</Properties>
+			<Item class="UIGradient" referent="22">
+				<Properties>
+					<string name="Name">UIGradient</string>
+					<ColorSequence name="Color">0 1 1 1 0 1 1 1 1 0 </ColorSequence>
+					<bool name="Enabled">false</bool>
+					<Vector2 name="Offset">
+						<X>0</X>
+						<Y>0</Y>
+					</Vector2>
+					<float name="Rotation">0</float>
+					<float name="Scale">1</float>
+					<token name="TileMode">0</token>
+					<NumberSequence name="Transparency">0 0 0 1 0 0 </NumberSequence>
+					<token name="Type">0</token>
+				</Properties>
+			</Item>
+			<Item class="ImageLabel" referent="23">
+				<Properties>
+					<string name="Name">ImageLabel</string>
+					<bool name="Active">false</bool>
+					<Vector2 name="AnchorPoint">
+						<X>0</X>
+						<Y>0</Y>
+					</Vector2>
+					<bool name="AutoLocalize">true</bool>
+					<token name="AutomaticSize">0</token>
+					<Color3 name="BackgroundColor3">
+						<R>1</R>
+						<G>1</G>
+						<B>1</B>
+					</Color3>
+					<float name="BackgroundTransparency">0</float>
+					<Color3 name="BorderColor3">
+						<R>0.10588236</R>
+						<G>0.16470589</G>
+						<B>0.20784315</B>
+					</Color3>
+					<token name="BorderMode">0</token>
+					<int name="BorderSizePixel">1</int>
+					<bool name="ClipsDescendants">false</bool>
+					<bool name="Draggable">false</bool>
+					<Color3 name="ImageColor3">
+						<R>1</R>
+						<G>1</G>
+						<B>1</B>
+					</Color3>
+					<Vector2 name="ImageRectOffset">
+						<X>0</X>
+						<Y>0</Y>
+					</Vector2>
+					<Vector2 name="ImageRectSize">
+						<X>0</X>
+						<Y>0</Y>
+					</Vector2>
+					<float name="ImageTransparency">0</float>
+					<bool name="Interactable">true</bool>
+					<int name="LayoutOrder">0</int>
+					<UDim2 name="Position">
+						<XS>0</XS>
+						<XO>0</XO>
+						<YS>0</YS>
+						<YO>0</YO>
+					</UDim2>
+					<token name="ResampleMode">0</token>
+					<float name="Rotation">0</float>
+					<token name="ScaleType">0</token>
+					<bool name="Selectable">false</bool>
+					<token name="SelectionBehaviorDown">0</token>
+					<token name="SelectionBehaviorLeft">0</token>
+					<token name="SelectionBehaviorRight">0</token>
+					<token name="SelectionBehaviorUp">0</token>
+					<bool name="SelectionGroup">false</bool>
+					<int name="SelectionOrder">0</int>
+					<token name="Sink">0</token>
+					<UDim2 name="Size">
+						<XS>0</XS>
+						<XO>100</XO>
+						<YS>0</YS>
+						<YO>100</YO>
+					</UDim2>
+					<token name="SizeConstraint">0</token>
+					<float name="SliceScale">1</float>
+					<UDim2 name="TileSize">
+						<XS>1</XS>
+						<XO>0</XO>
+						<YS>1</YS>
+						<YO>0</YO>
+					</UDim2>
+					<bool name="Visible">true</bool>
+					<int name="ZIndex">1</int>
+				</Properties>
+			</Item>
+			<Item class="UICorner" referent="24">
+				<Properties>
+					<string name="Name">UICorner</string>
+					<UDim name="BottomLeftRadius">
+						<S>0</S>
+						<O>12</O>
+					</UDim>
+					<UDim name="BottomRightRadius">
+						<S>0</S>
+						<O>12</O>
+					</UDim>
+					<UDim name="TopLeftRadius">
+						<S>0</S>
+						<O>12</O>
+					</UDim>
+					<UDim name="TopRightRadius">
+						<S>0</S>
+						<O>12</O>
+					</UDim>
+				</Properties>
+			</Item>
+			<Item class="UIPadding" referent="25">
+				<Properties>
+					<string name="Name">UIPadding</string>
+					<UDim name="PaddingBottom">
+						<S>0</S>
+						<O>8</O>
+					</UDim>
+					<UDim name="PaddingLeft">
+						<S>0</S>
+						<O>8</O>
+					</UDim>
+					<UDim name="PaddingRight">
+						<S>0</S>
+						<O>8</O>
+					</UDim>
+					<UDim name="PaddingTop">
+						<S>0</S>
+						<O>8</O>
+					</UDim>
+				</Properties>
+			</Item>
+		</Item>
+		<Item class="ChannelTabsConfiguration" referent="26">
+			<Properties>
+				<string name="Name">ChannelTabsConfiguration</string>
+				<Color3 name="BackgroundColor3">
+					<R>0.09803922</R>
+					<G>0.105882354</G>
+					<B>0.11372549</B>
+				</Color3>
+				<double name="BackgroundTransparency">0</double>
+				<bool name="Enabled">false</bool>
+				<Font name="FontFace">
+					<Family>
+						<url>rbxasset://fonts/families/BuilderSans.json</url>
+					</Family>
+					<Weight>700</Weight>
+					<Style>Normal</Style>
+					<CachedFaceId>
+						<url>rbxasset://fonts/BuilderSans-Bold.otf</url>
+					</CachedFaceId>
+				</Font>
+				<Color3 name="HoverBackgroundColor3">
+					<R>0.49019608</R>
+					<G>0.49019608</G>
+					<B>0.49019608</B>
+				</Color3>
+				<Color3 name="SelectedTabTextColor3">
+					<R>1</R>
+					<G>1</G>
+					<B>1</B>
+				</Color3>
+				<Color3 name="TextColor3">
+					<R>0.6862745</R>
+					<G>0.6862745</G>
+					<B>0.6862745</B>
+				</Color3>
+				<int64 name="TextSize">18</int64>
+				<Color3 name="TextStrokeColor3">
+					<R>0</R>
+					<G>0</G>
+					<B>0</B>
+				</Color3>
+				<double name="TextStrokeTransparency">1</double>
+			</Properties>
+		</Item>
+	</Item>
+	<Item class="StarterPlayer" referent="27">
+		<Properties>
+			<string name="Name">StarterPlayer</string>
+			<bool name="AllowCustomAnimations">true</bool>
+			<token name="AvatarJointUpgrade_SerializedRollout">2</token>
+			<float name="CameraMaxZoomDistance">128</float>
+			<float name="CameraMinZoomDistance">0.5</float>
+			<token name="CameraMode">0</token>
+			<bool name="CharacterBreakJointsOnDeath">false</bool>
+			<float name="CharacterJumpHeight">7.2</float>
+			<float name="CharacterJumpPower">50</float>
+			<float name="CharacterMaxSlopeAngle">89</float>
+			<bool name="CharacterUseJumpPower">false</bool>
+			<float name="CharacterWalkSpeed">16</float>
+			<bool name="ClassicDeath">true</bool>
+			<bool name="CreateDefaultPlayerModule">true</bool>
+			<token name="DevCameraOcclusionMode">0</token>
+			<token name="DevComputerCameraMovementMode">0</token>
+			<token name="DevComputerMovementMode">0</token>
+			<token name="DevTouchCameraMovementMode">0</token>
+			<token name="DevTouchMovementMode">0</token>
+			<token name="EnableDynamicHeads">0</token>
+			<bool name="EnableMouseLockOption">true</bool>
+			<token name="GameSettingsAvatar">1</token>
+			<token name="GameSettingsR15Collision">0</token>
+			<float name="HealthDisplayDistance">100</float>
+			<bool name="LoadCharacterAppearance">true</bool>
+			<token name="LoadCharacterLayeredClothing">0</token>
+			<token name="LuaCharacterController">0</token>
+			<float name="NameDisplayDistance">100</float>
+			<int name="PlayerModuleStatus">0</int>
+			<token name="UseImprovedCharacterEvents">0</token>
+			<bool name="UserEmotesEnabled">true</bool>
+			<bool name="AutoJumpEnabled">true</bool>
+		</Properties>
+	</Item>
+	<Item class="StarterGui" referent="28">
+		<Properties>
+			<string name="Name">StarterGui</string>
+			<token name="ClipsDescendantsSupportsRotation">0</token>
+			<token name="InteractionMode">0</token>
+			<bool name="ResetPlayerGuiOnSpawn">true</bool>
+			<token name="RtlTextSupport">0</token>
+			<token name="ScreenOrientation">4</token>
+			<bool name="ShowDevelopmentGui">true</bool>
+			<token name="VirtualCursorMode">0</token>
+		</Properties>
+	</Item>
+	<Item class="ServerScriptService" referent="29">
+		<Properties>
+			<string name="Name">ServerScriptService</string>
+			<bool name="LoadStringEnabled">false</bool>
+		</Properties>
+	</Item>
+	<Item class="HttpService" referent="30">
+		<Properties>
+			<string name="Name">HttpService</string>
+			<bool name="HttpEnabled">false</bool>
+		</Properties>
+	</Item>
+	<Item class="VoiceChatService" referent="31">
+		<Properties>
+			<string name="Name">VoiceChatService</string>
+			<token name="DefaultDistanceAttenuation">0</token>
+			<bool name="EnableDefaultVoice">true</bool>
+			<token name="EnableVoiceVolumeControls">0</token>
+			<token name="UseAudioApi">2</token>
+		</Properties>
+	</Item>
+</roblox>

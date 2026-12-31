@@ -85,6 +85,12 @@ export type ServiceName =
 	| "Migration" | "Leaderboard" | "Messages" | "Friend" | "Guild" | "GuildLock"
 	| "InviteQueue" | "Pet" | "AntiCheat" | "Enforcement"
 	| "Round"
+	| "Hitbox"
+	| "SoftShutdown"
+	| "Participants"
+	| "Tips"
+	| "Breakable"
+	| "WreckingCrane"
 
 -- Every GaxiaServer.<Key> the loader resolves: services plus framework utilities.
 export type ModuleKey = ServiceName | "Lifecycle" | "EConfig"
