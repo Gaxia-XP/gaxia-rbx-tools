@@ -2,7 +2,7 @@
 
 Game code that Gaxia Packages (`Gaxia-XP/gaxia-packages`) doesn't cover and that other games would reuse. Since 2026-12-31 the owner's rule is that such a system is **added to Gaxia** (`gaxia-packages` skill, rule 2), so this is a queue of what is owed, no longer a wish list. What belongs in Gaxia, and how it gets there: `gaxia-packages/references/add-to-gaxia.md`.
 
-Nothing here is in the bundle yet, so never call these names in a game. What exists is in the `gaxia-packages` skill, `playbooks/api/INDEX.md`.
+Nothing in the two tables is in the bundle yet, so never call these names in a game. What exists is in the `gaxia-packages` skill, `playbooks/api/INDEX.md`.
 
 ## How the queue works
 - **A row is for what couldn't be built with its game**, so nothing is lost: the pull request comes first, the row only when it has to wait.
@@ -23,7 +23,6 @@ The job is already listed: raise **Games** and add what the new game needed. Gax
 | **Timed hits**: damage at the contact, for shots and melee | `Hits.release(attackerId, targetId, damage, flight, now)`, `:step(now)`, `:incoming(targetId)`; client `Shots.fly(template, from, targetId, seconds)` with the hit effect on the target | 1 | tower defence: `LaneGame`, `EnemyView`, `ShotFx` (197). The server half exists as example code in `audio-vfx/references/projectile-hits.md` | one flight time read by both sides; the shot carries its damage; `incoming` stops overkill; the client homes the shot and the burst rides the target; bursts of several bullets |
 | **Merge board**: units on cells, dragged in 3D | `MergeBoard.new({ cells, canMerge, onMerge, onMove })` on the server; `MergeDrag.start(...)` on the client | 1 | tower defence: `BoardController` (226), part of `LaneGame` (796) | server decides move / merge / swap / trash; a refused drop returns the model; a press while the last drop is with the server waits; a cancelled drag (pinch, round end) never becomes a move; full-board state |
 | **Plot assignment** without a character | `Plots.claim(player)`, `.release(player)`, `.of(player)` | 1 | tower defence: `PlotService` (277). The Gaxia playbook `waves-per-plot` writes it out by hand as well | free plot, a queue when full, release on leave, `ReplicationFocus` so the lane streams with no character |
-| **Portraits**: a model in a ViewportFrame | `Portrait.show(viewport, model, { yaw, fit = "body" \| "bounds" })` | 1 | tower defence: `Hud`, `GroundController` | frame a character by its body (a long weapon shrinks it otherwise) and a prop by its bounds; rebuild only when the model changes; ignore a late load after another model was asked for |
 | **Animation names on the client** | `Anim` on the client, plus `Anim.UseFiles(folder)`: until a name has a published id, Studio plays the KeyframeSequence of that name | 1 | tower defence: `Animations` (71) | `GaxiaServer.Anim` is server only and needs published ids, so clips can't be tried before the upload |
 
 ## Packages that exist but fell short
@@ -37,4 +36,6 @@ The job is already listed: raise **Games** and add what the new game needed. Gax
 `Pointer`, the grid ghost and the camera rig came with bundle `1.0.0+e218eb1` (2026-12-22); the tower defence place still has `7cde707`, so they weren't there. `Round` was, and the wave loop was written by hand all the same: search the index first. Update the bundle at the start of a feature (`script install_gaxia` reports it; replacing needs the owner's yes) instead of after it.
 
 ## Done
-(none yet)
+In the bundle: call the package, don't write it by hand.
+
+- **Portraits** (a model in a ViewportFrame): `Gaxia.Portrait`, since bundle `1.0.0+c685bad` (gaxia-packages#32). Playbook: `gaxia-packages/playbooks/game/pictures-of-models.md`.
