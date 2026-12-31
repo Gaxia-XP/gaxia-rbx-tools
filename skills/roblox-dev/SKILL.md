@@ -56,6 +56,7 @@ Rules for all lanes are in `references/routes/README.md`:
     Fill each one from the request, memory or the design docs. Ask the owner for anything still missing, and keep asking, round after round, until all four are clear. Never fill a gap with your own interpretation ("ผมตีความเอง" is a violation).
     
     **Unattended runs** (ship-it-and-shutdown, overnight): the owner can't answer. Do only the parts that are already clear. Park every unclear part as a written question in the report, and don't start it.
+16. **Gaxia Packages in every game (hard rule, owner 2026-12-31).** It is the main library, and a reusable system it lacks is added to it. A plan or GDD that doesn't name Gaxia is no reason to skip it; only the owner's own words are, and then you say so. Load `gaxia-rbx-tools:gaxia-packages` ("The two rules") before you plan systems or write the first script.
 
 ## References: read the one that matches the task
 | Task | File |
@@ -84,7 +85,7 @@ Rules for all lanes are in `references/routes/README.md`:
 | Two teams facing each other, cameras from opposite sides, point-symmetric layouts, mirroring the opponent's half on each client | `references/two-team-arena.md` |
 | Base-building + raid games (Boom Beach-style): grid and zones, one shared placement-rules module, ghost placing on touch and mouse, home island streaming, fleet from Landing Crafts (only the fallen retrained), ProfileStore release hooks, edge-to-edge ranges, flares, HQ indirect damage, smoke tests with API access on | `references/base-raid-games.md` |
 | Testing a game service without Play (the owner is in the live game, a timing race, 2+ players): the real file run in Lune with a virtual clock, mocks that only record, old file must fail, race sweeps, fuzz + invariants + mutation, limits | `references/offline-sim.md` |
-| Something you are about to write by hand that Gaxia lacks: is it already on the wish list, and what went wrong last time; adding to the list | `references/backlog-gaxia-packages.md` |
+| Something you are about to write by hand that Gaxia lacks: is it already on the list, and what went wrong last time; how it gets into Gaxia | `references/backlog-gaxia-packages.md`, `gaxia-packages/references/add-to-gaxia.md` |
 | What the owner keeps sending back (combat VFX, animation, camera, HUD input) and which tools give wrong or noisy answers: read before work in those areas; adding to the list | `references/backlog-tools-and-skills.md` |
 | Offline sims and bot AI: running Studio modules in Lune, worker pools, bit-exact Studio ↔ Lune parity, anchoring a GA on its champion, Expert Iteration, weight transplant, frame time of AI caches, training displays, Edit-mode balance sims | `references/lune-sims-and-bot-ai.md` |
 | Content Ratings Questionnaire: read-only Studio checks per question (camera, weapons, blood particles, text and links, sounds, gambling decor, image creators, purchases, chat), usual answers, gotchas (snowball = Direct violence, hangout words, background-music autoplay, Free Limited resale, disabled scripts in the published build), Preview and "re-answer when" | `references/content-rating.md` |
@@ -101,7 +102,7 @@ The owner wants every lesson from Roblox work to end up here.
   1. Append a dated bullet to `LESSONS.md` in the form `rule → why (incident) → how`.
   2. If the lesson changes a technique, update the matching `references/*.md` too. Create a new reference file when a new topic appears, and add it to the table above.
 - **Two running lists** (owner 2026-12-23), filled in the same PR as the lessons:
-  - code written by hand that Gaxia has no package for and another game would reuse → `references/backlog-gaxia-packages.md`;
+  - code written by hand that Gaxia has no package for and another game would reuse → goes into Gaxia Packages (standing rule 16); its row in `references/backlog-gaxia-packages.md` says how far it is;
   - work the owner sent back twice or more, or a tool you had to work around → `references/backlog-tools-and-skills.md`.
 
   Already listed: raise its count and add the evidence. Both are lists of what to build, not permission to build it: to build one, propose it to the owner with the without/with proof (orchestrator skill, "Toolkit proposals").

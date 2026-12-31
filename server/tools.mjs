@@ -320,7 +320,7 @@ const SCRIPT = {
   name: "script",
   description:
     "Write and run Luau (read/search scripts: explore tool: read_script, grep).\n" +
-    "• write: `items` = [{path, source, type?, expected_hash?}] (created if missing; type defaults to Script) or [{parent, name, type: Script|LocalScript|ModuleScript, source}]. Items failing the syntax check aren't written unless `force`. Warns on scripts that can't run where placed, deprecated calls and lint's high issues.\n" +
+    "• write: `items` = [{path, source, type?, expected_hash?}] (created if missing; type defaults to Script) or [{parent, name, type: Script|LocalScript|ModuleScript, source}]. Items failing the syntax check aren't written unless `force`. Warns on scripts that can't run where placed, deprecated calls and lint's high issues. New scripts need Gaxia there (GAXIA_MISSING).\n" +
     "• edit: patch `path` without resending it. `edits`, in order: {find, replace, all?} (exact text; must match once unless all) or {start_line, end_line, text} (end_line = start_line - 1 inserts; empty text deletes). Syntax-checked and warned like write; returns the lines around the last edit.\n" +
     "• revert: put `path` back to `to_hash`, a text the plugin read or wrote this Studio session.\n" +
     "• check: syntax-check `source` or the script at `path`.\n" +
@@ -352,6 +352,7 @@ const SCRIPT = {
       place: str("test: .rbxl/.rbxlx path."),
       timeout: num("test: s, 10-600 (120)."),
       force: bool("write/edit: write despite syntax errors or the session's hash (an expected_hash you pass still holds). install: overwrite. install_gaxia: replace a Gaxia already in the place. sync/sync_release: override another's hold; sync_pull: pull despite uncommitted files (user's OK)."),
+      skip: str("install_gaxia: don't install; record why in the place (the user's words)."),
       project: str("sync*: checkout folder (or .project.json), absolute."),
       dry_run: bool("sync/sync_pull: preview only."),
       overwrite_studio: strs("sync: conflict paths to overwrite (user's OK)."),

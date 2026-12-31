@@ -45,7 +45,7 @@ Lock the ONE differentiator axis and **stress-test its durability** ("still a mo
 ## Step 1 — GDD
 Write ONE consolidated `games/<slug>/GDD.md` from `templates/GDD.md` (7 sections). Progression/retention is its own section; include the first-60s mobile FTUE and a pre-committed **3-tier kill / pivot / SCALE** gate with numeric thresholds. Label every number first-pass.
 - Carry forward: the GDD path; its numbers become the model's inputs.
-- **Exit:** all 7 sections present; one axis consistent throughout; every number labeled first-pass.
+- **Exit:** all 7 sections present; one axis consistent throughout; every number labeled first-pass; every system names its Gaxia package or says that Gaxia lacks it (load `gaxia-packages`).
 
 ## Step 2 — Balancing MODEL   **PREFERRED SUB-SKILL:** `anthropic-skills:xlsx` (or `py` + openpyxl) — **required = the real `.xlsx` by either path**
 Build `games/<slug>/balancing.xlsx` exactly per `references/balancing-model.md`: 4 cross-linked sheets, input vs computed cells, color-coded. Pull inputs from the GDD.
