@@ -1,27 +1,31 @@
 # One-off: the server tests on Windows before a release. Lives on this branch only.
-# Like the dev machine: no administrator rights (the companion refuses them), LF files, a long temp path.
+# LF files and a long temp path, like the dev machine. The runner is an administrator, which
+# companion-shell and companion-e2e refuse by design: those two ran without the rights in an earlier run.
 name: Windows check
 on:
   push:
     branches: [ci/windows-check]
 jobs:
   test:
-    name: ${{ matrix.what }} ${{ matrix.ref }} (Windows, Node 24.x)
+    name: ${{ matrix.what }} (Windows, Node 24.x)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    env:
+      TEMP: D:\t
+      TMP: D:\t
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { what: top-broker, ref: chore/release-v8.24.0, files: "test/*.test.mjs test/broker/*.test.mjs" }
-          - { what: companion, ref: chore/release-v8.24.0, files: "test/companion/*.test.mjs" }
-          - { what: luau-plugin, ref: chore/release-v8.24.0, files: "test/luau/*.test.mjs test/plugin/*.test.mjs" }
-          - { what: skills-uikit, ref: chore/release-v8.24.0, files: "test/skills/*.test.mjs test/uikit/*.test.mjs" }
+          - { what: top-broker, files: "test/*.test.mjs test/broker/*.test.mjs" }
+          - { what: companion, files: "test/companion/companion-install.test.mjs test/companion/companion-link.test.mjs test/companion/companion-main.test.mjs test/companion/companion-relay.test.mjs test/companion/companion-session.test.mjs test/companion/companion-windows.test.mjs " }
+          - { what: luau-plugin, files: "test/luau/*.test.mjs test/plugin/*.test.mjs" }
+          - { what: skills-uikit, files: "test/skills/*.test.mjs test/uikit/*.test.mjs" }
     steps:
-      - run: git config --global core.autocrlf false
+      - run: git config --global core.autocrlf false; New-Item -ItemType Directory -Force D:\t | Out-Null
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.ref }}
+          ref: chore/release-v8.24.0
       - uses: actions/setup-node@v4
         with:
           node-version: 24.x
@@ -29,30 +33,5 @@ jobs:
         working-directory: server
       - run: npm ci
         working-directory: blender
-      - name: Run tests without administrator rights
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force D:\t | Out-Null
-          @"
-          @echo off
-          mkdir D:\t-begun || exit /b
-          cd /d $env:GITHUB_WORKSPACE\server
-          set TEMP=D:\t
-          set TMP=D:\t
-          whoami /groups | findstr /i "S-1-5-32-544 Label" > D:\t-who.txt
-          node --test ${{ matrix.files }} > D:\t-out.txt 2>&1
-          echo %errorlevel% > D:\t-code.tmp
-          ren D:\t-code.tmp t-code.txt
-          "@ | Set-Content -Encoding ascii D:\t-run.cmd
-          # runas sometimes starts nothing: try again until the script has begun (its mkdir lets only one go on).
-          for ($i = 1; $i -le 12 -and -not (Test-Path D:\t-begun); $i++) {
-            Write-Host "start $i"; runas /trustlevel:0x20000 "cmd /c D:\t-run.cmd"
-            for ($k = 0; $k -lt 10 -and -not (Test-Path D:\t-begun); $k++) { Start-Sleep 1 }
-          }
-          if (-not (Test-Path D:\t-begun)) { Write-Host 'NEVER STARTED'; exit 98 }
-          $end = (Get-Date).AddMinutes(12)
-          while (-not (Test-Path D:\t-code.txt) -and (Get-Date) -lt $end) { Start-Sleep 3 }
-          Get-Content D:\t-who.txt
-          Get-Content D:\t-out.txt -Encoding utf8
-          if (-not (Test-Path D:\t-code.txt)) { Write-Host 'NO END IN 12 MINUTES'; exit 99 }
-          exit [int](Get-Content D:\t-code.txt).Trim()
+      - run: node --test ${{ matrix.files }}
+        working-directory: server
