@@ -17,7 +17,7 @@ jobs:
           - { what: companion, ref: chore/release-v8.24.0, files: "test/companion/*.test.mjs" }
           - { what: luau-plugin, ref: chore/release-v8.24.0, files: "test/luau/*.test.mjs test/plugin/*.test.mjs" }
           - { what: skills-uikit, ref: chore/release-v8.24.0, files: "test/skills/*.test.mjs test/uikit/*.test.mjs" }
-          - { what: blender-cloud, ref: chore/release-v8.24.0, files: "test/blender/*.test.mjs test/cloud/*.test.mjs" }
+          - { what: blender-cloud, ref: chore/release-v8.24.0, files: "test/assets/*.test.mjs test/blender/*.test.mjs test/cloud/*.test.mjs" }
           - { what: htmlui-studio, ref: chore/release-v8.24.0, files: "test/htmlui/*.test.mjs test/studio/*.test.mjs" }
     steps:
       - run: git config --global core.autocrlf false
