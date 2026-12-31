@@ -154,10 +154,10 @@ return copies
 - Starts right after the 5.1 gate, in parallel with the art track.
 - The plan (`SYSTEMS.md`) covers:
   - services and their start order: a small lifecycle loader that runs every `Init`, then every `Start`;
-  - the data schema: ProfileStore, with a version number and migrations;
+  - the data schema: Gaxia `Data` (ProfileStore inside), with a version number and migrations;
   - the remote contract: name, payload, rate limit and server-side validation for each;
   - the tag and attribute contract;
-  - the libraries: Gaxia packages (`script install_gaxia`; its `Data` wraps ProfileStore, and it bundles Signal, Promise, Trove and ZonePlus). Name the Gaxia package each system uses; another library only for a job Gaxia doesn't cover.
+  - the libraries: Gaxia packages, mandatory (`script install_gaxia`; its `Data` wraps ProfileStore, and it bundles Signal, Promise, Trove and ZonePlus). Name the Gaxia package each system uses. For a job Gaxia doesn't cover, name the general half that goes into Gaxia and what stays in the game (`gaxia-packages/references/add-to-gaxia.md`).
 - Animations that change gameplay (stun, slide, knockback, landing) are designed here, because their timing is gameplay.
 - **5.5 review:** a separate agent with a fresh context reviews the plan against the pillars, server authority, data safety, performance and the scripting skill's rules. Fix what it finds, then implement with `roblox-scripter`: one `playtest run` smoke test, `script lint`, then the owner plays the systems milestone.
   - Public displays: list every input path of each shown list (a seed read from a log or DataStore at server start, live pushes, cross-server messages) and check that all of them apply the same truth filter. The obby redeem board filtered its live pushes but not its start-up seed, so admin tags such as "[UNAUTHORIZED]" showed after every restart (2026-11-09).

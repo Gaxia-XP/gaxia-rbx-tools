@@ -12,6 +12,7 @@ The orchestrator guide for game-building sessions is the `orchestrator` skill in
 | Sessions, studios, leases, the command queue | `server/broker.mjs`, `server/lib/broker/` |
 | Luau checks (vet, lint, typecheck, guard), script sync | `server/lib/luau/` |
 | The Gaxia bundle `script install_gaxia` places | built by `tools/gaxia-payload/build.mjs` into `server/assets/gaxia/`; installed by `server/lib/luau/gaxia.mjs` |
+| The rule that every game uses Gaxia Packages | full text only in `skills/gaxia-packages/SKILL.md` ("The two rules") and its `references/add-to-gaxia.md`; the check in the tools: `server/lib/luau/gaxia-rule.mjs`; `server/test/skills/gaxia-rule-text.test.mjs` keeps the other skills and agents in line |
 | Creator Store, asset vetting, Open Cloud, monetize, design board | `server/lib/assets/` |
 | Screenshots and the virtual pointer | `server/lib/studio/`, `server/os-tools.mjs` |
 | The keycaps and cursor drawn for an agent's input | `plugin/src/input-marks.lua`; `node plugin/build.mjs` also copies it to `server/lib/studio/input-marks.luau` for `playtest run virtual_pointer` |

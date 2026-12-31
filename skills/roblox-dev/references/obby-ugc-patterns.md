@@ -863,7 +863,7 @@ themselves is in `ugc-items.md`.
   per scenario) instead of Play: Studio Play uses the live save.
 
 ## Libraries and code
-- Use ProfileStore for data, plus Signal, Trove and Timer. Write anti-cheat custom.
+- Use Gaxia `Data` (ProfileStore inside), `Signal`, `Trove` and `Scheduler`; a game that already runs on its own ProfileStore keeps it. Write anti-cheat custom.
 - ProfileStore session lock: one account in two servers is only resolved by MessagingService
   (`PS_<session>`, which did not reach between a Studio test and a live server, 2026-10-19) or the
   300 s autosave, so both copies play on and the stale one is discarded. Add a lock watchdog in the

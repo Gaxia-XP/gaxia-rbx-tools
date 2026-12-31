@@ -1,13 +1,16 @@
 # Backlog: code we still write by hand that should be a Gaxia package
 
-The owner's list (2026-12-23) of game code that Gaxia Packages (`Gaxia-XP/gaxia-packages`) doesn't cover and that other games would reuse. It is a wish list: nothing here exists yet, so never call these names in a game. What exists is in the `gaxia-packages` skill, `playbooks/api/INDEX.md`.
+Game code that Gaxia Packages (`Gaxia-XP/gaxia-packages`) doesn't cover and that other games would reuse. Since 2026-12-31 the owner's rule is that such a system is **added to Gaxia** (`gaxia-packages` skill, rule 2), so this is a queue of what is owed, no longer a wish list. What belongs in Gaxia, and how it gets there: `gaxia-packages/references/add-to-gaxia.md`.
 
-## When to add an entry
-Add one as soon as both are true:
-1. **Gaxia has no such thing.** You searched `INDEX.md` for the job, not only for your name for it (drag → `Pointer`, ghost → `Placement`, wave → `Round`), and compared the place's bundle (attribute `GaxiaBundle` on `ReplicatedStorage.__GaxPkgs`) with the bundled one: an older place misses packages that exist by now.
-2. **Another game could use it as it is.** The game's own rules and numbers stay outside, behind arguments or callbacks.
+Nothing here is in the bundle yet, so never call these names in a game. What exists is in the `gaxia-packages` skill, `playbooks/api/INDEX.md`.
 
-The job is already listed: raise **Games** and add what the new game needed. Gaxia has the package but it lacks a feature: use the second table. One row per job: what it does, the smallest API that would have served, where it was written by hand, and what went wrong there (that is what the package must get right). Building one is a separate task in `gaxia-packages`, with the owner's OK; when it ships in a bundle, move its row to **Done** with the bundle id.
+## How the queue works
+- **A row is for what couldn't be built with its game**, so nothing is lost: the pull request comes first, the row only when it has to wait.
+- **A game needs a job on the list:** build the package from the row and the earlier copies, instead of a third copy by hand.
+- **Nobody clears the queue unasked.** Building a row that no current game needs is a task of its own that the owner starts.
+- **Status:** `Owed` → `In review` (the pull request) → the **Done** list with the bundle id. No status in a row means `Owed`.
+
+The job is already listed: raise **Games** and add what the new game needed. Gaxia has the package but it lacks a feature: use the second table. One row per job: what it does, the smallest API that would have served, where it was written by hand, and what went wrong there (that is what the package must get right).
 
 **Order**: more games first, then more bugs met while writing it by hand.
 
@@ -28,8 +31,8 @@ The job is already listed: raise **Games** and add what the new game needed. Gax
 | Package | Missing | Games | Met in |
 |---|---|---|---|
 | `Placement` | free positions (no grid), and state that lasts one round instead of the save file: `Placement.Rules.CheckFree(area, pieces, footprint, x, z)`, a ghost that takes any position | 1 | tower defence: `Ground` (81), `GroundController` (403) |
-| `Pointer` | a drag that starts on a GUI card and drops in the world; a "is a HUD panel under this point" test; the last position at the release, not the last frame's; a tap shorter than one frame | 1 | tower defence: a tap on a shop card bought the item, a quick drag dropped the piece studs away from the pointer |
-| `Camera` rig | pan by keys and by on-screen arrows that are held down, next to `Pan(screenDelta)` | 1 | tower defence: `CameraController` (147) |
+| `Pointer` | a drag that starts on a GUI card and drops in the world; a "is a HUD panel under this point" test; the last position at the release, not the last frame's; a tap shorter than one frame | 1 | tower defence: a tap on a shop card bought the item, a quick drag dropped the piece studs away from the pointer. **Partly in review:** gaxia-packages#30 (a drag that starts on a button, a cancelled press) |
+| `Camera` rig | pan by keys and by on-screen arrows that are held down, next to `Pan(screenDelta)` | 1 | tower defence: `CameraController` (147). **Partly in review:** gaxia-packages#31 (on-screen buttons that are held down) |
 
 `Pointer`, the grid ghost and the camera rig came with bundle `1.0.0+e218eb1` (2026-12-22); the tower defence place still has `7cde707`, so they weren't there. `Round` was, and the wave loop was written by hand all the same: search the index first. Update the bundle at the start of a feature (`script install_gaxia` reports it; replacing needs the owner's yes) instead of after it.
 

@@ -358,7 +358,10 @@ function script(a) {
     case "install_gaxia": {
       const force = flag(a.force);
       if (force === null) return { kind: "error", error: "script install_gaxia: force must be true or false." };
-      return local("gaxia_install", { force });
+      if (a.skip === undefined || a.skip === null) return local("gaxia_install", { force });
+      if (typeof a.skip !== "string" || !a.skip.trim()) return { kind: "error", error: "script install_gaxia: skip must say why this place works without Gaxia: the user's own words, or what a throwaway test place is for." };
+      if (force) return { kind: "error", error: "script install_gaxia: pass skip (record why Gaxia isn't used) or force (replace the Gaxia that is there), not both." };
+      return local("gaxia_install", { force, skip: a.skip.trim() });
     }
     case "sync":
     case "sync_pull":
