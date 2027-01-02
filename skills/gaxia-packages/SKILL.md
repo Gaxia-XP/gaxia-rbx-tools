@@ -35,6 +35,9 @@ Before the first script of a task:
 
 | Name | In an older copy |
 |---|---|
+| `SeeThrough`, `Skin`, `ClockMotion`, `Smoother`, `DailyQuests`, `Playback`, `SideView`, `Sprite` | all came with bundle `1.0.0+7f5e99e` (2027-01-01). Before it they are nil and `IsInstalled` is false: the copy is too old, and picking packages won't add them |
+| `Data.AddImport`, `Data.OnReleasing`, `Leaderboard.Record`, `Leaderboard.GetBoard`, `Monetization.WatchGamePasses`, `Monetization.OnGamePassOwned`, `Pointer.BindButton`, `Pointer.CancelPress`, `Pointer.IsTouch`, `Input.AddButton`, `Input.HideJumpButton`, `Camera.GetYaw`, `Gaxia.RateMeter` | since `1.0.0+7f5e99e`; before it they are nil, so using one errors |
+| `Areas` and `SnapDistance` in `Camera.StartRig`, the second argument of `Input.IsHeld`, `Pinch` in `Pointer.Configure`, the third argument of `Pointer.DragEnd` | since `1.0.0+7f5e99e`; before it ignored or nil **without an error**: the camera never turns, a quick tap can be missed, a second finger still pinches, a cancelled drag looks like a drop |
 | `SoftShutdown`, `Participants`, `Tips`, `Breakable`, `WreckingCrane`, `RoleQueue`, `Portrait` | all came with bundle `1.0.0+c685bad` (2026-12-31). Before it they are nil and `IsInstalled` is false: the copy is too old, and picking packages won't add them |
 | `GaxiaServer.Hitbox`, `Gaxia.Hitbox` | both are nil and `GaxiaServer.IsInstalled("Hitbox")` is false: the copy is too old, and picking packages won't add it |
 | `Gaxia.Dash` | the module `DashController` is missing; by hand: `scripting/references/dash.md` |

@@ -30,8 +30,8 @@ The job is already listed: raise **Games** and add what the new game needed. Gax
 | Package | Missing | Games | Met in |
 |---|---|---|---|
 | `Placement` | free positions (no grid), and state that lasts one round instead of the save file: `Placement.Rules.CheckFree(area, pieces, footprint, x, z)`, a ghost that takes any position | 1 | tower defence: `Ground` (81), `GroundController` (403) |
-| `Pointer` | a drag that starts on a GUI card and drops in the world; a "is a HUD panel under this point" test; the last position at the release, not the last frame's; a tap shorter than one frame | 1 | tower defence: a tap on a shop card bought the item, a quick drag dropped the piece studs away from the pointer. **Partly in review:** gaxia-packages#30 (a drag that starts on a button, a cancelled press) |
-| `Camera` rig | pan by keys and by on-screen arrows that are held down, next to `Pan(screenDelta)` | 1 | tower defence: `CameraController` (147). **Partly in review:** gaxia-packages#31 (on-screen buttons that are held down) |
+| `Pointer` | a "is a HUD panel under this point" test; the last position at the release, not the last frame's; a tap shorter than one frame | 1 | tower defence: a tap on a shop card bought the item, a quick drag dropped the piece studs away from the pointer. The drag that starts on a button and the cancelled press are in the bundle (below) |
+| `Camera` rig | pan by keys and by on-screen arrows that are held down, next to `Pan(screenDelta)` | 1 | tower defence: `CameraController` (147). On-screen buttons that are held down are in the bundle (below); the panning is not |
 
 `Pointer`, the grid ghost and the camera rig came with bundle `1.0.0+e218eb1` (2026-12-22); the tower defence place still has `7cde707`, so they weren't there. `Round` was, and the wave loop was written by hand all the same: search the index first. Update the bundle at the start of a feature (`script install_gaxia` reports it; replacing needs the owner's yes) instead of after it.
 
@@ -39,3 +39,5 @@ The job is already listed: raise **Games** and add what the new game needed. Gax
 In the bundle: call the package, don't write it by hand.
 
 - **Portraits** (a model in a ViewportFrame): `Gaxia.Portrait`, since bundle `1.0.0+c685bad` (gaxia-packages#32). Playbook: `gaxia-packages/playbooks/game/pictures-of-models.md`.
+- **A drag that starts on a GUI button, and a press that is taken back**: `Gaxia.Pointer.BindButton`, `CancelPress`, since bundle `1.0.0+7f5e99e` (gaxia-packages#30). Playbook: `gaxia-packages/playbooks/game/side-view-2d.md`.
+- **On-screen buttons that are held like a key**: `Gaxia.Input.AddButton`, `HideJumpButton`, since bundle `1.0.0+7f5e99e` (gaxia-packages#31). Playbook: `gaxia-packages/playbooks/game/follow-camera-and-moving-course.md`.
