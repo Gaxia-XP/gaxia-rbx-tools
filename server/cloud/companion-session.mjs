@@ -1,7 +1,8 @@
 /**
  * server/cloud/companion-session.mjs
  * One cloud MCP session that runs through a companion. The first call of a server
- * (roblox, blender for the blender_* tools, shell, or windows for studio open/close/windows) opens a channel to a local server of that
+ * (roblox, blender for the blender_* tools, shell, files for files and board, or windows for studio
+ * open/close/windows) opens a channel to a local server of that
  * kind on the PC (companion-relay.mjs) and connects an MCP client over it, as the real
  * client; that server's calls then go there, and the child's questions go to the real
  * client. A channel that closed is opened again by the next call of its server.
@@ -17,6 +18,7 @@ import { CallToolResultSchema, ElicitRequestSchema } from "@modelcontextprotocol
 import { TOOLS } from "../tools.mjs";
 import { BLENDER_TOOLS, BLENDER_TOOL_NAMES } from "../../blender/tools.mjs";
 import { SHELL_TOOLS } from "../shell-tool.mjs";
+import { FILE_TOOLS } from "../files-tool.mjs";
 import { UPLOAD_ACTION, WINDOW_ACTIONS, WINDOW_LIMITS, windowArgs, withWindowActions } from "../studio-windows-tool.mjs";
 import { placeName } from "../lib/cloud/cloud-places.mjs";
 import { allowedTools, checkCall } from "../lib/cloud/companion-policy.mjs";
@@ -30,12 +32,13 @@ export const GIF_MAX_BYTES = 8 * 1024 * 1024;
 const MAX_NAME_CHARS = 200; // the companion takes no longer name
 const MAX_TEXT_CHARS = 300;
 
-const LISTED = [...withWindowActions(allowedTools(TOOLS, "roblox")), ...allowedTools(BLENDER_TOOLS, "blender"), ...allowedTools(SHELL_TOOLS, "shell")];
+const LISTED = [...withWindowActions(allowedTools(TOOLS, "roblox")), ...allowedTools(BLENDER_TOOLS, "blender"), ...allowedTools(SHELL_TOOLS, "shell"), ...allowedTools(FILE_TOOLS, "files")];
 /** What a session may use, from this server's own definitions: the PC isn't asked. */
 export { LISTED as companionTools };
-const SINCE = { shell: "8.13.0", windows: "8.20.0" }; // an older companion ignores such a channel, and the caller would wait a minute
+const SINCE = { shell: "8.13.0", windows: "8.20.0", files: "8.24.0" }; // an older companion ignores such a channel, and the caller would wait a minute
 
-const CHECK = { windows: "studio windows", blender: "Blender (blender_scene list)", shell: "shell output without an id, which lists the commands since a given time, and for one from before it what the command changed," };
+const IN_COMPANION = { shell: "shell", files: "files", board: "files" }; // tool -> its server
+const CHECK = { files: "the file (files read) or the board (board read)", windows: "studio windows", blender: "Blender (blender_scene list)", shell: "shell output without an id, which lists the commands since a given time, and for one from before it what the command changed," };
 const ERROR_TEXT = {
   COMPANION_OFFLINE: (device) => `The companion on ${device} isn't running or has no internet. Turn the PC on and sign in to Windows; it starts by itself.`,
   NOT_DELIVERED: () => "The command didn't reach the PC. Nothing ran; try again.",
@@ -125,7 +128,7 @@ export function createCompanionSession({ relay, deviceId, deviceName, server, se
   /** Whether the PC refused a call that this cloud's own policy lets through. */
   function refusedByOlder({ name, arguments: args }, result, serverName) {
     if (!result.isError || !checkCall(serverName, name, args).ok) return false;
-    try { return JSON.parse(result.content[0].text).code === (serverName === "shell" ? "ACTION_UNKNOWN" : "FILES_OFF"); } catch { return false; }
+    try { return JSON.parse(result.content[0].text).code === (["shell", "files"].includes(serverName) ? "ACTION_UNKNOWN" : "FILES_OFF"); } catch { return false; }
   }
 
   function dress({ name, arguments: args }, result) {
@@ -137,7 +140,7 @@ export function createCompanionSession({ relay, deviceId, deviceName, server, se
         info.hint = [info.hint, versionHint("companion", version, SERVER_VERSION)].filter(Boolean).join(" ");
       });
     }
-    if (name === "shell") return result; // a picture of the PC gets no link
+    if (Object.hasOwn(IN_COMPANION, name)) return result; // a picture of the PC gets no link
     const gif = gifIn(result);
     return gif ? editJson(result, (info) => { info.gif = saveGif(gif); }) : result;
   }
@@ -178,7 +181,7 @@ export function createCompanionSession({ relay, deviceId, deviceName, server, se
       let sent = false;
       const action = params.name === "studio" ? params.arguments?.action : undefined;
       if (action === UPLOAD_ACTION) return upload(params.arguments);
-      const serverName = params.name === "shell" ? "shell" : WINDOW_ACTIONS.includes(action) ? "windows" : BLENDER_TOOL_NAMES.has(params.name) ? "blender" : "roblox";
+      const serverName = Object.hasOwn(IN_COMPANION, params.name) ? IN_COMPANION[params.name] : WINDOW_ACTIONS.includes(action) ? "windows" : BLENDER_TOOL_NAMES.has(params.name) ? "blender" : "roblox";
       if (Object.hasOwn(SINCE, serverName)) {
         const version = relay.online(deviceId)?.version;
         if (version && compareRelease(version, SINCE[serverName]) < 0) return errorResult(ERROR_TEXT.COMPANION_OUTDATED(deviceName), "COMPANION_OUTDATED");

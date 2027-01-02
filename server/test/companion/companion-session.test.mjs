@@ -651,7 +651,7 @@ function scripted(onCall, { initialize, ...options } = {}) {
   const opened = [];
   const ended = [];
   const relay = {
-    online: () => ({ version: SERVER_VERSION }),
+    online: () => ({ version: "99.0.0" }), // newer than any that a tool needs
     endSession(deviceId, identity) { ended.push({ deviceId, identity, open: opened.filter((c) => !c.closed).length }); },
     open(_deviceId, { session, identity, server }) {
       const channel = {
@@ -783,6 +783,28 @@ test("a shell picture reaches the chat, a GIF without a link; an older companion
   assert.deepEqual(await answer(shown), shown);
   assertError(await answer({ isError: true, ...textResult({ error: "This is not a known action.", code: "ACTION_UNKNOWN" }) }), "COMPANION_OUTDATED", BLENDER_TEXT.COMPANION_OUTDATED);
   assert.equal(json(await answer({ isError: true, ...textResult({ error: "off", code: "SHELL_OFF" }) })).code, "SHELL_OFF");
+});
+
+test("files and board share one channel, only with a companion that knows them, and pass through as they are", async (t) => {
+  const old = await paired(t, { version: "8.23.0" });
+  const before = await connect(t, old.cloud);
+  for (const [name, args] of [["files", { action: "list" }], ["board", { action: "read", project: "C:/x" }]]) assert.equal(json(await before.call(name, args)).code, "COMPANION_OUTDATED");
+  assert.equal(old.children.length, 0);
+  const now = await paired(t, { version: "8.24.0" });
+  const { call } = await connect(t, now.cloud);
+  assert.deepEqual(json(await call("files", { action: "list" })), { did: "files" });
+  assert.deepEqual(json(await call("board", { action: "read", project: "C:/x" })), { did: "board" });
+  assert.deepEqual(now.children.map((c) => c.server), ["files"]);
+
+  const blob = { type: "resource", resource: { uri: "file:///C:/a.rbxl", mimeType: "application/octet-stream", blob: "AAEC" } };
+  const gif = { type: "image", data: Buffer.from("GIF89a").toString("base64"), mimeType: "image/gif" };
+  const answer = (result) => scripted(({ id }, channel) => channel.onmessage({ jsonrpc: "2.0", id, result })).session.callTool({ params: { name: "files", arguments: { action: "fetch", path: "C:/a" } } });
+  for (const block of [blob, gif]) {
+    const shown = { content: [...textResult({ path: "C:/a" }).content, block] };
+    assert.deepEqual(await answer(shown), shown);
+  }
+  assert.equal(json(await answer({ isError: true, ...textResult({ error: "This is not a known action.", code: "ACTION_UNKNOWN" }) })).code, "COMPANION_OUTDATED");
+  assert.equal(json(await answer({ isError: true, ...textResult({ error: "outside", code: "OUTSIDE" }) })).code, "OUTSIDE");
 });
 
 // ── Studio windows and place files ──

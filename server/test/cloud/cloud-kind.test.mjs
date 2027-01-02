@@ -445,14 +445,15 @@ test("studio list from a cloud session shows other sessions by tag and a neutral
   const broker = await plainBroker(port);
   const reg = broker.registry;
   try {
-    reg.upsertSession({ sessionId: L, kind: "roblox", label: "secret project title", pid: 4242, cwd: "C:\\Users\\me\\work\\other" });
+    reg.upsertSession({ sessionId: L, kind: "roblox", label: "secret project title", pid: 424242424, cwd: "C:\\Users\\me\\work\\other" });
     reg.upsertStudio({ studioId: S1, label: "Game", connId: 1 });
     reg.attach(L, S1);
     reg.upsertSession({ sessionId: C, kind: "cloud", label: "Cloud - Claude", pid: 99, cwd: "C:\\companion" });
-    const list = (sid) => get(port, "/session/list", { headers: { "x-session-id": sid, "x-session-token": reg.mintSessionToken(sid, sid === C ? 99 : 4242) } });
+    const list = (sid) => get(port, "/session/list", { headers: { "x-session-id": sid, "x-session-token": reg.mintSessionToken(sid, sid === C ? 99 : 424242424) } });
     const seen = await list(C);
     const text = JSON.stringify(seen);
-    for (const leak of ["secret project title", "work", "4242"]) assert.ok(!text.includes(leak), `${leak} shown to a cloud session: ${text}`);
+    // The pid is too long to turn up in a timestamp by chance.
+    for (const leak of ["secret project title", "work", "424242424"]) assert.ok(!text.includes(leak), `${leak} shown to a cloud session: ${text}`);
     const other = seen.sessions.find((s) => s.tag === reg.getSession(L).tag);
     assert.equal(other.label, "Local session");
     assert.equal(other.live, true);

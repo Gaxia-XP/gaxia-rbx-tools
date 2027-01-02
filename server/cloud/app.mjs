@@ -23,6 +23,7 @@ import { SignInError } from "./roblox-login.mjs";
 import { TOOLS } from "../tools.mjs";
 import { BLENDER_TOOLS } from "../../blender/tools.mjs";
 import { SHELL_TOOLS } from "../shell-tool.mjs";
+import { FILE_TOOLS } from "../files-tool.mjs";
 import { PCS_ACTION, UPLOAD_ACTION, WINDOW_ACTIONS } from "../studio-windows-tool.mjs";
 import { createPlaceShelf } from "./place-shelf.mjs";
 import { consentPage, homePage, messagePage, pairDonePage, pairPage } from "./pages.mjs";
@@ -106,7 +107,7 @@ const cleanName = (s) => String(s ?? "").normalize("NFC").replace(/[\p{Cc}\p{Cf}
 
 // A call as the audit names it: only words of our own, whatever the client sent.
 function callName({ name, arguments: args }) {
-  const tool = TOOLS.find((t) => t.name === name) ?? BLENDER_TOOLS.find((t) => t.name === name) ?? SHELL_TOOLS.find((t) => t.name === name);
+  const tool = TOOLS.find((t) => t.name === name) ?? BLENDER_TOOLS.find((t) => t.name === name) ?? SHELL_TOOLS.find((t) => t.name === name) ?? FILE_TOOLS.find((t) => t.name === name);
   if (!tool) return "unknown";
   const known = tool.inputSchema.properties.action?.enum?.includes(args?.action)
     || (name === "studio" && [...WINDOW_ACTIONS, UPLOAD_ACTION, PCS_ACTION].includes(args?.action));

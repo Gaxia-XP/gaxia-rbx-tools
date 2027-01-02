@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { TOOLS } from "../tools.mjs";
 import { BLENDER_TOOLS } from "../../blender/tools.mjs";
 import { SHELL_TOOLS } from "../shell-tool.mjs";
+import { FILE_TOOLS } from "../files-tool.mjs";
 
 // Cross-client schema guard. Every MCP client relays these schemas to its
 // model provider, and Gemini (Gemini CLI, and any client on a Gemini model)
@@ -32,7 +33,7 @@ function problems(schema, path) {
   return out;
 }
 
-for (const [label, tools] of [["roblox", TOOLS], ["blender", BLENDER_TOOLS], ["shell", SHELL_TOOLS]]) {
+for (const [label, tools] of [["roblox", TOOLS], ["blender", BLENDER_TOOLS], ["shell", SHELL_TOOLS], ["files", FILE_TOOLS]]) {
   test(`${label} tool schemas stay inside the Gemini-safe JSON Schema subset`, () => {
     const found = tools.flatMap((t) => problems(t.inputSchema, t.name));
     assert.deepEqual(found, []);

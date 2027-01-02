@@ -50,6 +50,18 @@ it is on, whoever controls the account or this server controls that PC's files, 
 Commands and pictures are logged on the PC only (`%LOCALAPPDATA%\Roblox-MCP\shell.log`); the audit here has `shell run` and no more.
 Rules and limits: `docs/superpowers/specs/2026-12-22-companion-shell-design.md`.
 
+## Files and the agent board
+
+`files` reads, searches, changes and fetches files on the PC, and `board` reads and writes the agent board of a project
+there. Both work only in the folders that the person at that PC allowed (`NO_FOLDER` until then), with
+`allow-folder "C:\dev\Roblox" --except private` of the installed companion; `remove-folder`, Disconnect or a revoke closes
+them again. Each PC has its own list of folders. There is no delete. A file is replaced only while it is what the session read (`CHANGED`), and its old text
+stays on the PC. Files with names like a password or key are refused. With shell access on, commands still reach every
+file: the folder list is a limit only while it is off.
+What they open is logged on the PC only (`%LOCALAPPDATA%\Roblox-MCP\files.log`); the audit here has `files write` and no more.
+Rules and limits: `docs/superpowers/specs/2026-12-29-cloud-files-design.md`. Needs a companion of 8.24.0 or later
+(`COMPANION_OUTDATED`).
+
 ## Studio windows
 
 A cloud session can open Studio on the PC by itself: `studio open` (a place id, a file it uploaded, or a blank
