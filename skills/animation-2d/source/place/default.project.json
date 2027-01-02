@@ -1,0 +1,9 @@
+{
+  "name": "RedDragon",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": { "Rig2D": { "$path": "src/Rig2D" } },
+    "StarterPlayer": { "StarterPlayerScripts": { "Demo": { "$path": "src/Demo.client.luau" } } },
+    "Workspace": { "Floor": { "$className": "Part", "$properties": { "Anchored": true, "Size": [128, 4, 128], "Position": [0, -2, 0] } } }
+  }
+}

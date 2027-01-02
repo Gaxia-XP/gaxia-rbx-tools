@@ -54,10 +54,19 @@ function kitModules(name) {
     local root = link(${node(kitTree(join(kit.dir, kit.root), kit.root))}, nil)
     local names = setmetatable({}, { __index = function(_, k) return setmetatable({}, { __index = function(_, v) return v end }) end })
     local function load(n)
-        if cache[n] == nil then cache[n] = { n.run(n, load, game, names) } end
+        if cache[n] == nil then
+            -- a string require: "@self/X" is a child, "./X" a sibling
+            local function find(target)
+                if type(target) ~= "string" then return load(target) end
+                local child = string.match(target, "^@self/(.+)$")
+                return load(if child then n[child] else n.Parent[string.match(target, "^%./(.+)$")])
+            end
+            cache[n] = { n.run(n, find, game, names) }
+        end
         return cache[n][1]
     end
     return function(path)
+        if path == nil then return load(root) end
         local at = root
         for part in string.gmatch(path, "[^.]+") do at = at[part] end
         return load(at)
@@ -275,6 +284,8 @@ export const chunks = {
   ].join("\n"),
   // the admin-panel kit's rank guard: its own modules on a fake server.
   adminpanel: () => [read(join(here, "mocks.luau")), kitModules("admin-panel"), read(join(here, "admin-panel.test.luau"))].join("\n"),
+  // the rig-2d kit: a 2D character's clips, blends and directions on stand-in labels.
+  rig2d: () => [kitModules("rig-2d"), read(join(here, "rig-2d.test.luau"))].join("\n"),
   // the code-models kit (mesh-modeling): the mesh CodeMesh makes, what Workshop uploads, keeps, stops at and refuses,
   // and that the shadows of the models that ship still fit their shapes.
   codemodels: () => [
